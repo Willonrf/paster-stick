@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const pillars = [
   {
     tag: "Autenticidade",
@@ -21,7 +23,7 @@ export default function Home() {
     <>
       <header className="nav">
         <span className="logo">Paster Stick</span>
-        <button className="btn btn-outline">Conhecer</button>
+        <Link href="/em-construcao" className="btn btn-outline">Conhecer</Link>
       </header>
 
       <main>
@@ -36,8 +38,8 @@ export default function Home() {
             querem levar um pedaço disso com eles.
           </p>
           <div className="actions">
-            <button className="btn btn-cta">Criar meus adesivos</button>
-            <button className="btn btn-outline">Saiba mais</button>
+            <Link href="/em-construcao" className="btn btn-cta">Criar meus adesivos</Link>
+            <Link href="/em-construcao" className="btn btn-outline">Saiba mais</Link>
           </div>
         </section>
 
@@ -54,7 +56,7 @@ export default function Home() {
         <section className="banner">
           <h2>Não deixe sua arte presa na tela.</h2>
           <p>Cole sua criatividade no mundo — um adesivo de cada vez.</p>
-          <button className="btn btn-cta">Quero começar</button>
+          <Link href="/em-construcao" className="btn btn-cta">Quero começar</Link>
         </section>
       </main>
 
