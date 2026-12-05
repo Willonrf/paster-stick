@@ -14,17 +14,17 @@ Landing page para artistas: o objetivo é levá-los a conhecer a empresa, que pr
 
 ## Paleta de cores (variáveis em `app/globals.css`)
 
-| Variável | Cor | Uso |
-|---|---|---|
-| `--primary` | `#6D28D9` Roxo Elétrico | Logo, títulos de destaque, bordas ativas, ícones, links |
-| `--primary-dark` | `#4C1D95` Roxo Profundo | Hover de botões secundários, footer, banners |
-| `--cta` | `#FACC15` Amarelo Marca-Texto | Botões de conversão, selos "Novo"/"Mais Vendido" |
-| `--accent` | `#EC4899` Rosa Chiclete | Tags, detalhes gráficos, alertas de desconto, badges |
-| `--bg` | `#FAF8FF` Off-White Papel | Fundo geral da página |
-| `--surface` | `#FFFFFF` Branco Puro | Fundo dos cards |
-| `--text` | `#1E1B2E` Berinjela Quase Preto | Títulos, preços, textos longos |
-| `--muted` | `#5B5470` Cinza Lavanda Escuro | Descrições, legendas, metadados |
-| `--border` | `#E4DDF7` Lilás Suave | Contornos de cards, inputs, divisores |
+| Variável         | Cor                             | Uso                                                     |
+| ---------------- | ------------------------------- | ------------------------------------------------------- |
+| `--primary`      | `#6D28D9` Roxo Elétrico         | Logo, títulos de destaque, bordas ativas, ícones, links |
+| `--primary-dark` | `#4C1D95` Roxo Profundo         | Hover de botões secundários, footer, banners            |
+| `--cta`          | `#FACC15` Amarelo Marca-Texto   | Botões de conversão, selos "Novo"/"Mais Vendido"        |
+| `--accent`       | `#EC4899` Rosa Chiclete         | Tags, detalhes gráficos, alertas de desconto, badges    |
+| `--bg`           | `#FAF8FF` Off-White Papel       | Fundo geral da página                                   |
+| `--surface`      | `#FFFFFF` Branco Puro           | Fundo dos cards                                         |
+| `--text`         | `#1E1B2E` Berinjela Quase Preto | Títulos, preços, textos longos                          |
+| `--muted`        | `#5B5470` Cinza Lavanda Escuro  | Descrições, legendas, metadados                         |
+| `--border`       | `#E4DDF7` Lilás Suave           | Contornos de cards, inputs, divisores                   |
 
 ## Tipografia
 
@@ -36,6 +36,8 @@ Landing page para artistas: o objetivo é levá-los a conhecer a empresa, que pr
 - `npm run dev`: servidor de desenvolvimento em http://localhost:3000
 - `npm run build`: build de produção
 - `npm start`: serve o build
+- `npm run lint`: ESLint (flat config em `eslint.config.mjs`, com `eslint-config-next`)
+- `npm run format`: formata o projeto com Prettier
 
 ## Git
 

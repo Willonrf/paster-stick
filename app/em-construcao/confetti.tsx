@@ -10,7 +10,8 @@ export default function Confetti() {
   const [size, setSize] = useState<{ width: number; height: number }>();
 
   useEffect(() => {
-    const update = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    const update = () =>
+      setSize({ width: window.innerWidth, height: window.innerHeight });
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);

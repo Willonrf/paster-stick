@@ -23,7 +23,9 @@ export default function Home() {
     <>
       <header className="nav">
         <span className="logo">Paster Stick</span>
-        <Link href="/em-construcao" className="btn btn-outline">Conhecer</Link>
+        <Link href="/em-construcao" className="btn btn-outline">
+          Conhecer
+        </Link>
       </header>
 
       <main>
@@ -33,13 +35,17 @@ export default function Home() {
             Na era da IA, o que é <em>humano</em> vale ainda mais.
           </h1>
           <p className="lead">
-            Máquinas aprenderam a gerar imagens. Mas não aprenderam a sentir, a errar, a
-            recomeçar. Sua arte é única porque <strong>você</strong> é único — e seus fãs
-            querem levar um pedaço disso com eles.
+            Máquinas aprenderam a gerar imagens. Mas não aprenderam a sentir, a
+            errar, a recomeçar. Sua arte é única porque <strong>você</strong> é
+            único — e seus fãs querem levar um pedaço disso com eles.
           </p>
           <div className="actions">
-            <Link href="/em-construcao" className="btn btn-cta">Criar meus adesivos</Link>
-            <Link href="/em-construcao" className="btn btn-outline">Saiba mais</Link>
+            <Link href="/em-construcao" className="btn btn-cta">
+              Criar meus adesivos
+            </Link>
+            <Link href="/em-construcao" className="btn btn-outline">
+              Saiba mais
+            </Link>
           </div>
         </section>
 
@@ -56,7 +62,9 @@ export default function Home() {
         <section className="banner">
           <h2>Não deixe sua arte presa na tela.</h2>
           <p>Cole sua criatividade no mundo — um adesivo de cada vez.</p>
-          <Link href="/em-construcao" className="btn btn-cta">Quero começar</Link>
+          <Link href="/em-construcao" className="btn btn-cta">
+            Quero começar
+          </Link>
         </section>
       </main>
 

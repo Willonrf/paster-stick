@@ -9,7 +9,9 @@ export default function EmConstrucao() {
     <main className="building">
       <Confetti />
       <span className="badge">Em breve</span>
-      <h1>Projeto em construção, logo logo você poderá dar vida às suas artes</h1>
+      <h1>
+        Projeto em construção, logo logo você poderá dar vida às suas artes
+      </h1>
       <Link href="/" className="btn btn-cta">
         Voltar para o início
       </Link>
