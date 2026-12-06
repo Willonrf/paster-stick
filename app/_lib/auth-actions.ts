@@ -5,11 +5,10 @@ import { redirect } from "next/navigation";
 import { renderSVG } from "uqr";
 import { z } from "zod";
 import { auth, getCurrentUser } from "@/modules/identity";
+import type { ActionState } from "../_components/action-form";
 import { safeNext } from "./access";
 
-export interface FormState {
-  error?: string;
-  message?: string;
+export interface FormState extends ActionState {
   /** Preenchido ao iniciar o 2FA: chave para o app autenticador e códigos de recuperação. */
   setup?: { secret: string; uri: string; qr: string; backupCodes: string[] };
 }

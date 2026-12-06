@@ -53,3 +53,29 @@ export function authenticator(secret: string) {
     return code;
   };
 }
+
+/** Cria uma conta da equipe com os papéis dados e ativa o 2FA pela tela. */
+export async function signUpStaff(
+  page: Page,
+  name: string,
+  roles: string[],
+): Promise<string> {
+  const email = uniqueEmail("equipe");
+  await signUp(page, name, email);
+  await setRoles(email, roles);
+  await page.goto("/adm");
+  await page.getByLabel("Confirme sua senha").fill(PASSWORD);
+  await page
+    .getByRole("button", { name: "Ativar verificação em duas etapas" })
+    .click();
+  const secret = (await page.getByTestId("totp-secret").textContent())!.replace(
+    /\s/g,
+    "",
+  );
+  await page
+    .getByLabel("Código de 6 dígitos")
+    .fill(await authenticator(secret)());
+  await page.getByRole("button", { name: "Confirmar e concluir" }).click();
+  await expect(page).toHaveURL("/adm");
+  return email;
+}
