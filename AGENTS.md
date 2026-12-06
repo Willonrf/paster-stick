@@ -514,3 +514,26 @@ Toda tarefa, em qualquer sprint:
 - Texto da interface em pt-BR, responsivo, usando a paleta e as fontes do projeto.
 - Rotas protegidas com teste de autorização.
 - `AGENTS.md` (checkbox da sprint, comandos, decisões) e `.env.example` atualizados quando aplicável.
+- Telas novas ou alteradas verificadas no Chrome DevTools (MCP) conforme a [rotina de desempenho](#rotina-de-desempenho), com os resultados na descrição do PR.
+
+## Rotina de desempenho
+
+A cada implementação que crie ou altere telas, meça as Web Vitals com o Chrome DevTools MCP antes de abrir o PR.
+
+1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console npx next start -p 3001`.
+2. Abra a tela em contexto isolado e emule celular: viewport `412x915x2.625,mobile,touch`, rede **Slow 4G** e CPU **4x**.
+3. Rode `performance_start_trace` com cache limpo para ver LCP, CLS e os insights (causas de deslocamento, fases do LCP).
+4. Para cada tela, recarregue com `ignoreCache` e rode `evaluate_script` com `sourcePath: scripts/web-vitals.js` (TTFB, FCP, LCP, CLS e o elemento do LCP).
+5. Telas logadas: crie uma conta de teste pela interface (nunca a de uma pessoa real); para o `/adm`, ative o 2FA pela tela.
+6. Confira o console (`list_console_messages`) sem erros nem avisos novos.
+
+Metas (limiar "bom" do Google, medido na emulação acima):
+
+| Métrica | Meta    | Observação                                                                               |
+| ------- | ------- | ---------------------------------------------------------------------------------------- |
+| LCP     | ≤ 2,5 s |                                                                                          |
+| FCP     | ≤ 1,8 s |                                                                                          |
+| CLS     | ≤ 0,1   |                                                                                          |
+| TTFB    | ≤ 0,8 s | No Slow 4G ~560 ms são latência emulada; o tempo do servidor deve ficar abaixo de 100 ms |
+
+Tela fora da meta não entra no PR sem correção ou justificativa registrada.
