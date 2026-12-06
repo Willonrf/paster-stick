@@ -1,0 +1,398 @@
+import * as OTPAuth from "otpauth";
+import type { DataSource } from "typeorm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { cookieJar } from "../../../tests/support/cookies";
+import {
+  databaseUrlOf,
+  openTestDatabase,
+} from "../../../tests/support/database";
+import { recordAuditLog } from "@/modules/audit";
+import { notificationHandlers } from "@/modules/notification";
+import { dispatchBatch, OutboxEventSchema } from "@/shared/events";
+import { createMemoryMailer } from "@/shared/mail";
+import { makeAssignRoles } from "./application/assign-roles";
+import { AccessDeniedError } from "./domain/access";
+import { authActions } from "./infra/auth-actions";
+import { createAuth, type Auth } from "./infra/auth";
+import { sessionUser } from "./infra/session";
+import { sqlUserRolesRepository } from "./infra/user-roles.repository";
+
+let db: DataSource;
+let auth: Auth;
+const mailer = createMemoryMailer();
+const password = "adesivo-holografico-123";
+
+beforeAll(async () => {
+  db = await openTestDatabase();
+  auth = createAuth({
+    databaseUrl: databaseUrlOf(db),
+    secret: "segredo-de-teste-com-mais-de-32-caracteres",
+    baseURL: "http://localhost:3000",
+    mailer,
+  });
+});
+
+afterAll(async () => {
+  await (
+    await auth.$context
+  ).internalAdapter;
+  await db.destroy();
+});
+
+async function signUp(email: string, name = "Ana Clara") {
+  const jar = cookieJar();
+  const { headers } = await auth.api.signUpEmail({
+    body: { name, email, password },
+    returnHeaders: true,
+  });
+  jar.store(headers);
+  return jar;
+}
+
+async function signIn(email: string) {
+  const jar = cookieJar();
+  const { headers, response } = await auth.api.signInEmail({
+    body: { email, password },
+    returnHeaders: true,
+  });
+  jar.store(headers);
+  return { jar, response };
+}
+
+const userRow = async (email: string) =>
+  (
+    await db.query(
+      "SELECT id, roles, two_factor_enabled FROM users WHERE email = $1",
+      [email],
+    )
+  )[0] as { id: string; roles: string[]; two_factor_enabled: boolean };
+
+describe("cadastro", () => {
+  it("cria cliente, publica usuario.cadastrado e envia boas-vindas uma vez", async () => {
+    const jar = await signUp("ana@exemplo.com");
+    const row = await userRow("ana@exemplo.com");
+    expect(row.roles).toEqual(["CLIENTE"]);
+    expect(row.two_factor_enabled).toBe(false);
+
+    const events = await db.manager.find(OutboxEventSchema, {
+      where: { type: "usuario.cadastrado", aggregateId: row.id },
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      version: 1,
+      payload: { userId: row.id, email: "ana@exemplo.com", name: "Ana Clara" },
+    });
+
+    const handlers = notificationHandlers({ mailer });
+    await dispatchBatch({ dataSource: db, handlers });
+    // reentrega do mesmo evento (at-least-once) não reenvia o e-mail
+    await db.manager.update(OutboxEventSchema, events[0].id, {
+      processedAt: null,
+    });
+    await db.query("DELETE FROM processed_events");
+    await dispatchBatch({ dataSource: db, handlers });
+
+    const welcome = mailer.sent.filter((m) => m.to === "ana@exemplo.com");
+    expect(welcome).toHaveLength(1);
+    expect(welcome[0].subject).toBe("Boas-vindas à Paster Stick");
+
+    const user = await sessionUser(auth, jar.headers());
+    expect(user).toMatchObject({
+      email: "ana@exemplo.com",
+      roles: ["CLIENTE"],
+      twoFactorEnabled: false,
+    });
+  });
+
+  it("não deixa o cadastro escolher o próprio papel", async () => {
+    const attempt = auth.api
+      .signUpEmail({
+        body: {
+          name: "Esperto",
+          email: "esperto@exemplo.com",
+          password,
+          roles: ["ADMIN"],
+        } as never,
+      })
+      .then(
+        () => "aceito",
+        () => "recusado",
+      );
+    const outcome = await attempt;
+    const row = await userRow("esperto@exemplo.com");
+    // Recusar ou ignorar são aceitáveis; gravar ADMIN nunca.
+    if (outcome === "aceito") expect(row.roles).toEqual(["CLIENTE"]);
+    else expect(row).toBeUndefined();
+  });
+
+  it("guarda a senha com Argon2id", async () => {
+    const [{ password: digest }] = await db.query(
+      `SELECT a.password FROM accounts a JOIN users u ON u.id = a.user_id
+       WHERE u.email = 'ana@exemplo.com'`,
+    );
+    expect(digest).toMatch(/^\$argon2id\$/);
+  });
+
+  it("sem cookie não há usuário", async () => {
+    expect(await sessionUser(auth, new Headers())).toBeNull();
+  });
+});
+
+describe("authActions", () => {
+  it("traduz erros para a interface", async () => {
+    const actions = authActions(auth);
+    expect(
+      await actions.signIn(new Headers(), {
+        email: "ana@exemplo.com",
+        password: "senha-errada-123",
+      }),
+    ).toEqual({ ok: false, error: "E-mail ou senha incorretos." });
+    expect(
+      await actions.signUp(new Headers(), {
+        name: "Ana",
+        email: "ana@exemplo.com",
+        password,
+      }),
+    ).toEqual({
+      ok: false,
+      error:
+        "Já existe uma conta com este e-mail. Entre ou peça um link de acesso.",
+    });
+    expect(
+      await actions.signUp(new Headers(), {
+        name: "Bia",
+        email: "bia@exemplo.com",
+        password: "curta",
+      }),
+    ).toEqual({
+      ok: false,
+      error: "A senha precisa ter ao menos 10 caracteres.",
+    });
+    expect(await actions.verifyTotp(new Headers(), "123456")).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("cadastra e entra com sucesso", async () => {
+    const actions = authActions(auth);
+    expect(
+      await actions.signUp(new Headers(), {
+        name: "Caio",
+        email: "caio@exemplo.com",
+        password,
+      }),
+    ).toEqual({ ok: true, data: undefined });
+    expect(
+      await actions.signIn(new Headers(), {
+        email: "caio@exemplo.com",
+        password,
+      }),
+    ).toEqual({ ok: true, data: { twoFactor: false } });
+  });
+});
+
+describe("link mágico", () => {
+  it("envia para clientes e nunca para a equipe", async () => {
+    await signUp("equipe@exemplo.com", "Equipe");
+    const { id } = await userRow("equipe@exemplo.com");
+    await db.query(`UPDATE users SET roles = '["ADMIN"]' WHERE id = $1`, [id]);
+
+    const before = mailer.sent.length;
+    const actions = authActions(auth);
+    for (const email of ["ana@exemplo.com", "equipe@exemplo.com"]) {
+      expect(
+        await actions.requestMagicLink(new Headers(), {
+          email,
+          callbackURL: "/clientzone/conta",
+        }),
+      ).toEqual({ ok: true, data: undefined });
+    }
+    const sent = mailer.sent.slice(before);
+    expect(sent.map((m) => m.to)).toEqual(["ana@exemplo.com"]);
+    expect(sent[0].text).toContain("/api/auth/magic-link/verify?token=");
+  });
+});
+
+describe("2FA e papéis da equipe", () => {
+  const email = "admin@exemplo.com";
+  let totp: OTPAuth.TOTP;
+
+  it("ativa o 2FA com senha e código do autenticador", async () => {
+    const jar = await signUp(email, "Admin");
+    const enabled = await authActions(auth).enableTwoFactor(
+      jar.headers(),
+      password,
+    );
+    if (!enabled.ok) throw new Error(enabled.error);
+    expect(enabled.data.backupCodes.length).toBeGreaterThan(0);
+    totp = OTPAuth.URI.parse(enabled.data.totpURI) as OTPAuth.TOTP;
+
+    expect(
+      await authActions(auth).enableTwoFactor(
+        jar.headers(),
+        "senha-errada-123",
+      ),
+    ).toEqual({ ok: false, error: "Senha incorreta." });
+
+    const { headers } = await auth.api.verifyTOTP({
+      headers: jar.headers(),
+      body: { code: totp.generate() },
+      returnHeaders: true,
+    });
+    jar.store(headers);
+    expect((await userRow(email)).two_factor_enabled).toBe(true);
+  });
+
+  it("exige o código no próximo login", async () => {
+    const { jar, response } = await signIn(email);
+    expect(response).toMatchObject({ twoFactorRedirect: true });
+    expect(await sessionUser(auth, jar.headers())).toBeNull();
+
+    const { headers } = await auth.api.verifyTOTP({
+      headers: jar.headers(),
+      body: { code: totp.generate() },
+      returnHeaders: true,
+    });
+    jar.store(headers);
+    expect(await sessionUser(auth, jar.headers())).toMatchObject({
+      email,
+      twoFactorEnabled: true,
+    });
+  });
+
+  it("as ações conferem o código e encerram a sessão", async () => {
+    const { jar } = await signIn(email);
+    const actions = authActions(auth);
+    expect(await actions.verifyTotp(jar.headers(), totp.generate())).toEqual({
+      ok: true,
+      data: undefined,
+    });
+
+    const session = await signIn(email);
+    const { headers } = await auth.api.verifyTOTP({
+      headers: session.jar.headers(),
+      body: { code: totp.generate() },
+      returnHeaders: true,
+    });
+    session.jar.store(headers);
+    expect(await sessionUser(auth, session.jar.headers())).not.toBeNull();
+    await actions.signOut(session.jar.headers());
+    expect(await sessionUser(auth, session.jar.headers())).toBeNull();
+  });
+
+  it("só um ADMIN com 2FA altera papéis, sempre com auditoria", async () => {
+    const assignRoles = makeAssignRoles({
+      repository: sqlUserRolesRepository,
+      recordAuditLog,
+    });
+    const admin = await userRow(email);
+    const ana = await userRow("ana@exemplo.com");
+
+    // bootstrap pelo sistema
+    await db.transaction((m) =>
+      assignRoles(m, {
+        actor: null,
+        userId: admin.id,
+        roles: ["CLIENTE", "ADMIN"],
+      }),
+    );
+    const actor = {
+      id: admin.id,
+      email,
+      name: "Admin",
+      roles: ["CLIENTE", "ADMIN"] as const,
+      twoFactorEnabled: true,
+    };
+
+    await db.transaction((m) =>
+      assignRoles(m, {
+        actor: { ...actor, roles: [...actor.roles] },
+        userId: ana.id,
+        roles: ["CLIENTE", "ARTISTA"],
+        ip: "203.0.113.9",
+      }),
+    );
+    expect((await userRow("ana@exemplo.com")).roles).toEqual([
+      "CLIENTE",
+      "ARTISTA",
+    ]);
+
+    const logs = await db.query(
+      `SELECT actor_id, action, before, after, ip FROM audit_logs
+       WHERE entity_id = $1`,
+      [ana.id],
+    );
+    expect(logs).toEqual([
+      {
+        actor_id: admin.id,
+        action: "identity.papeis_alterados",
+        before: { roles: ["CLIENTE"] },
+        after: { roles: ["CLIENTE", "ARTISTA"] },
+        ip: "203.0.113.9",
+      },
+    ]);
+
+    await expect(
+      db.transaction((m) =>
+        assignRoles(m, {
+          actor: { ...actor, id: ana.id, roles: ["CLIENTE", "ARTISTA"] },
+          userId: admin.id,
+          roles: ["CLIENTE"],
+        }),
+      ),
+    ).rejects.toThrow(AccessDeniedError);
+
+    await expect(
+      db.transaction((m) =>
+        assignRoles(m, {
+          actor: { ...actor, roles: ["ADMIN"] },
+          userId: admin.id,
+          roles: ["CLIENTE"],
+        }),
+      ),
+    ).rejects.toThrow("não pode remover o próprio acesso");
+
+    await expect(
+      db.transaction((m) =>
+        assignRoles(m, {
+          actor: { ...actor, roles: ["ADMIN"] },
+          userId: ana.id,
+          roles: ["DONO"],
+        }),
+      ),
+    ).rejects.toThrow("Papéis inválidos: DONO");
+
+    await expect(
+      db.transaction((m) =>
+        assignRoles(m, {
+          actor: { ...actor, roles: ["ADMIN"] },
+          userId: crypto.randomUUID(),
+          roles: ["CLIENTE"],
+        }),
+      ),
+    ).rejects.toThrow("Usuário não encontrado");
+
+    await expect(db.query("UPDATE audit_logs SET ip = NULL")).rejects.toThrow(
+      "audit_logs é somente de inserção",
+    );
+    await expect(
+      recordAuditLog(db.manager, {
+        actorId: null,
+        action: "teste.fora_de_transacao",
+        entityType: "x",
+        entityId: "1",
+      }),
+    ).rejects.toThrow("dentro da transação");
+  });
+
+  it("encontra usuário por e-mail", async () => {
+    const id = await sqlUserRolesRepository.findIdByEmail(
+      db.manager,
+      " ANA@exemplo.com ",
+    );
+    expect(id).toBe((await userRow("ana@exemplo.com")).id);
+    expect(
+      await sqlUserRolesRepository.findIdByEmail(db.manager, "x@y.z"),
+    ).toBeNull();
+  });
+});

@@ -68,18 +68,18 @@ Itens que o briefing não define e que bloqueiam ou influenciam o desenvolviment
 
 ### 2.2 Técnico
 
-| #   | Ponto em aberto                              | Recomendação                                                                                                                                                                            |
-| --- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T1  | **Gateway de pagamento**                     | **Decidido: Mercado Pago** (Pix, cartão via Checkout Bricks com tokenização e parcelamento, boleto opcional). Implementado atrás de uma interface `PaymentGateway` para permitir troca. |
-| T2  | **Banco de dados**                           | PostgreSQL (transações ACID, `SELECT ... FOR UPDATE SKIP LOCKED` para a fila).                                                                                                          |
-| T3  | **ORM / migrações**                          | **Decidido: TypeORM** com `EntitySchema` (sem decorators, domínio puro) e migrações versionadas; `synchronize` desligado.                                                               |
-| T4  | **Autenticação**                             | Auth.js (NextAuth) com sessão em banco, e-mail/senha + link mágico; papéis via RBAC próprio.                                                                                            |
-| T5  | **Armazenamento de artes**                   | Object storage compatível com S3 (ex.: Cloudflare R2) com URLs assinadas e upload direto do navegador.                                                                                  |
-| T6  | **E-mail transacional**                      | Provedor com API (ex.: Resend ou Amazon SES), templates em React Email.                                                                                                                 |
-| T7  | **Hospedagem**                               | Precisa suportar um worker persistente para a fila (Vercel sozinha não basta). Opções: Railway/Render/Fly.io, ou Vercel + worker separado.                                              |
-| T8  | **Emissão de NF-e**                          | Fora do MVP como integração; registro manual (ver N1). Fase 3: integração com emissor (ex.: Focus NFe, eNotas).                                                                         |
-| T9  | **Observabilidade**                          | Logs estruturados (pino), rastreamento de erros (Sentry), métricas da fila (tamanho, idade do evento mais antigo, falhas).                                                              |
-| T10 | **Stack atual exige Tailwind/UI libs? Não.** | Manter CSS puro com as variáveis de `app/globals.css`, conforme `AGENTS.md`.                                                                                                            |
+| #   | Ponto em aberto                              | Recomendação                                                                                                                                                                                                                |
+| --- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1  | **Gateway de pagamento**                     | **Decidido: Mercado Pago** (Pix, cartão via Checkout Bricks com tokenização e parcelamento, boleto opcional). Implementado atrás de uma interface `PaymentGateway` para permitir troca.                                     |
+| T2  | **Banco de dados**                           | PostgreSQL (transações ACID, `SELECT ... FOR UPDATE SKIP LOCKED` para a fila).                                                                                                                                              |
+| T3  | **ORM / migrações**                          | **Decidido: TypeORM** com `EntitySchema` (sem decorators, domínio puro) e migrações versionadas; `synchronize` desligado.                                                                                                   |
+| T4  | **Autenticação**                             | **Decidido (06/12/2026): Better Auth** com sessão em banco, e-mail/senha (Argon2id), link mágico e 2FA TOTP; papéis via RBAC próprio. Substitui o Auth.js, que segue em beta na v5 e não suporta sessão em banco com senha. |
+| T5  | **Armazenamento de artes**                   | Object storage compatível com S3 (ex.: Cloudflare R2) com URLs assinadas e upload direto do navegador.                                                                                                                      |
+| T6  | **E-mail transacional**                      | Provedor com API (ex.: Resend ou Amazon SES), templates em React Email.                                                                                                                                                     |
+| T7  | **Hospedagem**                               | Precisa suportar um worker persistente para a fila (Vercel sozinha não basta). Opções: Railway/Render/Fly.io, ou Vercel + worker separado.                                                                                  |
+| T8  | **Emissão de NF-e**                          | Fora do MVP como integração; registro manual (ver N1). Fase 3: integração com emissor (ex.: Focus NFe, eNotas).                                                                                                             |
+| T9  | **Observabilidade**                          | Logs estruturados (pino), rastreamento de erros (Sentry), métricas da fila (tamanho, idade do evento mais antigo, falhas).                                                                                                  |
+| T10 | **Stack atual exige Tailwind/UI libs? Não.** | Manter CSS puro com as variáveis de `app/globals.css`, conforme `AGENTS.md`.                                                                                                                                                |
 
 ### 2.3 Conflitos com convenções atuais
 
@@ -486,7 +486,7 @@ Cobertura de testes é requisito do MVP. A estratégia segue a **pirâmide de te
 - [ ] PostgreSQL + TypeORM + migrações; Docker Compose para desenvolvimento
 - [ ] Estrutura de módulos e regras de fronteira no ESLint
 - [ ] `shared/events`: outbox, worker, retry, dead letter (com testes de integração)
-- [ ] Auth.js + RBAC + middleware por área
+- [ ] Better Auth + RBAC + proxy por área
 - [ ] Kit de componentes CSS com a identidade visual
 
 ### Fase 1: Compra ponta a ponta (3–4 semanas)

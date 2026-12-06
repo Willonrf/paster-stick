@@ -29,6 +29,8 @@ const architecture = {
       { pattern: "src/modules/*/application/**", category: "application" },
       { pattern: "src/modules/*/infra/**", category: "infra" },
       { pattern: "**/*.test.{ts,tsx}", category: "test" },
+      // Ponto de composição: registra os EntitySchemas de todos os módulos
+      { pattern: "src/shared/db/entities.ts", category: "composition" },
     ],
   },
   rules: {
@@ -51,6 +53,16 @@ const architecture = {
           // Entre módulos e a partir de app/ e worker/: só a API pública
           {
             from: { element: { type: ["app", "worker", "module"] } },
+            allow: {
+              to: {
+                element: { type: "module" },
+                file: { categories: "public-api" },
+              },
+            },
+          },
+          // O registro de entidades pode ler a API pública dos módulos
+          {
+            from: { file: { categories: "composition" } },
             allow: {
               to: {
                 element: { type: "module" },

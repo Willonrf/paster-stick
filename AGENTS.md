@@ -21,20 +21,20 @@ O posicionamento da marca vale para todas as telas: **"Na era da IA, o que é hu
 
 ### Stack do MVP
 
-| Área            | Escolha                                                                                                   |
-| --------------- | --------------------------------------------------------------------------------------------------------- |
-| Banco           | PostgreSQL (Docker Compose em desenvolvimento)                                                            |
-| ORM/migrações   | **TypeORM** (`typeorm` + `pg`), detalhes em [Persistência](#persistência-com-typeorm)                     |
-| Autenticação    | Auth.js (NextAuth) com `@auth/typeorm-adapter`, sessão em banco, e-mail/senha + link mágico; RBAC próprio |
-| Pagamento       | **Mercado Pago**, detalhes em [Pagamentos](#pagamentos-com-mercado-pago)                                  |
-| Frete           | Melhor Envio (Correios PAC/SEDEX)                                                                         |
-| Arquivos        | Object storage compatível com S3 (Cloudflare R2), URLs assinadas                                          |
-| E-mail          | Resend (ou Amazon SES), templates em React Email                                                          |
-| Validação       | Zod em toda Server Action e rota                                                                          |
-| Senhas          | Argon2id                                                                                                  |
-| Observabilidade | Logs estruturados (pino), Sentry, métricas da fila                                                        |
-| Testes          | Vitest, Testing Library, fast-check, Testcontainers, Playwright, `@axe-core/playwright`                   |
-| Hospedagem      | Precisa de um **worker persistente** para a fila: Railway/Render/Fly.io, ou Vercel + worker separado      |
+| Área            | Escolha                                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banco           | PostgreSQL (Docker Compose em desenvolvimento)                                                                                                     |
+| ORM/migrações   | **TypeORM** (`typeorm` + `pg`), detalhes em [Persistência](#persistência-com-typeorm)                                                              |
+| Autenticação    | **Better Auth** com sessão em banco, e-mail/senha (Argon2id), link mágico e 2FA TOTP; RBAC próprio, detalhes em [Identidade](#identidade-e-acesso) |
+| Pagamento       | **Mercado Pago**, detalhes em [Pagamentos](#pagamentos-com-mercado-pago)                                                                           |
+| Frete           | Melhor Envio (Correios PAC/SEDEX)                                                                                                                  |
+| Arquivos        | Object storage compatível com S3 (Cloudflare R2), URLs assinadas                                                                                   |
+| E-mail          | Resend via API HTTP (porta `Mailer` em `src/shared/mail`); templates em funções TypeScript no módulo `notification`                                |
+| Validação       | Zod em toda Server Action e rota                                                                                                                   |
+| Senhas          | Argon2id                                                                                                                                           |
+| Observabilidade | Logs estruturados (pino), Sentry, métricas da fila                                                                                                 |
+| Testes          | Vitest, Testing Library, fast-check, Testcontainers, Playwright, `@axe-core/playwright`                                                            |
+| Hospedagem      | Precisa de um **worker persistente** para a fila: Railway/Render/Fly.io, ou Vercel + worker separado                                               |
 
 ## Paleta de cores (variáveis em `app/globals.css`)
 
@@ -82,7 +82,15 @@ Banco de dados (copie `.env.example` para `.env` antes):
 - `npm run db:migration:generate -- src/shared/db/migrations/<Nome>`: gera migração a partir das diferenças entre os `EntitySchema` e o banco
 - `npm run db:migration:create -- src/shared/db/migrations/<Nome>`: cria migração vazia para SQL escrito à mão
 
-A criar no Sprint 1: `npm run worker` (processo consumidor da fila de eventos).
+Aplicação:
+
+- `npm run worker`: processo consumidor da fila de eventos (rode junto com o `npm run dev` para os e-mails saírem)
+- `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
+- `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
+
+No Codespaces, o navegador em `localhost:3000` passa por um encaminhamento que muda o `x-forwarded-host`: suba com `TRUSTED_ORIGINS=http://localhost:3000,https://<codespace>-3000.app.github.dev npm run dev`, senão as Server Actions são recusadas por proteção CSRF.
+
+Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de quem os envia: Next.js para o link mágico, worker para os e-mails de eventos.
 
 ## Git
 
@@ -129,6 +137,7 @@ As recomendações da seção 2 do `plano.md` foram aceitas, com dois ajustes: O
 | T1  | Gateway: **Mercado Pago**, atrás da porta `PaymentGateway`.                                                                                                                |
 | T2  | PostgreSQL.                                                                                                                                                                |
 | T3  | **TypeORM** com migrações versionadas.                                                                                                                                     |
+| T4  | **Better Auth** no lugar do Auth.js (06/12/2026): o Auth.js v5 segue em beta e não suporta sessão em banco no login por senha.                                             |
 | T8  | NF-e automática fora do MVP (porta `InvoiceIssuer` com adapter manual).                                                                                                    |
 
 ## Arquitetura
@@ -149,8 +158,8 @@ Regras invioláveis:
 - Nenhum módulo acessa tabelas, entidades ou repositórios de outro.
 - `app/` e `worker/` importam apenas `src/modules/*/index.ts` e `src/shared/*`; um módulo não importa o interior de outro (use o alias `@/modules/<nome>`). Dentro do módulo, `application/` não importa `infra/` (depende de portas). Tudo isso é verificado pelo `eslint-plugin-boundaries` em `eslint.config.mjs`.
 - `domain/` é TypeScript puro: sem I/O, sem TypeORM, sem Next.js, sem SDK de terceiros.
-- Notificações são disparadas **apenas** por handlers de eventos, nunca chamadas diretamente por outro módulo.
-- O acesso por papel é checado no `proxy.ts` do Next.js (antigo middleware) **e repetido** em cada caso de uso.
+- Notificações são disparadas **apenas** por handlers de eventos, nunca chamadas diretamente por outro módulo. Única exceção: e-mails de autenticação (link mágico) saem na hora pela porta `Mailer`, porque levam um token secreto que não deve passar pela fila.
+- O acesso por papel é checado no `proxy.ts` do Next.js (antigo middleware) **e repetido** nos layouts (`guardArea`) e em cada caso de uso (`authorize`). Toda Server Action valida a sessão por conta própria: o proxy pode não cobrir a rota em que ela roda.
 
 ### Estrutura de pastas
 
@@ -194,6 +203,8 @@ Toda porta tem um **fake em memória** usado nos testes.
 - Um único `DataSource` em `src/shared/db/data-source.ts`, reaproveitado entre recargas no desenvolvimento (singleton em `globalThis`) e usado também pelo worker e pela CLI de migrações. Se o bundler reclamar de dependências opcionais do TypeORM, adicione `typeorm` em `serverExternalPackages` no `next.config.ts`.
 - `synchronize: false` **sempre**. Toda mudança de schema é uma migração gerada, revisada e commitada em `src/shared/db/migrations`; nunca edite uma migração já aplicada em `master`.
 - Toda migração nova precisa ser **registrada** na lista de `src/shared/db/migrations/index.ts`, e todo `EntitySchema` em `src/shared/db/entities.ts`. As listas são explícitas (sem glob) para funcionar igual no Next.js, no worker, na CLI e nos testes.
+- Gere migrações com o `uuidExtension: "pgcrypto"` do `DataSource` (usa `gen_random_uuid()`, sem extensão extra).
+- Tabelas do Better Auth (`users`, `sessions`, `accounts`, `verifications`, `two_factors`, `rate_limits`) **não** têm `EntitySchema`: um mapeamento parcial faria o `migration:generate` apagar colunas delas. Mudou a configuração do Better Auth? Rode `npm run auth:schema` e escreva a migração com o SQL. O módulo `identity` acessa `users` por SQL.
 - Testes de repositório usam `*.integration.test.ts`, recebem a URL do banco com `inject("databaseUrl")` e rodam as migrações reais.
 - Cada módulo registra apenas as próprias tabelas; nada de relações TypeORM (`ManyToOne` etc.) cruzando módulos: referências entre módulos são só IDs.
 - **Transações**: o caso de uso abre `dataSource.transaction(async (manager) => …)` e passa o `EntityManager` para os repositórios e para o outbox, para que agregado e evento sejam gravados juntos.
@@ -311,6 +322,17 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - `/clientzone/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (permissões finas) e **2FA (TOTP)**.
 - Carrinho anônimo em cookie, mesclado à conta no login.
 
+## Identidade e acesso
+
+- Better Auth configurado em `src/modules/identity/infra/auth.ts`, rotas em `app/api/auth/[...all]`. A instância é única (`getAuth()`), criada a partir de `DATABASE_URL`, `BETTER_AUTH_SECRET` e `BETTER_AUTH_URL`.
+- Papéis em `users.roles` (`jsonb`, padrão `["CLIENTE"]`), com `input: false`: o cadastro nunca escolhe o próprio papel. Papéis mudam só por `assignRoles` (exige ADMIN com 2FA e grava `audit_logs`) ou pelo script `identity:grant`.
+- `usuario.cadastrado` é publicado por **trigger** no `INSERT` em `users` (migração `CreateIdentity`), porque o Better Auth grava por conexão própria e não compartilha a transação do TypeORM.
+- A equipe (`ADMIN`, `OPERADOR_PRODUCAO`) **não** recebe link mágico: o 2FA do Better Auth só vale no login por senha, e o link pularia o segundo fator.
+- Regras de acesso puras em `domain/access.ts` (`decideAccess`, `authorize`); a interface usa `guardArea` (`app/_lib/guard.ts`) e redireciona pelo `deniedDestination` (`app/_lib/access.ts`).
+- Server Actions usam `auth()` da API pública, que devolve `{ ok, data | error }` com mensagens em pt-BR. Não use `instanceof` com classes do Better Auth fora do módulo: proxy e páginas são bundles diferentes, com cópias diferentes da classe (`isAuthApiError` reconhece o erro pelo formato).
+- Parâmetro `proximo` (para onde voltar após o login) passa sempre por `safeNext`, que só aceita caminhos internos.
+- E-mails: porta `Mailer` em `src/shared/mail`. Sem `RESEND_API_KEY` saem no terminal; em produção a chave é obrigatória, salvo `MAIL_TRANSPORT=console` (usado no E2E). Rate limit do login ligado só em produção, salvo `AUTH_RATE_LIMIT`.
+
 ## Segurança e conformidade
 
 - Dados de cartão nunca tocam o servidor (Bricks do Mercado Pago).
@@ -377,13 +399,13 @@ Pronto quando: um PR com teste quebrado ou import proibido entre módulos falha 
 
 Objetivo: base transversal que todos os módulos usam.
 
-- [ ] `shared/events`: `EventBus`, outbox, worker com `SKIP LOCKED`, retry com backoff, dead letter, `processed_events`
-- [ ] Testes de integração da fila: atomicidade com o agregado, idempotência, dois workers concorrentes
-- [ ] Módulo `identity`: Auth.js + adapter TypeORM, e-mail/senha (Argon2id) e link mágico, papéis
-- [ ] `proxy.ts` protegendo `/clientzone/conta`, `/creatorzone` e `/adm` + checagem repetida nos casos de uso
-- [ ] 2FA (TOTP) obrigatório para `/adm`
-- [ ] Módulo `notification` com porta `Mailer` (fake + Resend) e e-mail de boas-vindas via `usuario.cadastrado`
-- [ ] Módulo `audit` gravando ações administrativas
+- [x] `shared/events`: `EventBus`, outbox, worker com `SKIP LOCKED`, retry com backoff, dead letter, `processed_events`
+- [x] Testes de integração da fila: atomicidade com o agregado, idempotência, dois workers concorrentes
+- [x] Módulo `identity`: Better Auth (decisão T4), e-mail/senha (Argon2id) e link mágico, papéis
+- [x] `proxy.ts` protegendo `/clientzone/conta`, `/creatorzone` e `/adm` + checagem repetida nos casos de uso
+- [x] 2FA (TOTP) obrigatório para `/adm`
+- [x] Módulo `notification` com porta `Mailer` (fake + Resend) e e-mail de boas-vindas via `usuario.cadastrado`
+- [x] Módulo `audit` gravando ações administrativas
 
 Pronto quando: cadastro gera evento, worker envia e-mail de boas-vindas, e cada área rejeita papéis indevidos (com testes).
 
@@ -492,3 +514,26 @@ Toda tarefa, em qualquer sprint:
 - Texto da interface em pt-BR, responsivo, usando a paleta e as fontes do projeto.
 - Rotas protegidas com teste de autorização.
 - `AGENTS.md` (checkbox da sprint, comandos, decisões) e `.env.example` atualizados quando aplicável.
+- Telas novas ou alteradas verificadas no Chrome DevTools (MCP) conforme a [rotina de desempenho](#rotina-de-desempenho), com os resultados na descrição do PR.
+
+## Rotina de desempenho
+
+A cada implementação que crie ou altere telas, meça as Web Vitals com o Chrome DevTools MCP antes de abrir o PR.
+
+1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console npx next start -p 3001`.
+2. Abra a tela em contexto isolado e emule celular: viewport `412x915x2.625,mobile,touch`, rede **Slow 4G** e CPU **4x**.
+3. Rode `performance_start_trace` com cache limpo para ver LCP, CLS e os insights (causas de deslocamento, fases do LCP).
+4. Para cada tela, recarregue com `ignoreCache` e rode `evaluate_script` com `sourcePath: scripts/web-vitals.js` (TTFB, FCP, LCP, CLS e o elemento do LCP).
+5. Telas logadas: crie uma conta de teste pela interface (nunca a de uma pessoa real); para o `/adm`, ative o 2FA pela tela.
+6. Confira o console (`list_console_messages`) sem erros nem avisos novos.
+
+Metas (limiar "bom" do Google, medido na emulação acima):
+
+| Métrica | Meta    | Observação                                                                               |
+| ------- | ------- | ---------------------------------------------------------------------------------------- |
+| LCP     | ≤ 2,5 s |                                                                                          |
+| FCP     | ≤ 1,8 s |                                                                                          |
+| CLS     | ≤ 0,1   |                                                                                          |
+| TTFB    | ≤ 0,8 s | No Slow 4G ~560 ms são latência emulada; o tempo do servidor deve ficar abaixo de 100 ms |
+
+Tela fora da meta não entra no PR sem correção ou justificativa registrada.

@@ -1,0 +1,27 @@
+import type { UserRolesRepository } from "../application/ports";
+import { parseRoles } from "../domain/roles";
+
+// A tabela users pertence ao Better Auth: acesso por SQL, sem EntitySchema
+// (um EntitySchema parcial faria o migration:generate apagar colunas dele).
+export const sqlUserRolesRepository: UserRolesRepository = {
+  async findRoles(manager, userId) {
+    const rows: { roles: unknown }[] = await manager.query(
+      "SELECT roles FROM users WHERE id = $1",
+      [userId],
+    );
+    return rows.length ? parseRoles(rows[0].roles) : null;
+  },
+  async findIdByEmail(manager, email) {
+    const rows: { id: string }[] = await manager.query(
+      "SELECT id FROM users WHERE email = $1",
+      [email.trim().toLowerCase()],
+    );
+    return rows[0]?.id ?? null;
+  },
+  async setRoles(manager, userId, roles) {
+    await manager.query(
+      "UPDATE users SET roles = $1::jsonb, updated_at = now() WHERE id = $2",
+      [JSON.stringify(roles), userId],
+    );
+  },
+};

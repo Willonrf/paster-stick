@@ -1,0 +1,26 @@
+import type { EntityManager } from "typeorm";
+import type { Role } from "../domain/roles";
+
+export interface UserRolesRepository {
+  findRoles(manager: EntityManager, userId: string): Promise<Role[] | null>;
+  findIdByEmail(manager: EntityManager, email: string): Promise<string | null>;
+  setRoles(
+    manager: EntityManager,
+    userId: string,
+    roles: Role[],
+  ): Promise<void>;
+}
+
+/** Porta para a auditoria (implementada pela API pública do módulo audit). */
+export type RecordAuditLog = (
+  manager: EntityManager,
+  entry: {
+    actorId: string | null;
+    action: string;
+    entityType: string;
+    entityId: string;
+    before?: Record<string, unknown> | null;
+    after?: Record<string, unknown> | null;
+    ip?: string | null;
+  },
+) => Promise<void>;
