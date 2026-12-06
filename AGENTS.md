@@ -1,6 +1,11 @@
 # Paster Stick
 
-Landing page para artistas: o objetivo é levá-los a conhecer a empresa, que produz adesivos com impressão de alta qualidade para que eles criem os próprios produtos e vendam para os fãs.
+A Paster Stick produz adesivos com impressão de alta qualidade. Hoje o site é uma landing page para artistas; o MVP a transforma em uma plataforma de dois lados (artistas ↔ fãs) com e-commerce, área administrativa e área de criadores.
+
+O posicionamento da marca vale para todas as telas: **"Na era da IA, o que é humano vale ainda mais"**. Arte humana, autenticidade e independência do artista.
+
+- `plano.md` é o plano detalhado do MVP (justificativas, diagramas, modelo relacional completo e referências acadêmicas). Este arquivo traz as regras e decisões que guiam o código; em caso de conflito, **este arquivo prevalece** e o `plano.md` deve ser corrigido.
+- Desenvolvimento organizado em sprints (seção [Sprints](#sprints)). Antes de começar uma tarefa, identifique a sprint dela e respeite o escopo: não antecipe funcionalidades de sprints futuras.
 
 ## Stack e convenções
 
@@ -8,9 +13,28 @@ Landing page para artistas: o objetivo é levá-los a conhecer a empresa, que pr
 - Use o mínimo de código necessário e siga as convenções atuais do Next.js
 - Estilos em CSS puro (`app/globals.css`), sem Tailwind nem outras bibliotecas de UI
 - Fontes carregadas via `next/font/google` em `app/layout.tsx`, expostas como `--font-heading` e `--font-body`
-- Prefira Server Components; só use `"use client"` quando houver interatividade
-- Todo o texto da página é em português (pt-BR)
-- A página precisa ser responsiva
+- Prefira Server Components; só use `"use client"` quando houver interatividade (carrinho, formulários, Brick de pagamento, quadro de produção)
+- Server Components para leitura; **Server Actions** para mutações; rotas em `app/api/*` só para webhooks e integrações externas
+- Todo o texto da página é em português (pt-BR); código (nomes de variáveis, funções, tipos) em inglês, exceto os termos do domínio já definidos (status, nomes de eventos)
+- A página precisa ser responsiva, mobile-first
+- Cada dependência nova precisa ser justificada na descrição do PR que a introduz
+
+### Stack do MVP
+
+| Área            | Escolha                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------- |
+| Banco           | PostgreSQL (Docker Compose em desenvolvimento)                                                            |
+| ORM/migrações   | **TypeORM** (`typeorm` + `pg`), detalhes em [Persistência](#persistência-com-typeorm)                     |
+| Autenticação    | Auth.js (NextAuth) com `@auth/typeorm-adapter`, sessão em banco, e-mail/senha + link mágico; RBAC próprio |
+| Pagamento       | **Mercado Pago**, detalhes em [Pagamentos](#pagamentos-com-mercado-pago)                                  |
+| Frete           | Melhor Envio (Correios PAC/SEDEX)                                                                         |
+| Arquivos        | Object storage compatível com S3 (Cloudflare R2), URLs assinadas                                          |
+| E-mail          | Resend (ou Amazon SES), templates em React Email                                                          |
+| Validação       | Zod em toda Server Action e rota                                                                          |
+| Senhas          | Argon2id                                                                                                  |
+| Observabilidade | Logs estruturados (pino), Sentry, métricas da fila                                                        |
+| Testes          | Vitest, Testing Library, fast-check, Testcontainers, Playwright, `@axe-core/playwright`                   |
+| Hospedagem      | Precisa de um **worker persistente** para a fila: Railway/Render/Fly.io, ou Vercel + worker separado      |
 
 ## Paleta de cores (variáveis em `app/globals.css`)
 
@@ -26,6 +50,13 @@ Landing page para artistas: o objetivo é levá-los a conhecer a empresa, que pr
 | `--muted`        | `#5B5470` Cinza Lavanda Escuro  | Descrições, legendas, metadados                         |
 | `--border`       | `#E4DDF7` Lilás Suave           | Contornos de cards, inputs, divisores                   |
 
+Regras de uso:
+
+- `--cta` **somente** em ações de conversão ("Adicionar ao carrinho", "Finalizar compra", "Enviar arte") e nos selos "Novo"/"Mais Vendido"; texto sobre ele sempre em `--text` (contraste WCAG AA).
+- `--primary`: links, foco, bordas ativas, etapa atual do status. `--accent`: tags, descontos, badges do artista. `--primary-dark`: footer, banners e cabeçalho do `/adm`. `--surface` + `--border`: cards, tabelas e painéis.
+- Cada visão tem uma diferença sutil no cabeçalho (selo "Creator" na `/creatorzone`, barra `--primary-dark` no `/adm`) sem quebrar a identidade.
+- Componentes reutilizáveis em CSS puro: botão, card, badge, tag, campo de formulário, tabela, linha do tempo de status, quadro kanban.
+
 ## Tipografia
 
 - Títulos: Space Grotesk, Bold 700
@@ -39,6 +70,418 @@ Landing page para artistas: o objetivo é levá-los a conhecer a empresa, que pr
 - `npm run lint`: ESLint (flat config em `eslint.config.mjs`, com `eslint-config-next`)
 - `npm run format`: formata o projeto com Prettier
 
+A partir do Sprint 0 (criar ao configurar; manter esta lista atualizada):
+
+- `docker compose up -d`: sobe o PostgreSQL local
+- `npm run typecheck`: `tsc --noEmit`
+- `npm test`: testes unitários e de integração (Vitest); `npm run test:coverage` com limite mínimo
+- `npm run test:e2e`: Playwright
+- `npm run worker`: processo consumidor da fila de eventos
+- `npm run db:migrate`, `npm run db:migration:generate -- <Nome>`, `npm run db:revert`: migrações TypeORM
+
 ## Git
 
 - Branch principal: `master`
+- Uma branch por tarefa (`feat/`, `fix/`, `docs/`, `chore/`), PR para `master` com CI verde
+- Mensagens de commit em português, no imperativo ("Adiciona…", "Configura…")
+- O pre-commit (Husky + lint-staged) roda ESLint e Prettier; testes rodam no CI
+
+---
+
+## As três visões do sistema
+
+| Visão          | Path           | Público                     | Objetivo                                                                 |
+| -------------- | -------------- | --------------------------- | ------------------------------------------------------------------------ |
+| Institucional  | `/`            | Todos                       | Landing atual e manifesto; porta de entrada                              |
+| E-commerce     | `/clientzone`  | Clientes (fãs, compradores) | Comprar adesivos com o menor atrito possível e acompanhar pedidos        |
+| Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes          |
+| Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas |
+
+**`/clientzone`**: vitrine (destaques, novidades, mais vendidos, artistas), `/produtos` com filtros (categoria, material, artista, preço) e ordenação, `/produtos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (LGPD).
+
+**`/adm`**: painel (vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente), pedidos, produção (kanban), expedição, catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter).
+
+**`/creatorzone`**: onboarding (CPF/CNPJ, chave Pix, termo de parceria), perfil público, submissão de artes, "Minhas artes" (status e comentários da curadoria), vendas e repasses.
+
+## Decisões tomadas
+
+As recomendações da seção 2 do `plano.md` foram aceitas, com dois ajustes: ORM = TypeORM e gateway = Mercado Pago.
+
+| #   | Decisão                                                                                                                                                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | **Faturado** = pagamento confirmado **e** NF-e registrada. No MVP a NF-e é registrada manualmente no `/adm` (número + chave).                                              |
+| N2  | Comissão = percentual fixo por artista (padrão **20%** sobre o valor líquido do item, em basis points), editável no `/adm`, gravado no item do pedido no momento da venda. |
+| N3  | Repasse mensal, mínimo **R$ 50**, por Pix manual no MVP.                                                                                                                   |
+| N4  | Licença **não exclusiva**, termo aceito a cada envio com versão registrada. Saída do artista despublica os produtos em até 30 dias.                                        |
+| N5  | Personalizados com arte do cliente: **fora do MVP**.                                                                                                                       |
+| N6  | Catálogo inicial: tamanhos 5×5, 8×8, 12×12 cm; materiais vinil fosco, vinil brilho e holográfico. Preço por variante.                                                      |
+| N7  | Cupom (percentual ou fixo) + desconto progressivo por quantidade. Brindes ficam para depois.                                                                               |
+| N8  | Frete via Melhor Envio (PAC/SEDEX); frete grátis a partir de valor configurável.                                                                                           |
+| N9  | Prazo de produção: **uma única fonte de verdade** configurável no `/adm`, exibida igual no produto, carrinho e e-mail.                                                     |
+| N10 | Cancelamento livre até entrar em impressão; depois, só por defeito. Arrependimento de 7 dias (CDC art. 49) respeitado.                                                     |
+| N11 | Apenas BRL e entrega no Brasil.                                                                                                                                            |
+| N12 | Conta obrigatória, mas criada **dentro** do checkout (e-mail + senha ou link mágico), sem etapa separada.                                                                  |
+| T1  | Gateway: **Mercado Pago**, atrás da porta `PaymentGateway`.                                                                                                                |
+| T2  | PostgreSQL.                                                                                                                                                                |
+| T3  | **TypeORM** com migrações versionadas.                                                                                                                                     |
+| T8  | NF-e automática fora do MVP (porta `InvoiceIssuer` com adapter manual).                                                                                                    |
+
+## Arquitetura
+
+### Monolito modular
+
+Um único app Next.js organizado em **módulos com fronteiras rígidas** (bounded contexts de DDD), com arquitetura hexagonal (portas e adaptadores) dentro de cada módulo. O objetivo é poder extrair um módulo como serviço no futuro (Strangler Fig) trocando apenas o adapter da fila.
+
+Módulos: `identity`, `catalog`, `pricing`, `cart`, `ordering`, `payment`, `production`, `shipping`, `creator`, `curation`, `payout`, `notification`, `audit`.
+
+Comunicação entre módulos:
+
+1. **Eventos** (assíncrono, preferencial) pela fila transacional;
+2. **API pública do módulo** (`src/modules/<nome>/index.ts`), síncrona, só para leitura ou quando a consistência imediata é obrigatória.
+
+Regras invioláveis:
+
+- Nenhum módulo acessa tabelas, entidades ou repositórios de outro.
+- `app/` importa apenas `src/modules/*/index.ts` e `src/shared/*`; um módulo não importa o interior de outro. Verificado no ESLint (`no-restricted-imports` ou `eslint-plugin-boundaries`).
+- `domain/` é TypeScript puro: sem I/O, sem TypeORM, sem Next.js, sem SDK de terceiros.
+- Notificações são disparadas **apenas** por handlers de eventos, nunca chamadas diretamente por outro módulo.
+- O acesso por papel é checado no `proxy.ts` do Next.js (antigo middleware) **e repetido** em cada caso de uso.
+
+### Estrutura de pastas
+
+```
+app/
+  page.tsx                      # landing atual
+  clientzone/  creatorzone/  adm/
+  api/webhooks/payment/route.ts # Mercado Pago
+  api/webhooks/shipping/route.ts
+src/
+  modules/<modulo>/
+    domain/                     # entidades, value objects, máquinas de estado
+    application/                # casos de uso (orquestram domínio + portas)
+    infra/                      # EntitySchemas e repositórios TypeORM, adapters externos
+    events.ts                   # contratos dos eventos publicados
+    index.ts                    # API pública do módulo
+  shared/
+    db/                         # DataSource, migrations
+    events/                     # outbox, EventBus, dispatcher, tipos base
+    auth/                       # sessão e RBAC
+    money.ts
+worker/index.ts                 # processo consumidor da fila
+tests/e2e/                      # Playwright
+```
+
+### Portas externas
+
+| Porta            | Adapter MVP       | Observação                                      |
+| ---------------- | ----------------- | ----------------------------------------------- |
+| `PaymentGateway` | Mercado Pago      | Webhook assinado, idempotência por `payment_id` |
+| `ShippingQuoter` | Melhor Envio      | Cotação no produto/carrinho; etiqueta no `/adm` |
+| `Mailer`         | Resend / SES      | Só chamado por handlers de eventos              |
+| `FileStorage`    | S3/R2             | Upload direto do navegador com URL assinada     |
+| `InvoiceIssuer`  | Manual (registro) | Integração automática pós-MVP                   |
+
+Toda porta tem um **fake em memória** usado nos testes.
+
+## Persistência com TypeORM
+
+- Mapeamento com **`EntitySchema`** em `infra/`, sem decorators: o domínio continua puro e não é preciso configurar decorators no compilador do Next.js. Os repositórios convertem linha ↔ entidade de domínio.
+- Um único `DataSource` em `src/shared/db/data-source.ts`, reaproveitado entre recargas no desenvolvimento (singleton em `globalThis`) e usado também pelo worker e pela CLI de migrações. Se o bundler reclamar de dependências opcionais do TypeORM, adicione `typeorm` em `serverExternalPackages` no `next.config.ts`.
+- `synchronize: false` **sempre**. Toda mudança de schema é uma migração gerada, revisada e commitada em `src/shared/db/migrations`; nunca edite uma migração já aplicada em `master`.
+- Cada módulo registra apenas as próprias tabelas; nada de relações TypeORM (`ManyToOne` etc.) cruzando módulos: referências entre módulos são só IDs.
+- **Transações**: o caso de uso abre `dataSource.transaction(async (manager) => …)` e passa o `EntityManager` para os repositórios e para o outbox, para que agregado e evento sejam gravados juntos.
+- **Dinheiro** em centavos em coluna `integer` (nunca `float`/`numeric` convertido para `number`). Percentuais em basis points (`integer`).
+- **Concorrência otimista** em `orders.version`: a coluna de versão do TypeORM apenas incrementa, não rejeita conflitos. Faça `UPDATE … WHERE id = :id AND version = :version` e trate 0 linhas afetadas como conflito.
+- **Fila**: leitura do outbox via QueryBuilder com `setLock("pessimistic_write")` + `setOnLocked("skip_locked")`.
+- Arrays em `text[]`, documentos em `jsonb`, IDs em `uuid`.
+- Modelo relacional de referência: seção 6.2 do `plano.md`.
+
+## Pagamentos com Mercado Pago
+
+- SDK oficial `mercadopago` apenas dentro de `src/modules/payment/infra/`; o resto do sistema conhece só a porta `PaymentGateway`.
+- **Pix** (meio principal): pagamento criado no servidor com expiração de 30 min; a tela mostra QR Code e "copia e cola".
+- **Cartão**: Card Payment Brick (Checkout Bricks) tokeniza no navegador; o servidor recebe só o token. Dado de cartão nunca passa pelo nosso servidor (escopo PCI SAQ A). Parcelamento conforme regra do `/adm`.
+- **Boleto**: opcional no MVP; se ativado, expira em 3 dias úteis.
+- `external_reference` = ID do pedido; header `X-Idempotency-Key` em toda criação de pagamento e reembolso.
+- Valor sempre recalculado no servidor a partir do pedido; o cliente envia apenas `variantId` e quantidade.
+- **Webhook** (`/api/webhooks/payment`): validar o header `x-signature` (HMAC-SHA256 com a chave secreta do painel sobre `id`, `x-request-id` e `ts`), rejeitar `ts` antigo (replay), **consultar o pagamento na API** antes de mudar status (a API é a fonte da verdade, não o corpo do webhook), processar de forma idempotente por `provider_payment_id`, responder 200 rápido e deixar o resto para eventos.
+- Mapeamento: `approved` → `pagamento.aprovado`; `rejected`/`cancelled` → `pagamento.recusado`; `refunded`/`charged_back` → reembolso registrado.
+- Reembolso pela API de refunds, sempre com motivo registrado.
+- Desenvolvimento e E2E com credenciais de teste e usuários de teste do Mercado Pago, ou stub HTTP. Variáveis: `MP_ACCESS_TOKEN`, `NEXT_PUBLIC_MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET`.
+
+## Fila de eventos (Transactional Outbox)
+
+1. O caso de uso altera o agregado **e** insere o evento em `outbox_events` na **mesma transação**.
+2. O worker lê eventos pendentes com `SKIP LOCKED` (vários workers sem duplicar), entrega aos handlers e marca `processed_at`.
+3. Falha → retry com backoff exponencial; após N tentativas vai para **dead letter**, visível no `/adm`.
+4. Entrega é _at-least-once_: todo handler é **idempotente** (`processed_events` com chave `event_id + handler`).
+5. Interface `EventBus` em `src/shared/events`, para trocar por RabbitMQ/SQS/Kafka sem mexer no domínio.
+
+Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Eventos são **versionados**: mudar payload exige nova versão, sem quebrar a anterior.
+
+| Evento                   | Publicado por | Consumidores                                                |
+| ------------------------ | ------------- | ----------------------------------------------------------- |
+| `usuario.cadastrado`     | identity      | notification                                                |
+| `pedido.criado`          | ordering      | payment (gera cobrança), notification                       |
+| `pagamento.aprovado`     | payment       | ordering (→ PAGO)                                           |
+| `pagamento.recusado`     | payment       | ordering, notification                                      |
+| `pedido.pago`            | ordering      | notification, pricing (consome cupom)                       |
+| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente) |
+| `pedido.status_alterado` | ordering      | notification (toda mudança), audit                          |
+| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)      |
+| `pedido.enviado`         | shipping      | ordering, notification (com rastreio)                       |
+| `pedido.cancelado`       | ordering      | payment (reembolso), payout (estorno), production           |
+| `arte.enviada`           | curation      | notification (equipe), audit                                |
+| `arte.status_alterado`   | curation      | notification (artista)                                      |
+| `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                          |
+
+O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão).
+
+## Regras de negócio
+
+### Catálogo e preço
+
+- **Produto** = uma arte publicada. **Variante** = tamanho × material, com SKU e preço próprios.
+- Produção sob demanda: sem estoque de produto acabado. Disponível = produto publicado + variante ativa.
+- O item do pedido grava **snapshot** (nome, variante, preço unitário, comissão do artista); o endereço de entrega também é snapshot.
+- Desconto progressivo por quantidade total de adesivos no carrinho, com faixas configuráveis (ex.: 10+ un. 10%, 20+ un. 15%).
+- Cupom: percentual ou fixo, validade, limite total e por cliente, subtotal mínimo. No máximo um por pedido; acúmulo com o progressivo é configurável.
+- Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão.
+- Invariantes: total nunca negativo; desconto nunca maior que o subtotal; total = itens − descontos + frete.
+
+### Ciclo de vida do pedido
+
+Máquina de estados explícita no domínio. Toda transição é validada, gravada em `order_status_history`, publica evento e **gera notificação ao cliente**.
+
+```
+                   ┌──────────────► CANCELADO ◄──────────────┐
+                   │                                         │
+CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──► EM_PRODUCAO ──► PRONTO_PARA_ENVIO ──► ENVIADO ──► ENTREGUE
+                   │                  │
+                   └──► EXPIRADO      └──► REEMBOLSADO
+```
+
+| Transição                       | Quem dispara                       | Regra                                              |
+| ------------------------------- | ---------------------------------- | -------------------------------------------------- |
+| CRIADO → AGUARDANDO_PAGAMENTO   | Sistema, ao gerar cobrança         | Total recalculado no servidor                      |
+| AGUARDANDO_PAGAMENTO → PAGO     | Webhook verificado                 | Idempotente pelo ID do pagamento                   |
+| AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado                       | Pix 30 min, boleto 3 dias úteis (configurável)     |
+| PAGO → FATURADO                 | Admin (registro de NF-e)           | Só aqui o pedido vira **pedido de impressão**      |
+| FATURADO → EM_PRODUCAO          | Admin (quadro de produção)         | Cria um `print_job` por item                       |
+| EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                      | Todos os `print_jobs` concluídos                   |
+| PRONTO_PARA_ENVIO → ENVIADO     | Admin                              | Exige código de rastreio                           |
+| ENVIADO → ENTREGUE              | Admin ou webhook da transportadora |                                                    |
+| \* → CANCELADO                  | Cliente ou admin                   | Permitido até FATURADO; se pago, dispara reembolso |
+| PAGO/FATURADO → REEMBOLSADO     | Admin                              | Estorno via Mercado Pago, com motivo               |
+
+### Produção
+
+- `print_job` só nasce do evento `pedido.faturado`.
+- Etapas: `NA_FILA → IMPRIMINDO → CORTE_E_ACABAMENTO → CONFERENCIA → CONCLUIDO`; `FALHA` volta para `NA_FILA` com motivo (mede desperdício).
+- Quadro filtrável por material/tamanho (impressão em lote). Só a empresa move etapas; clientes e artistas apenas visualizam.
+
+### Curadoria de artes
+
+```
+RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUBLICADA ──► DESPUBLICADA
+                              │  ▲
+                              ▼  │
+                     AJUSTES_SOLICITADOS ──► REJEITADA
+```
+
+- Upload validado: PNG/PDF/SVG, até 50 MB, resolução mínima de 300 dpi no maior tamanho oferecido, tipo verificado pelo conteúdo (magic bytes).
+- O artista declara autoria humana e aceita a licença (versão registrada) antes de ENVIADA. A curadoria pode recusar por suspeita de geração automatizada, plágio, violação de marca ou conteúdo proibido.
+- Na aprovação o admin define variantes e preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
+
+### Comissão e repasse
+
+- Em `pedido.faturado`, cada item com artista gera `CREDITO_PENDENTE`; após o prazo de arrependimento/entrega vira `DISPONIVEL`; cancelamento/reembolso gera `ESTORNO`; pagamento gera `REPASSE`.
+- O extrato é um **ledger somente de inserção**: saldo é derivado, nunca editado. Repasse ≤ saldo disponível.
+
+### Conta e identidade
+
+- Uma tabela de usuários com papéis: `CLIENTE`, `ARTISTA`, `ADMIN`, `OPERADOR_PRODUCAO`. Um artista também pode comprar.
+- `/clientzone/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (permissões finas) e **2FA (TOTP)**.
+- Carrinho anônimo em cookie, mesclado à conta no login.
+
+## Segurança e conformidade
+
+- Dados de cartão nunca tocam o servidor (Bricks do Mercado Pago).
+- Zod em toda entrada; preço sempre calculado no servidor; CSRF nativo das Server Actions; cabeçalhos CSP, HSTS e `X-Content-Type-Options`; rate limit em login, cadastro, cupom e webhooks.
+- Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; bloqueio progressivo após falhas de login.
+- **Teste de autorização para toda rota protegida**, incluindo IDOR (cliente não vê pedido de outro).
+- Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação.
+- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco.
+- Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
+- Toda ação administrativa gravada em `audit_logs` (imutável).
+- LGPD: consentimento de marketing separado, exportação e exclusão de dados pela conta, políticas de privacidade e cookies.
+- CDC e Decreto 7.962/2013: CNPJ e endereço no rodapé, resumo do pedido antes da confirmação, confirmação imediata, canal de atendimento, direito de arrependimento.
+- Segredos apenas em variáveis de ambiente; `.env*` nunca commitado (manter `.env.example` atualizado); `npm audit` e Dependabot no CI.
+
+## Testes
+
+Teste é requisito, não etapa final. Toda regra de negócio nova chega com teste (TDD recomendado no domínio).
+
+| Camada         | Ferramenta                         | Cobre                                                                  | Meta                      |
+| -------------- | ---------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
+| Unitário       | Vitest                             | Máquinas de estado, preço, desconto, frete grátis, comissão, validação | ≥ 95% no domínio          |
+| Propriedade    | fast-check                         | Invariantes de dinheiro e transições inválidas                         | Módulos de dinheiro       |
+| Integração     | Vitest + Testcontainers (Postgres) | Repositórios TypeORM, outbox + worker, idempotência, concorrência      | ≥ 85% na aplicação        |
+| Contrato       | Vitest + payloads gravados         | Webhooks do Mercado Pago, contratos de eventos versionados             | Todo evento e webhook     |
+| Componentes    | Vitest + Testing Library           | Carrinho, checkout, submissão de arte                                  | Fluxos críticos           |
+| Ponta a ponta  | Playwright                         | Compra com Pix simulado; curadoria → publicação; ciclo no `/adm`       | Caminhos felizes + falhas |
+| Acessibilidade | `@axe-core/playwright`             | WCAG 2.2 AA                                                            | Zero violações sérias     |
+| Segurança      | Testes de autorização + OWASP ZAP  | IDOR, papéis, cabeçalhos                                               | Toda rota protegida       |
+
+- Cobertura global mínima de **85%**, verificada no CI (o PR falha abaixo).
+- CI (GitHub Actions): lint → typecheck → unit → integração → build → E2E.
+- Testes de integração rodam as migrações reais contra o Postgres do Testcontainers.
+
+## UX
+
+- **Checkout curto**: conta criada dentro do checkout, mínimo de campos, endereço autopreenchido por CEP, Pix em destaque.
+- **Custo total cedo**: frete estimado na página do produto e no carrinho.
+- **Confiança**: pagamento seguro, CNPJ visível, política de troca clara, contador de vendidos.
+- **`/adm`** segue as heurísticas de Nielsen: status visível (linha do tempo), confirmação em transições irreversíveis, filtros e ações em lote.
+- **Artistas como protagonistas**: página por artista com história e rosto.
+
+---
+
+## Sprints
+
+Sprints de **2 semanas**. Uma sprint só fecha quando todos os itens cumprem a [Definição de Pronto](#definição-de-pronto). Atualize os checkboxes neste arquivo no PR que concluir cada item.
+
+### Sprint 0: Fundação técnica
+
+Objetivo: projeto pronto para receber domínio com qualidade garantida pelo CI.
+
+- [ ] `strict: true` no `tsconfig.json` e script `typecheck`
+- [ ] Vitest + Testing Library + cobertura com limite de 85%; Playwright + axe
+- [ ] Estender o CI existente (`.github/workflows/lint.yml`, hoje ESLint + Prettier em PR): typecheck → testes → build (E2E entra quando houver fluxo)
+- [ ] Docker Compose com PostgreSQL; `.env.example`
+- [ ] TypeORM: `DataSource`, CLI de migrações e scripts `db:*`; Testcontainers rodando migrações
+- [ ] Estrutura `src/modules` e `src/shared`; regras de fronteira no ESLint
+- [ ] `shared/money.ts` (centavos, basis points, formatação BRL) com testes de propriedade
+- [ ] Kit de componentes CSS (botão, card, badge, tag, campo, tabela, linha do tempo) com a identidade visual
+
+Pronto quando: um PR com teste quebrado ou import proibido entre módulos falha no CI.
+
+### Sprint 1: Eventos, identidade e acesso
+
+Objetivo: base transversal que todos os módulos usam.
+
+- [ ] `shared/events`: `EventBus`, outbox, worker com `SKIP LOCKED`, retry com backoff, dead letter, `processed_events`
+- [ ] Testes de integração da fila: atomicidade com o agregado, idempotência, dois workers concorrentes
+- [ ] Módulo `identity`: Auth.js + adapter TypeORM, e-mail/senha (Argon2id) e link mágico, papéis
+- [ ] `proxy.ts` protegendo `/clientzone/conta`, `/creatorzone` e `/adm` + checagem repetida nos casos de uso
+- [ ] 2FA (TOTP) obrigatório para `/adm`
+- [ ] Módulo `notification` com porta `Mailer` (fake + Resend) e e-mail de boas-vindas via `usuario.cadastrado`
+- [ ] Módulo `audit` gravando ações administrativas
+
+Pronto quando: cadastro gera evento, worker envia e-mail de boas-vindas, e cada área rejeita papéis indevidos (com testes).
+
+### Sprint 2: Catálogo e vitrine
+
+Objetivo: cliente navega pelo catálogo real.
+
+- [ ] Módulo `catalog`: produtos, variantes (tamanho × material), categorias, status
+- [ ] `/adm/catalogo`: cadastro de produtos, variantes, preços e categorias; prazo de produção configurável (N9)
+- [ ] `/clientzone`: vitrine (destaques, novidades, mais vendidos)
+- [ ] `/clientzone/produtos`: filtros e ordenação; `/produtos/[slug]` com variantes, prazo e SEO (metadata)
+- [ ] Selos calculados "Novo" e "Mais Vendido"
+- [ ] Layout e cabeçalho das três áreas com a diferença visual de cada uma
+
+Pronto quando: produto cadastrado no `/adm` aparece na vitrine e na busca com filtros, responsivo e sem violações sérias de acessibilidade.
+
+### Sprint 3: Carrinho, preço e frete
+
+Objetivo: cliente monta o carrinho e vê o custo total antes do checkout.
+
+- [ ] Módulo `cart`: carrinho anônimo (cookie) e mescla ao login
+- [ ] Módulo `pricing`: desconto progressivo por quantidade, cupons, regra de acúmulo configurável; `/adm` para gerir ambos
+- [ ] Testes de propriedade dos invariantes de preço
+- [ ] Módulo `shipping`: porta `ShippingQuoter` + Melhor Envio; frete por CEP no produto e no carrinho; frete grátis configurável
+- [ ] `/clientzone/carrinho` com resumo de custos
+
+Pronto quando: carrinho mostra subtotal, descontos, frete e total corretos, calculados só no servidor.
+
+### Sprint 4: Checkout, Mercado Pago e pedidos
+
+Objetivo: compra ponta a ponta com Pix e cartão em sandbox.
+
+- [ ] Módulo `ordering`: agregado `Order` com máquina de estados, snapshots, `order_status_history`, concorrência otimista
+- [ ] `/clientzone/checkout` em uma página com criação de conta embutida e endereço por CEP
+- [ ] Módulo `payment`: porta `PaymentGateway`, adapter Mercado Pago (Pix com QR Code, cartão via Card Payment Brick), idempotência
+- [ ] Webhook `/api/webhooks/payment` com validação de assinatura, anti-replay e consulta à API; testes de contrato com payloads gravados
+- [ ] Job de expiração (Pix 30 min)
+- [ ] `/clientzone/conta/pedidos[/id]` com linha do tempo
+- [ ] E-mail a cada mudança de status via `pedido.status_alterado`
+- [ ] E2E: compra completa com Pix simulado
+
+Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao cliente.
+
+### Sprint 5: Operação no `/adm`
+
+Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
+
+- [ ] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
+- [ ] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
+- [ ] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
+- [ ] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
+- [ ] Cancelamento e reembolso via Mercado Pago (saga de compensação)
+- [ ] `/adm/auditoria` e visualização da dead letter da fila
+- [ ] E2E: pedido percorrendo todo o ciclo no `/adm`
+
+Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notificação ao cliente em cada uma.
+
+### Sprint 6: Creatorzone e curadoria
+
+Objetivo: artista envia arte e a vê publicada.
+
+- [ ] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
+- [ ] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
+- [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
+- [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
+- [ ] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
+- [ ] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
+- [ ] E2E: submissão → curadoria → publicação
+
+Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele após aprovação.
+
+### Sprint 7: Comissões, painel e go-live
+
+Objetivo: MVP em produção.
+
+- [ ] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
+- [ ] `/creatorzone`: vendas, extrato e repasses
+- [ ] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
+- [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
+- [ ] Endurecimento: cabeçalhos de segurança, rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
+- [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado
+- [ ] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine
+
+Pronto quando: todos os critérios de pronto do MVP abaixo forem atendidos.
+
+### Critérios de pronto do MVP
+
+- Compra real em produção com Pix.
+- Pedido percorre todo o ciclo até ENVIADO, com notificação a cada etapa.
+- Artista envia arte e a vê publicada.
+- Cobertura ≥ 85% e E2E dos três fluxos verdes no CI.
+- Lighthouse ≥ 90 em performance e acessibilidade na vitrine.
+
+### Pós-MVP (não implementar sem decisão)
+
+Split automático de repasse, NF-e automática, brindes por faixa, combos, avaliações, WhatsApp/push, rastreio por webhook da transportadora, personalizados com arte do cliente, extração do primeiro módulo como serviço com troca do outbox por broker.
+
+## Definição de Pronto
+
+Toda tarefa, em qualquer sprint:
+
+- Código respeita as fronteiras de módulo e as regras deste arquivo.
+- Testes da camada correspondente escritos e passando; cobertura não cai abaixo de 85%.
+- Lint, typecheck, testes e build verdes no CI.
+- Migrações geradas e revisadas quando o schema muda.
+- Texto da interface em pt-BR, responsivo, usando a paleta e as fontes do projeto.
+- Rotas protegidas com teste de autorização.
+- `AGENTS.md` (checkbox da sprint, comandos, decisões) e `.env.example` atualizados quando aplicável.
