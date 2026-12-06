@@ -30,6 +30,8 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.2.12",
     "eslint-config-prettier": "^10.1.9",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-boundaries": "^7.4.5",
     "fast-check": "^4.11.0",
     "husky": "^9.1.7",
     "jsdom": "^31.0.1",
