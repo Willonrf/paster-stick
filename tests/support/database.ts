@@ -19,3 +19,7 @@ export async function openTestDatabase(): Promise<DataSource> {
   await dataSource.runMigrations();
   return dataSource;
 }
+
+/** URL de conexão do DataSource de teste (inclui o search_path do schema exclusivo). */
+export const databaseUrlOf = (dataSource: DataSource) =>
+  (dataSource.options as { url: string }).url;

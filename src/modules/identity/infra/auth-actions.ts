@@ -1,0 +1,91 @@
+import { APIError } from "better-auth/api";
+import type { Auth } from "./auth";
+
+export type ActionResult<T = undefined> =
+  { ok: true; data: T } | { ok: false; error: string };
+
+const ok = <T>(data: T): ActionResult<T> => ({ ok: true, data });
+
+/** Traduz os erros do Better Auth para mensagens da interface (pt-BR). */
+export function authErrorMessage(error: unknown, fallback: string): string {
+  if (!(error instanceof APIError)) throw error;
+  const code = String(
+    (error.body as { code?: string } | undefined)?.code ?? "",
+  );
+  if (error.statusCode === 429) {
+    return "Muitas tentativas. Aguarde um minuto e tente de novo.";
+  }
+  if (code.startsWith("USER_ALREADY_EXISTS")) {
+    return "Já existe uma conta com este e-mail. Entre ou peça um link de acesso.";
+  }
+  if (code === "PASSWORD_TOO_SHORT")
+    return "A senha precisa ter ao menos 10 caracteres.";
+  if (code === "PASSWORD_TOO_LONG")
+    return "A senha pode ter no máximo 128 caracteres.";
+  if (code === "INVALID_EMAIL") return "Informe um e-mail válido.";
+  return fallback;
+}
+
+async function attempt<T>(
+  run: () => Promise<T>,
+  fallback: string,
+): Promise<ActionResult<T>> {
+  try {
+    return ok(await run());
+  } catch (error) {
+    return { ok: false, error: authErrorMessage(error, fallback) };
+  }
+}
+
+export function authActions(auth: Auth) {
+  return {
+    signUp: (
+      headers: Headers,
+      body: { name: string; email: string; password: string },
+    ) =>
+      attempt(async () => {
+        await auth.api.signUpEmail({ headers, body });
+        return undefined;
+      }, "Não foi possível criar a conta."),
+
+    /** `twoFactor: true` quando o login ainda precisa do código do autenticador. */
+    signIn: (headers: Headers, body: { email: string; password: string }) =>
+      attempt(async () => {
+        const result = await auth.api.signInEmail({ headers, body });
+        return {
+          twoFactor:
+            "twoFactorRedirect" in result && result.twoFactorRedirect === true,
+        };
+      }, "E-mail ou senha incorretos."),
+
+    requestMagicLink: (
+      headers: Headers,
+      body: { email: string; callbackURL: string },
+    ) =>
+      attempt(async () => {
+        await auth.api.signInMagicLink({ headers, body });
+        return undefined;
+      }, "Não foi possível enviar o link agora."),
+
+    verifyTotp: (headers: Headers, code: string) =>
+      attempt(async () => {
+        await auth.api.verifyTOTP({ headers, body: { code } });
+        return undefined;
+      }, "Código inválido ou expirado."),
+
+    /** Primeiro passo do 2FA: devolve a URI do autenticador e os códigos de recuperação. */
+    enableTwoFactor: (headers: Headers, password: string) =>
+      attempt(async () => {
+        const result = await auth.api.enableTwoFactor({
+          headers,
+          body: { password },
+        });
+        if (result.method !== "totp") throw new Error("2FA por TOTP esperado");
+        return { totpURI: result.totpURI, backupCodes: result.backupCodes };
+      }, "Senha incorreta."),
+
+    signOut: async (headers: Headers) => {
+      await auth.api.signOut({ headers });
+    },
+  };
+}

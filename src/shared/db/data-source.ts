@@ -6,6 +6,8 @@ export function createDataSource(url = process.env.DATABASE_URL): DataSource {
   if (!url) throw new Error("DATABASE_URL não definida");
   return new DataSource({
     type: "postgres",
+    // gen_random_uuid() já vem no PostgreSQL 13+ (sem extensão uuid-ossp)
+    uuidExtension: "pgcrypto",
     url,
     entities,
     migrations,
