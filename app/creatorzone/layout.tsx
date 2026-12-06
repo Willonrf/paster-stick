@@ -7,7 +7,11 @@ export default async function CreatorLayout({
   const user = await guardArea("creatorzone", "/creatorzone");
   return (
     <>
-      <AreaHeader user={user} area="creatorzone" />
+      <AreaHeader
+        user={user}
+        area="creatorzone"
+        links={[{ href: "/creatorzone", label: "Início" }]}
+      />
       <main className="area-main">{children}</main>
     </>
   );

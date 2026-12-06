@@ -1,0 +1,199 @@
+import type { EntityManager } from "typeorm";
+import { authorize, type CurrentUser } from "@/modules/identity";
+import { assertCategoryName, type Category } from "../domain/category";
+import { CatalogError } from "../domain/errors";
+import {
+  applyInput,
+  assertProductInput,
+  publish,
+  unpublish,
+  type Product,
+  type ProductInput,
+} from "../domain/product";
+import { assertSettings, type CatalogSettings } from "../domain/settings";
+import { slugify, uniqueSlug } from "../domain/slug";
+import type { CatalogRepository, RecordAuditLog } from "./ports";
+
+interface Deps {
+  repository: CatalogRepository;
+  recordAuditLog: RecordAuditLog;
+  now?: () => Date;
+}
+
+/** Resumo do produto gravado na auditoria (antes/depois). */
+const snapshot = (product: Product) => ({
+  name: product.name,
+  status: product.status,
+  featured: product.featured,
+  categoryId: product.categoryId,
+  imageUrl: product.imageUrl,
+  variants: product.variants.map((v) => ({
+    sku: v.sku,
+    priceCents: v.priceCents,
+    active: v.active,
+  })),
+});
+
+/** Casos de uso do /adm/catalogo: só ADMIN (com 2FA), sempre auditados. */
+export function makeCatalogAdmin({ repository, recordAuditLog, now }: Deps) {
+  const clock = now ?? (() => new Date());
+
+  async function load(manager: EntityManager, id: string) {
+    const product = await repository.findProduct(manager, id);
+    if (!product) throw new CatalogError("Produto não encontrado.");
+    return product;
+  }
+
+  async function assertCategory(manager: EntityManager, id: string | null) {
+    if (id && !(await repository.categoryExists(manager, id))) {
+      throw new CatalogError("Categoria não encontrada.");
+    }
+  }
+
+  async function changeStatus(
+    manager: EntityManager,
+    actor: CurrentUser,
+    id: string,
+    change: (product: Product) => Product,
+    action: string,
+  ) {
+    authorize(actor, ["ADMIN"]);
+    const before = await load(manager, id);
+    const after = change(before);
+    await repository.updateProduct(manager, after);
+    await recordAuditLog(manager, {
+      actorId: actor.id,
+      action,
+      entityType: "product",
+      entityId: id,
+      before: { status: before.status },
+      after: { status: after.status },
+    });
+  }
+
+  return {
+    async createProduct(
+      manager: EntityManager,
+      actor: CurrentUser,
+      input: ProductInput,
+    ): Promise<string> {
+      authorize(actor, ["ADMIN"]);
+      assertProductInput(input);
+      await assertCategory(manager, input.categoryId);
+      const slug = await uniqueSlug(slugify(input.name), (s) =>
+        repository.slugTaken(manager, s),
+      );
+      const product = applyInput(
+        {
+          id: "",
+          slug,
+          name: "",
+          description: "",
+          categoryId: null,
+          imageUrl: null,
+          featured: false,
+          status: "RASCUNHO",
+          publishedAt: null,
+        },
+        input,
+      );
+      const { id: _draftId, ...data } = product;
+      void _draftId;
+      const id = await repository.insertProduct(manager, data);
+      await recordAuditLog(manager, {
+        actorId: actor.id,
+        action: "catalog.produto_criado",
+        entityType: "product",
+        entityId: id,
+        after: snapshot(product),
+      });
+      return id;
+    },
+
+    async updateProduct(
+      manager: EntityManager,
+      actor: CurrentUser,
+      id: string,
+      input: ProductInput,
+    ) {
+      authorize(actor, ["ADMIN"]);
+      const before = await load(manager, id);
+      await assertCategory(manager, input.categoryId);
+      const after = applyInput(before, input);
+      await repository.updateProduct(manager, after);
+      await recordAuditLog(manager, {
+        actorId: actor.id,
+        action: "catalog.produto_alterado",
+        entityType: "product",
+        entityId: id,
+        before: snapshot(before),
+        after: snapshot(after),
+      });
+    },
+
+    publishProduct: (manager: EntityManager, actor: CurrentUser, id: string) =>
+      changeStatus(
+        manager,
+        actor,
+        id,
+        (p) => publish(p, clock()),
+        "catalog.produto_publicado",
+      ),
+
+    unpublishProduct: (
+      manager: EntityManager,
+      actor: CurrentUser,
+      id: string,
+    ) =>
+      changeStatus(
+        manager,
+        actor,
+        id,
+        unpublish,
+        "catalog.produto_despublicado",
+      ),
+
+    async createCategory(
+      manager: EntityManager,
+      actor: CurrentUser,
+      rawName: string,
+    ): Promise<Category> {
+      authorize(actor, ["ADMIN"]);
+      const name = assertCategoryName(rawName);
+      const slug = slugify(name);
+      if (!slug || (await repository.categorySlugTaken(manager, slug))) {
+        throw new CatalogError("Já existe uma categoria com este nome.");
+      }
+      const category = await repository.insertCategory(manager, { name, slug });
+      await recordAuditLog(manager, {
+        actorId: actor.id,
+        action: "catalog.categoria_criada",
+        entityType: "category",
+        entityId: category.id,
+        after: { name, slug },
+      });
+      return category;
+    },
+
+    async updateSettings(
+      manager: EntityManager,
+      actor: CurrentUser,
+      settings: CatalogSettings,
+    ) {
+      authorize(actor, ["ADMIN"]);
+      assertSettings(settings);
+      const before = await repository.getSettings(manager);
+      await repository.saveSettings(manager, settings);
+      await recordAuditLog(manager, {
+        actorId: actor.id,
+        action: "catalog.configuracoes_alteradas",
+        entityType: "catalog_settings",
+        entityId: "1",
+        before: { ...before },
+        after: { ...settings },
+      });
+    },
+  };
+}
+
+export type CatalogAdmin = ReturnType<typeof makeCatalogAdmin>;

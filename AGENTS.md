@@ -120,25 +120,25 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 
 As recomendações da seção 2 do `plano.md` foram aceitas, com dois ajustes: ORM = TypeORM e gateway = Mercado Pago.
 
-| #   | Decisão                                                                                                                                                                    |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| N1  | **Faturado** = pagamento confirmado **e** NF-e registrada. No MVP a NF-e é registrada manualmente no `/adm` (número + chave).                                              |
-| N2  | Comissão = percentual fixo por artista (padrão **20%** sobre o valor líquido do item, em basis points), editável no `/adm`, gravado no item do pedido no momento da venda. |
-| N3  | Repasse mensal, mínimo **R$ 50**, por Pix manual no MVP.                                                                                                                   |
-| N4  | Licença **não exclusiva**, termo aceito a cada envio com versão registrada. Saída do artista despublica os produtos em até 30 dias.                                        |
-| N5  | Personalizados com arte do cliente: **fora do MVP**.                                                                                                                       |
-| N6  | Catálogo inicial: tamanhos 5×5, 8×8, 12×12 cm; materiais vinil fosco, vinil brilho e holográfico. Preço por variante.                                                      |
-| N7  | Cupom (percentual ou fixo) + desconto progressivo por quantidade. Brindes ficam para depois.                                                                               |
-| N8  | Frete via Melhor Envio (PAC/SEDEX); frete grátis a partir de valor configurável.                                                                                           |
-| N9  | Prazo de produção: **uma única fonte de verdade** configurável no `/adm`, exibida igual no produto, carrinho e e-mail.                                                     |
-| N10 | Cancelamento livre até entrar em impressão; depois, só por defeito. Arrependimento de 7 dias (CDC art. 49) respeitado.                                                     |
-| N11 | Apenas BRL e entrega no Brasil.                                                                                                                                            |
-| N12 | Conta obrigatória, mas criada **dentro** do checkout (e-mail + senha ou link mágico), sem etapa separada.                                                                  |
-| T1  | Gateway: **Mercado Pago**, atrás da porta `PaymentGateway`.                                                                                                                |
-| T2  | PostgreSQL.                                                                                                                                                                |
-| T3  | **TypeORM** com migrações versionadas.                                                                                                                                     |
-| T4  | **Better Auth** no lugar do Auth.js (06/12/2026): o Auth.js v5 segue em beta e não suporta sessão em banco no login por senha.                                             |
-| T8  | NF-e automática fora do MVP (porta `InvoiceIssuer` com adapter manual).                                                                                                    |
+| #   | Decisão                                                                                                                                                                                                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | **Faturado** = pagamento confirmado **e** NF-e registrada. No MVP a NF-e é registrada manualmente no `/adm` (número + chave).                                                                                                                                                                                 |
+| N2  | Comissão = percentual fixo por artista (padrão **20%** sobre o valor líquido do item, em basis points), editável no `/adm`, gravado no item do pedido no momento da venda.                                                                                                                                    |
+| N3  | Repasse mensal, mínimo **R$ 50**, por Pix manual no MVP.                                                                                                                                                                                                                                                      |
+| N4  | Licença **não exclusiva**, termo aceito a cada envio com versão registrada. Saída do artista despublica os produtos em até 30 dias.                                                                                                                                                                           |
+| N5  | Personalizados com arte do cliente: **fora do MVP**.                                                                                                                                                                                                                                                          |
+| N6  | Catálogo inicial: tamanhos 5, 8 e 12 cm no lado maior; materiais vinil fosco, vinil brilho e holográfico. Preço por variante. Cada produto segue um **formato** (Quadrado 1:1, Retangular 3:4 retrato ou paisagem, Redondo) que a arte precisa respeitar; implementado com o upload na Sprint 6 (06/12/2026). |
+| N7  | Cupom (percentual ou fixo) + desconto progressivo por quantidade. Brindes ficam para depois.                                                                                                                                                                                                                  |
+| N8  | Frete via Melhor Envio (PAC/SEDEX); frete grátis a partir de valor configurável.                                                                                                                                                                                                                              |
+| N9  | Prazo de produção: **uma única fonte de verdade** configurável no `/adm`, exibida igual no produto, carrinho e e-mail.                                                                                                                                                                                        |
+| N10 | Cancelamento livre até entrar em impressão; depois, só por defeito. Arrependimento de 7 dias (CDC art. 49) respeitado.                                                                                                                                                                                        |
+| N11 | Apenas BRL e entrega no Brasil.                                                                                                                                                                                                                                                                               |
+| N12 | Conta obrigatória, mas criada **dentro** do checkout (e-mail + senha ou link mágico), sem etapa separada.                                                                                                                                                                                                     |
+| T1  | Gateway: **Mercado Pago**, atrás da porta `PaymentGateway`.                                                                                                                                                                                                                                                   |
+| T2  | PostgreSQL.                                                                                                                                                                                                                                                                                                   |
+| T3  | **TypeORM** com migrações versionadas.                                                                                                                                                                                                                                                                        |
+| T4  | **Better Auth** no lugar do Auth.js (06/12/2026): o Auth.js v5 segue em beta e não suporta sessão em banco no login por senha.                                                                                                                                                                                |
+| T8  | NF-e automática fora do MVP (porta `InvoiceIssuer` com adapter manual).                                                                                                                                                                                                                                       |
 
 ## Arquitetura
 
@@ -202,7 +202,7 @@ Toda porta tem um **fake em memória** usado nos testes.
 - Mapeamento com **`EntitySchema`** em `infra/`, sem decorators: o domínio continua puro e não é preciso configurar decorators no compilador do Next.js. Os repositórios convertem linha ↔ entidade de domínio.
 - Um único `DataSource` em `src/shared/db/data-source.ts`, reaproveitado entre recargas no desenvolvimento (singleton em `globalThis`) e usado também pelo worker e pela CLI de migrações. Se o bundler reclamar de dependências opcionais do TypeORM, adicione `typeorm` em `serverExternalPackages` no `next.config.ts`.
 - `synchronize: false` **sempre**. Toda mudança de schema é uma migração gerada, revisada e commitada em `src/shared/db/migrations`; nunca edite uma migração já aplicada em `master`.
-- Toda migração nova precisa ser **registrada** na lista de `src/shared/db/migrations/index.ts`, e todo `EntitySchema` em `src/shared/db/entities.ts`. As listas são explícitas (sem glob) para funcionar igual no Next.js, no worker, na CLI e nos testes.
+- Toda migração nova precisa ser **registrada** na lista de `src/shared/db/migrations/index.ts`, e todo `EntitySchema` em `src/shared/db/entities.ts`. As listas são explícitas (sem glob) para funcionar igual no Next.js, no worker, na CLI e nos testes. `entities()` é uma função, lida só ao criar o `DataSource`: os módulos importam o `DataSource`, e uma lista pronta criaria import circular (coberto por `src/shared/db/entities.test.ts`).
 - Gere migrações com o `uuidExtension: "pgcrypto"` do `DataSource` (usa `gen_random_uuid()`, sem extensão extra).
 - Tabelas do Better Auth (`users`, `sessions`, `accounts`, `verifications`, `two_factors`, `rate_limits`) **não** têm `EntitySchema`: um mapeamento parcial faria o `migration:generate` apagar colunas delas. Mudou a configuração do Better Auth? Rode `npm run auth:schema` e escreva a migração com o SQL. O módulo `identity` acessa `users` por SQL.
 - Testes de repositório usam `*.integration.test.ts`, recebem a URL do banco com `inject("databaseUrl")` e rodam as migrações reais.
@@ -264,7 +264,11 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - O item do pedido grava **snapshot** (nome, variante, preço unitário, comissão do artista); o endereço de entrega também é snapshot.
 - Desconto progressivo por quantidade total de adesivos no carrinho, com faixas configuráveis (ex.: 10+ un. 10%, 20+ un. 15%).
 - Cupom: percentual ou fixo, validade, limite total e por cliente, subtotal mínimo. No máximo um por pedido; acúmulo com o progressivo é configurável.
-- Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão.
+- Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`; até o módulo `ordering` existir (Sprint 4) o adapter devolve lista vazia e a seção "Mais vendidos" fica oculta.
+- Status do produto: `RASCUNHO → PUBLICADO ⇄ DESPUBLICADO`. Publicar exige ao menos uma variante ativa; `published_at` guarda a primeira publicação (base do selo "Novo").
+- Slug e SKU (`PS-<SLUG>-<TAMANHO>-<MATERIAL>`) são definidos na criação e não mudam ao renomear. Variantes nunca são apagadas: as retiradas ficam inativas com o último preço.
+- Imagem do produto: endereço `https://` (ou caminho do site) informado no `/adm` até o `FileStorage` da Sprint 6; sem imagem, a loja mostra um selo com a inicial.
+- A loja só lista categorias com produto publicado; o `/adm/catalogo` (só `ADMIN`) mostra todas.
 - Invariantes: total nunca negativo; desconto nunca maior que o subtotal; total = itens − descontos + frete.
 
 ### Ciclo de vida do pedido
@@ -308,6 +312,17 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 ```
 
 - Upload validado: PNG/PDF/SVG, até 50 MB, resolução mínima de 300 dpi no maior tamanho oferecido, tipo verificado pelo conteúdo (magic bytes).
+- **Formato e proporção** (N6): o produto escolhe um formato e o tamanho vale para o lado maior.
+
+  | Formato                          | Medidas (5 · 8 · 12 cm) | Proporção da arte   |
+  | -------------------------------- | ----------------------- | ------------------- |
+  | Quadrado                         | 5×5 · 8×8 · 12×12       | 1:1                 |
+  | Retangular (retrato ou paisagem) | 3,75×5 · 6×8 · 9×12     | 3:4 ou 4:3          |
+  | Redondo                          | ⌀5 · ⌀8 · ⌀12           | 1:1, corte circular |
+
+  A arte é um arquivo-mestre na proporção do formato (tolerância de 1%) **mais a sangria** (2 mm por lado), com 300 dpi no maior tamanho: ex. 1465×1465 px no quadrado de 12 cm e 1110×1465 px no 9×12. Arte fora da proporção ou abaixo da resolução é recusada no envio.
+
+- Folhas de impressão A4 e A3 (proporção 1:√2; a A3 equivale a duas A4). Margem da folha (marcas da plotter, ~10 mm) e espaço entre adesivos (~4 mm) configuráveis no `/adm`, a confirmar com o equipamento. A produção escolhe a folha pelo tamanho: o quadrado de 12 cm aproveita 46% da A4 (2 por folha) e 69% da A3 (6 por folha).
 - O artista declara autoria humana e aceita a licença (versão registrada) antes de ENVIADA. A curadoria pode recusar por suspeita de geração automatizada, plágio, violação de marca ou conteúdo proibido.
 - Na aprovação o admin define variantes e preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
 
@@ -413,12 +428,12 @@ Pronto quando: cadastro gera evento, worker envia e-mail de boas-vindas, e cada 
 
 Objetivo: cliente navega pelo catálogo real.
 
-- [ ] Módulo `catalog`: produtos, variantes (tamanho × material), categorias, status
-- [ ] `/adm/catalogo`: cadastro de produtos, variantes, preços e categorias; prazo de produção configurável (N9)
-- [ ] `/clientzone`: vitrine (destaques, novidades, mais vendidos)
-- [ ] `/clientzone/produtos`: filtros e ordenação; `/produtos/[slug]` com variantes, prazo e SEO (metadata)
-- [ ] Selos calculados "Novo" e "Mais Vendido"
-- [ ] Layout e cabeçalho das três áreas com a diferença visual de cada uma
+- [x] Módulo `catalog`: produtos, variantes (tamanho × material), categorias, status
+- [x] `/adm/catalogo`: cadastro de produtos, variantes, preços e categorias; prazo de produção configurável (N9)
+- [x] `/clientzone`: vitrine (destaques, novidades, mais vendidos)
+- [x] `/clientzone/produtos`: filtros e ordenação; `/produtos/[slug]` com variantes, prazo e SEO (metadata)
+- [x] Selos calculados "Novo" e "Mais Vendido"
+- [x] Layout e cabeçalho das três áreas com a diferença visual de cada uma
 
 Pronto quando: produto cadastrado no `/adm` aparece na vitrine e na busca com filtros, responsivo e sem violações sérias de acessibilidade.
 
@@ -469,6 +484,7 @@ Objetivo: artista envia arte e a vê publicada.
 
 - [ ] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
 - [ ] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
+- [ ] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
 - [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
 - [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
 - [ ] `arte.aprovada` → produto em rascunho; publicação ligada ao artista

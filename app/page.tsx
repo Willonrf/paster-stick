@@ -23,9 +23,12 @@ export default function Home() {
     <>
       <header className="nav">
         <span className="logo">Paster Stick</span>
-        <Link href="/em-construcao" className="btn btn-outline">
-          Conhecer
-        </Link>
+        <div className="nav-actions">
+          <Link href="/clientzone">Ver a loja</Link>
+          <Link href="/em-construcao" className="btn btn-outline">
+            Conhecer
+          </Link>
+        </div>
       </header>
 
       <main>

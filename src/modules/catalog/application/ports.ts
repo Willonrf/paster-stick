@@ -1,0 +1,107 @@
+import type { EntityManager } from "typeorm";
+import type { Category } from "../domain/category";
+import type { Product } from "../domain/product";
+import type { SearchFilters } from "../domain/search";
+import type { CatalogSettings } from "../domain/settings";
+import type { Variant } from "../domain/variant";
+
+/** Produto como aparece em listas (vitrine, busca). */
+export interface ProductSummaryRow {
+  id: string;
+  slug: string;
+  name: string;
+  imageUrl: string | null;
+  categoryName: string | null;
+  /** Menor preço entre as variantes ativas (que atendem aos filtros, na busca). */
+  priceFromCents: number;
+  publishedAt: Date | null;
+}
+
+export interface ProductDetailRow extends ProductSummaryRow {
+  description: string;
+  categorySlug: string | null;
+  variants: Variant[];
+}
+
+export interface AdminProductRow {
+  id: string;
+  slug: string;
+  name: string;
+  status: Product["status"];
+  featured: boolean;
+  categoryName: string | null;
+  activeVariants: number;
+  priceFromCents: number | null;
+  updatedAt: Date;
+}
+
+export interface ListOptions {
+  featured?: boolean;
+  ids?: readonly string[];
+  limit: number;
+}
+
+export interface CatalogRepository {
+  // Escrita (dentro da transação do caso de uso)
+  findProduct(manager: EntityManager, id: string): Promise<Product | null>;
+  slugTaken(manager: EntityManager, slug: string): Promise<boolean>;
+  insertProduct(
+    manager: EntityManager,
+    product: Omit<Product, "id">,
+  ): Promise<string>;
+  /** Grava o produto; variantes fora da lista ficam inativas (nunca são apagadas). */
+  updateProduct(manager: EntityManager, product: Product): Promise<void>;
+  categoryExists(manager: EntityManager, id: string): Promise<boolean>;
+  categorySlugTaken(manager: EntityManager, slug: string): Promise<boolean>;
+  insertCategory(
+    manager: EntityManager,
+    category: Omit<Category, "id">,
+  ): Promise<Category>;
+  getSettings(manager: EntityManager): Promise<CatalogSettings>;
+  saveSettings(
+    manager: EntityManager,
+    settings: CatalogSettings,
+  ): Promise<void>;
+
+  // Leitura
+  /** `inStore`: só categorias com produto publicado (as que a loja mostra). */
+  listCategories(
+    manager: EntityManager,
+    options?: { inStore?: boolean },
+  ): Promise<Category[]>;
+  listPublished(
+    manager: EntityManager,
+    options: ListOptions,
+  ): Promise<ProductSummaryRow[]>;
+  search(
+    manager: EntityManager,
+    filters: SearchFilters,
+    rankedIds: readonly string[],
+    pageSize: number,
+  ): Promise<{ rows: ProductSummaryRow[]; total: number }>;
+  findPublishedBySlug(
+    manager: EntityManager,
+    slug: string,
+  ): Promise<ProductDetailRow | null>;
+  listForAdmin(manager: EntityManager): Promise<AdminProductRow[]>;
+}
+
+/**
+ * Ranking de vendas para o selo "Mais Vendido". Os pedidos são de outro módulo
+ * (ordering): o catálogo só conhece esta porta.
+ */
+export interface SalesRanking {
+  topProductIds(since: Date, limit: number): Promise<string[]>;
+}
+
+export type RecordAuditLog = (
+  manager: EntityManager,
+  entry: {
+    actorId: string | null;
+    action: string;
+    entityType: string;
+    entityId: string;
+    before?: Record<string, unknown> | null;
+    after?: Record<string, unknown> | null;
+  },
+) => Promise<void>;

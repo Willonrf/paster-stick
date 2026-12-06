@@ -9,7 +9,7 @@ export function createDataSource(url = process.env.DATABASE_URL): DataSource {
     // gen_random_uuid() já vem no PostgreSQL 13+ (sem extensão uuid-ossp)
     uuidExtension: "pgcrypto",
     url,
-    entities,
+    entities: entities(),
     migrations,
     // Toda mudança de schema passa por migração revisada
     synchronize: false,
