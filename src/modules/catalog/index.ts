@@ -1,0 +1,119 @@
+import { recordAuditLog } from "@/modules/audit";
+import type { CurrentUser } from "@/modules/identity";
+import { getDataSource } from "@/shared/db/data-source";
+import { makeCatalogAdmin } from "./application/admin";
+import { makeCatalogQueries } from "./application/queries";
+import type { ProductInput } from "./domain/product";
+import type { SearchFilters } from "./domain/search";
+import type { CatalogSettings } from "./domain/settings";
+import { typeormCatalogRepository } from "./infra/catalog.repository";
+import { noSalesYet } from "./infra/sales-ranking";
+
+export { catalogSchemas } from "./infra/catalog.schema";
+export { CatalogError } from "./domain/errors";
+export { BADGE_LABELS, type Badge } from "./domain/badges";
+export type { Category } from "./domain/category";
+export {
+  PRODUCT_STATUS_LABELS,
+  type Product,
+  type ProductInput,
+  type ProductStatus,
+} from "./domain/product";
+export {
+  PAGE_SIZE,
+  SORTS,
+  SORT_LABELS,
+  parseSearchParams,
+  toSearchParams,
+  type SearchFilters,
+  type Sort,
+} from "./domain/search";
+export {
+  DEFAULT_SETTINGS,
+  formatLeadTime,
+  type CatalogSettings,
+} from "./domain/settings";
+export {
+  MATERIALS,
+  MATERIAL_LABELS,
+  SIZES,
+  SIZE_LABELS,
+  isMaterial,
+  isSize,
+  type Material,
+  type Size,
+  type Variant,
+} from "./domain/variant";
+export type { AdminProductRow } from "./application/ports";
+export type {
+  ProductDetail,
+  ProductSummary,
+  SearchResult,
+  Showcase,
+} from "./application/queries";
+
+const admin = makeCatalogAdmin({
+  repository: typeormCatalogRepository,
+  recordAuditLog,
+});
+const queries = makeCatalogQueries({
+  repository: typeormCatalogRepository,
+  ranking: noSalesYet,
+});
+
+const read = async () => (await getDataSource()).manager;
+const write = async <T>(
+  run: (manager: Awaited<ReturnType<typeof read>>) => Promise<T>,
+) => (await getDataSource()).transaction(run);
+
+// ---------- Vitrine e busca (público) ----------
+
+/** Destaques, novidades, mais vendidos e categorias da vitrine. */
+export const getShowcase = async () => queries.showcase(await read());
+
+export const searchProducts = async (filters: SearchFilters) =>
+  queries.search(await read(), filters);
+
+/** Produto publicado pelo slug, com variantes ativas, selos e prazo; ou null. */
+export const getProduct = async (slug: string) =>
+  queries.productBySlug(await read(), slug);
+
+/** Todas as categorias, inclusive vazias (formulários do /adm). */
+export const listCategories = async () => queries.categories(await read());
+
+/** Categorias com produto publicado (filtros e atalhos da loja). */
+export const listStoreCategories = async () =>
+  queries.storeCategories(await read());
+
+export const getCatalogSettings = async () => queries.settings(await read());
+
+// ---------- /adm/catalogo (ADMIN com 2FA, auditado) ----------
+
+export const listProductsForAdmin = async (actor: CurrentUser) =>
+  queries.adminProducts(await read(), actor);
+
+export const getProductForAdmin = async (actor: CurrentUser, id: string) =>
+  queries.adminProduct(await read(), actor, id);
+
+export const createProduct = (actor: CurrentUser, input: ProductInput) =>
+  write((manager) => admin.createProduct(manager, actor, input));
+
+export const updateProduct = (
+  actor: CurrentUser,
+  id: string,
+  input: ProductInput,
+) => write((manager) => admin.updateProduct(manager, actor, id, input));
+
+export const publishProduct = (actor: CurrentUser, id: string) =>
+  write((manager) => admin.publishProduct(manager, actor, id));
+
+export const unpublishProduct = (actor: CurrentUser, id: string) =>
+  write((manager) => admin.unpublishProduct(manager, actor, id));
+
+export const createCategory = (actor: CurrentUser, name: string) =>
+  write((manager) => admin.createCategory(manager, actor, name));
+
+export const updateCatalogSettings = (
+  actor: CurrentUser,
+  settings: CatalogSettings,
+) => write((manager) => admin.updateSettings(manager, actor, settings));
