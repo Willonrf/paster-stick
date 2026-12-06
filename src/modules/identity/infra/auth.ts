@@ -12,6 +12,8 @@ export interface AuthDeps {
   secret: string;
   baseURL: string;
   mailer: Mailer;
+  /** Origens extras aceitas além de baseURL (ex.: localhost encaminhado pelo Codespaces). */
+  trustedOrigins?: string[];
   /** Rate limit ligado (padrão: só em produção). */
   rateLimit?: boolean;
 }
@@ -36,6 +38,7 @@ export function authOptions(deps: AuthDeps) {
   return {
     appName: "Paster Stick",
     baseURL: deps.baseURL,
+    trustedOrigins: deps.trustedOrigins,
     secret: deps.secret,
     database: pool,
     advanced: { database: { generateId: "uuid" } },
@@ -146,6 +149,10 @@ export function authDepsFromEnv(
     secret: required("BETTER_AUTH_SECRET"),
     baseURL: required("BETTER_AUTH_URL"),
     mailer,
+    trustedOrigins: (env.TRUSTED_ORIGINS ?? "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
     // AUTH_RATE_LIMIT=off desliga em testes E2E contra o build de produção
     rateLimit:
       env.AUTH_RATE_LIMIT === undefined

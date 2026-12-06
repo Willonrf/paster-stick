@@ -17,6 +17,7 @@ describe("authDepsFromEnv", () => {
         secret: "s",
         baseURL: "http://localhost:3000",
         mailer,
+        trustedOrigins: [],
         rateLimit: true,
       },
     );
@@ -30,6 +31,17 @@ describe("authDepsFromEnv", () => {
         AUTH_RATE_LIMIT: "off",
       }).rateLimit,
     ).toBe(false);
+  });
+
+  it("lê as origens extras confiáveis", () => {
+    expect(
+      authDepsFromEnv(mailer, {
+        ...env,
+        NODE_ENV: "development",
+        TRUSTED_ORIGINS:
+          " http://localhost:3000 , https://x-3000.app.github.dev,",
+      }).trustedOrigins,
+    ).toEqual(["http://localhost:3000", "https://x-3000.app.github.dev"]);
   });
 
   it("acusa a variável que falta", () => {

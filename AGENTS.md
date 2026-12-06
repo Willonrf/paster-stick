@@ -88,6 +88,8 @@ Aplicação:
 - `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
 
+No Codespaces, o navegador em `localhost:3000` passa por um encaminhamento que muda o `x-forwarded-host`: suba com `TRUSTED_ORIGINS=http://localhost:3000,https://<codespace>-3000.app.github.dev npm run dev`, senão as Server Actions são recusadas por proteção CSRF.
+
 Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de quem os envia: Next.js para o link mágico, worker para os e-mails de eventos.
 
 ## Git
