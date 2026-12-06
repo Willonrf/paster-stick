@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { renderSVG } from "uqr";
 import { z } from "zod";
 import { auth, getCurrentUser } from "@/modules/identity";
 import { safeNext } from "./access";
@@ -10,7 +11,7 @@ export interface FormState {
   error?: string;
   message?: string;
   /** Preenchido ao iniciar o 2FA: chave para o app autenticador e códigos de recuperação. */
-  setup?: { secret: string; uri: string; backupCodes: string[] };
+  setup?: { secret: string; uri: string; qr: string; backupCodes: string[] };
 }
 
 const email = z.email("Informe um e-mail válido.").trim().toLowerCase();
@@ -118,11 +119,15 @@ export async function enableTwoFactorAction(
     input.data!.password,
   );
   if (!result.ok) return { error: result.error };
-  const secret = new URL(result.data.totpURI).searchParams.get("secret") ?? "";
+  const uri = result.data.totpURI;
+  const secret = new URL(uri).searchParams.get("secret") ?? "";
+  // QR code gerado no servidor: o segredo não passa por serviço externo
+  const svg = renderSVG(uri, { blackColor: "#1E1B2E", border: 2 });
   return {
     setup: {
       secret,
-      uri: result.data.totpURI,
+      uri,
+      qr: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
       backupCodes: result.data.backupCodes,
     },
   };

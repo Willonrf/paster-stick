@@ -39,16 +39,28 @@ export function TwoFactorSetup({ next }: { next: string }) {
     );
   }
 
-  const { secret, uri, backupCodes } = started.setup;
+  const { secret, uri, qr, backupCodes } = started.setup;
   return (
     <div className="stack">
       <ol className="stack steps">
         <li>
-          Abra seu aplicativo autenticador e adicione uma conta com a chave:
-          <code className="code-box" data-testid="totp-secret">
-            {secret.match(/.{1,4}/g)?.join(" ")}
-          </code>
-          <a href={uri}>Abrir no aplicativo autenticador deste aparelho</a>
+          Abra seu aplicativo autenticador e escaneie o QR code:
+          {/* eslint-disable-next-line @next/next/no-img-element -- SVG gerado no servidor, sem otimização */}
+          <img
+            className="qr"
+            src={qr}
+            width={200}
+            height={200}
+            alt="QR code para adicionar a Paster Stick ao aplicativo autenticador"
+          />
+          <details>
+            <summary>Não consegue escanear?</summary>
+            <p>Adicione uma conta manualmente com a chave:</p>
+            <code className="code-box" data-testid="totp-secret">
+              {secret.match(/.{1,4}/g)?.join(" ")}
+            </code>
+            <a href={uri}>Ou abra no aplicativo autenticador deste aparelho</a>
+          </details>
         </li>
         <li>
           Guarde os códigos de recuperação em lugar seguro. Cada um funciona uma

@@ -78,6 +78,9 @@ test("equipe precisa de 2FA para entrar no /adm", async ({ page }) => {
   await page
     .getByRole("button", { name: "Ativar verificação em duas etapas" })
     .click();
+  await expect(
+    page.getByRole("img", { name: /QR code para adicionar a Paster Stick/ }),
+  ).toBeVisible();
   const secret = (await page.getByTestId("totp-secret").textContent())!.replace(
     /\s/g,
     "",

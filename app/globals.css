@@ -458,3 +458,20 @@ a.logo {
   padding: 0.35rem 0.6rem;
   text-align: center;
 }
+
+.qr {
+  display: block;
+  margin-block: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.5rem;
+}
+details summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+}
+details[open] summary {
+  margin-bottom: 0.5rem;
+}
