@@ -11,19 +11,29 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "db:migrate": "node --env-file-if-exists=.env --import tsx ./node_modules/typeorm/cli.js migration:run -d src/shared/db/cli.ts",
+    "db:revert": "node --env-file-if-exists=.env --import tsx ./node_modules/typeorm/cli.js migration:revert -d src/shared/db/cli.ts",
+    "db:migration:generate": "node --env-file-if-exists=.env --import tsx ./node_modules/typeorm/cli.js migration:generate -d src/shared/db/cli.ts",
+    "db:migration:create": "node --env-file-if-exists=.env --import tsx ./node_modules/typeorm/cli.js migration:create",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration"
   },
   "dependencies": {
     "next": "16.2.12",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-confetti": "^6.4.0",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "typeorm": "^1.1.4"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
@@ -37,6 +47,8 @@
     "jsdom": "^31.0.1",
     "lint-staged": "^17.6.3",
     "prettier": "3.10.2",
+    "testcontainers": "^12.2.2",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },

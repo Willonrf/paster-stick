@@ -3,3 +3,11 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 coverage
+
+# variáveis de ambiente
+.env*
+!.env.example
+
+# Playwright
+playwright-report
+test-results
