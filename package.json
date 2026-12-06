@@ -18,7 +18,8 @@
     "db:migration:create": "node --env-file-if-exists=.env --import tsx ./node_modules/typeorm/cli.js migration:create",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "worker": "node --env-file-if-exists=.env --import tsx worker/index.ts"
   },
   "dependencies": {
     "next": "16.2.12",
