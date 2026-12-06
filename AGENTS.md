@@ -70,14 +70,19 @@ Regras de uso:
 - `npm run lint`: ESLint (flat config em `eslint.config.mjs`, com `eslint-config-next`)
 - `npm run format`: formata o projeto com Prettier
 
-A partir do Sprint 0 (criar ao configurar; manter esta lista atualizada):
+- `npm run typecheck`: gera os tipos de rota do Next.js e roda `tsc --noEmit`
+- `npm test`: todos os testes do Vitest; `npm run test:unit` (sem Docker) e `npm run test:integration` (sobe um PostgreSQL descartável com Testcontainers, exige Docker)
+- `npm run test:coverage`: testes com cobertura; falha abaixo de 85%
+- `npm run test:e2e`: Playwright (desktop e mobile, com axe); usa `npm run dev` localmente e o build de produção quando `CI` está definido. Na primeira vez: `npx playwright install chromium`
 
-- `docker compose up -d`: sobe o PostgreSQL local
-- `npm run typecheck`: `tsc --noEmit`
-- `npm test`: testes unitários e de integração (Vitest); `npm run test:coverage` com limite mínimo
-- `npm run test:e2e`: Playwright
-- `npm run worker`: processo consumidor da fila de eventos
-- `npm run db:migrate`, `npm run db:migration:generate -- <Nome>`, `npm run db:revert`: migrações TypeORM
+Banco de dados (copie `.env.example` para `.env` antes):
+
+- `docker compose up -d --wait`: sobe o PostgreSQL local
+- `npm run db:migrate`: aplica as migrações pendentes; `npm run db:revert` desfaz a última
+- `npm run db:migration:generate -- src/shared/db/migrations/<Nome>`: gera migração a partir das diferenças entre os `EntitySchema` e o banco
+- `npm run db:migration:create -- src/shared/db/migrations/<Nome>`: cria migração vazia para SQL escrito à mão
+
+A criar no Sprint 1: `npm run worker` (processo consumidor da fila de eventos).
 
 ## Git
 
@@ -142,7 +147,7 @@ Comunicação entre módulos:
 Regras invioláveis:
 
 - Nenhum módulo acessa tabelas, entidades ou repositórios de outro.
-- `app/` importa apenas `src/modules/*/index.ts` e `src/shared/*`; um módulo não importa o interior de outro. Verificado no ESLint (`no-restricted-imports` ou `eslint-plugin-boundaries`).
+- `app/` e `worker/` importam apenas `src/modules/*/index.ts` e `src/shared/*`; um módulo não importa o interior de outro (use o alias `@/modules/<nome>`). Dentro do módulo, `application/` não importa `infra/` (depende de portas). Tudo isso é verificado pelo `eslint-plugin-boundaries` em `eslint.config.mjs`.
 - `domain/` é TypeScript puro: sem I/O, sem TypeORM, sem Next.js, sem SDK de terceiros.
 - Notificações são disparadas **apenas** por handlers de eventos, nunca chamadas diretamente por outro módulo.
 - O acesso por papel é checado no `proxy.ts` do Next.js (antigo middleware) **e repetido** em cada caso de uso.
@@ -188,6 +193,8 @@ Toda porta tem um **fake em memória** usado nos testes.
 - Mapeamento com **`EntitySchema`** em `infra/`, sem decorators: o domínio continua puro e não é preciso configurar decorators no compilador do Next.js. Os repositórios convertem linha ↔ entidade de domínio.
 - Um único `DataSource` em `src/shared/db/data-source.ts`, reaproveitado entre recargas no desenvolvimento (singleton em `globalThis`) e usado também pelo worker e pela CLI de migrações. Se o bundler reclamar de dependências opcionais do TypeORM, adicione `typeorm` em `serverExternalPackages` no `next.config.ts`.
 - `synchronize: false` **sempre**. Toda mudança de schema é uma migração gerada, revisada e commitada em `src/shared/db/migrations`; nunca edite uma migração já aplicada em `master`.
+- Toda migração nova precisa ser **registrada** na lista de `src/shared/db/migrations/index.ts`, e todo `EntitySchema` em `src/shared/db/entities.ts`. As listas são explícitas (sem glob) para funcionar igual no Next.js, no worker, na CLI e nos testes.
+- Testes de repositório usam `*.integration.test.ts`, recebem a URL do banco com `inject("databaseUrl")` e rodam as migrações reais.
 - Cada módulo registra apenas as próprias tabelas; nada de relações TypeORM (`ManyToOne` etc.) cruzando módulos: referências entre módulos são só IDs.
 - **Transações**: o caso de uso abre `dataSource.transaction(async (manager) => …)` e passa o `EntityManager` para os repositórios e para o outbox, para que agregado e evento sejam gravados juntos.
 - **Dinheiro** em centavos em coluna `integer` (nunca `float`/`numeric` convertido para `number`). Percentuais em basis points (`integer`).
@@ -355,14 +362,14 @@ Sprints de **2 semanas**. Uma sprint só fecha quando todos os itens cumprem a [
 
 Objetivo: projeto pronto para receber domínio com qualidade garantida pelo CI.
 
-- [ ] `strict: true` no `tsconfig.json` e script `typecheck`
-- [ ] Vitest + Testing Library + cobertura com limite de 85%; Playwright + axe
-- [ ] Estender o CI existente (`.github/workflows/lint.yml`, hoje ESLint + Prettier em PR): typecheck → testes → build (E2E entra quando houver fluxo)
-- [ ] Docker Compose com PostgreSQL; `.env.example`
-- [ ] TypeORM: `DataSource`, CLI de migrações e scripts `db:*`; Testcontainers rodando migrações
-- [ ] Estrutura `src/modules` e `src/shared`; regras de fronteira no ESLint
-- [ ] `shared/money.ts` (centavos, basis points, formatação BRL) com testes de propriedade
-- [ ] Kit de componentes CSS (botão, card, badge, tag, campo, tabela, linha do tempo) com a identidade visual
+- [x] `strict: true` no `tsconfig.json` e script `typecheck`
+- [x] Vitest + Testing Library + cobertura com limite de 85%; Playwright + axe
+- [x] CI em `.github/workflows/ci.yml` (antigo `lint.yml`): lint, typecheck, testes com cobertura e, se passarem, build + E2E
+- [x] Docker Compose com PostgreSQL; `.env.example`
+- [x] TypeORM: `DataSource`, CLI de migrações e scripts `db:*`; Testcontainers rodando migrações
+- [x] Estrutura `src/modules` e `src/shared`; regras de fronteira no ESLint (`eslint-plugin-boundaries`); os módulos nascem nas sprints seguintes
+- [x] `shared/money.ts` (centavos, basis points, rateio sem perda de centavos, formatação BRL) com testes de propriedade
+- [x] Kit de componentes CSS (botão, card, badge, tag, campo, tabela, linha do tempo) com a identidade visual
 
 Pronto quando: um PR com teste quebrado ou import proibido entre módulos falha no CI.
 

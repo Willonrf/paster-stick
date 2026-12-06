@@ -1,0 +1,31 @@
+import { DataSource } from "typeorm";
+import { entities } from "./entities";
+import { migrations } from "./migrations";
+
+export function createDataSource(url = process.env.DATABASE_URL): DataSource {
+  if (!url) throw new Error("DATABASE_URL não definida");
+  return new DataSource({
+    type: "postgres",
+    url,
+    entities,
+    migrations,
+    // Toda mudança de schema passa por migração revisada
+    synchronize: false,
+    migrationsRun: false,
+  });
+}
+
+const globalForDb = globalThis as unknown as {
+  dataSource?: Promise<DataSource>;
+};
+
+/** DataSource único do processo, reaproveitado entre recargas do Next.js em desenvolvimento. */
+export function getDataSource(): Promise<DataSource> {
+  globalForDb.dataSource ??= Promise.resolve()
+    .then(() => createDataSource().initialize())
+    .catch((error: unknown) => {
+      globalForDb.dataSource = undefined;
+      throw error;
+    });
+  return globalForDb.dataSource;
+}

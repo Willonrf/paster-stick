@@ -84,7 +84,7 @@ Itens que o briefing não define e que bloqueiam ou influenciam o desenvolviment
 ### 2.3 Conflitos com convenções atuais
 
 - `AGENTS.md` pede "o mínimo de código necessário". Banco, autenticação, pagamento e fila exigem dependências novas; cada uma deve ser justificada no PR que a introduz.
-- O projeto ainda não tem framework de testes. A primeira tarefa técnica é configurá-lo (seção 9) junto com o CI já existente (`.github/workflows/lint.yml`, que roda ESLint e Prettier em PR).
+- O projeto ainda não tem framework de testes. A primeira tarefa técnica é configurá-lo (seção 9) junto com o CI (`.github/workflows/ci.yml`). Concluído no Sprint 0.
 
 ---
 
@@ -446,7 +446,7 @@ Cobertura de testes é requisito do MVP. A estratégia segue a **pirâmide de te
 
 - Cobertura global mínima de **85%**, verificada no CI; o PR falha abaixo do limite.
 - Toda regra de negócio nova chega com teste (TDD recomendado para domínio).
-- CI (GitHub Actions, hoje só com lint em `.github/workflows/lint.yml`, a estender no Sprint 0): lint → typecheck → unit → integração → build → E2E.
+- CI (GitHub Actions, `.github/workflows/ci.yml`): lint → typecheck → unit → integração → build → E2E.
 - Fakes em memória para cada porta externa; o E2E usa o sandbox do gateway ou um stub HTTP.
 - O pre-commit (Husky + lint-staged) continua rodando lint e Prettier; testes rodam no CI para não travar o commit.
 

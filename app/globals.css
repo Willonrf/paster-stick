@@ -109,8 +109,13 @@ main,
   font-weight: 600;
   padding: 0.3rem 0.85rem;
   border-radius: 999px;
-  color: #fff;
+  /* --text sobre --accent: contraste 4,8:1 (branco ficaria em 3,5:1, abaixo do AA) */
+  color: var(--text);
   background: var(--accent);
+}
+/* Selos de conversão: "Novo", "Mais Vendido" */
+.badge-cta {
+  background: var(--cta);
 }
 
 .actions {
@@ -172,6 +177,145 @@ main,
 a.btn {
   display: inline-block;
   text-decoration: none;
+}
+
+/* ---------- Kit de componentes ---------- */
+
+a {
+  color: var(--primary);
+}
+
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Campo de formulário: <div class="field"><label/><input/><p class="field-hint|field-error"/></div> */
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+.field label {
+  font-weight: 600;
+}
+.field input,
+.field select,
+.field textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  width: 100%;
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.field [aria-invalid="true"] {
+  border-color: var(--accent);
+}
+.field-hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.field-error {
+  color: #be185d;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Tabela: envolva em .table-wrap para rolar no celular */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.table th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.table tr:last-child td {
+  border-bottom: none;
+}
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Linha do tempo de status: <ol class="timeline"><li class="is-done|is-current">…</li></ol> */
+.timeline {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.timeline li {
+  position: relative;
+  padding-left: 1.75rem;
+  color: var(--muted);
+}
+.timeline li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.35em;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: var(--surface);
+}
+.timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(0.425rem - 1px);
+  top: calc(0.35em + 0.85rem);
+  bottom: -1rem;
+  width: 2px;
+  background: var(--border);
+}
+.timeline li.is-done,
+.timeline li.is-current {
+  color: var(--text);
+}
+.timeline li.is-done::before {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.timeline li.is-done::after {
+  background: var(--primary);
+}
+.timeline li.is-current::before {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+.timeline li.is-current {
+  font-weight: 600;
 }
 
 .building {
