@@ -357,7 +357,7 @@ Objetivo: projeto pronto para receber domínio com qualidade garantida pelo CI.
 
 - [ ] `strict: true` no `tsconfig.json` e script `typecheck`
 - [ ] Vitest + Testing Library + cobertura com limite de 85%; Playwright + axe
-- [ ] GitHub Actions: lint → typecheck → testes → build (E2E entra quando houver fluxo)
+- [ ] Estender o CI existente (`.github/workflows/lint.yml`, hoje ESLint + Prettier em PR): typecheck → testes → build (E2E entra quando houver fluxo)
 - [ ] Docker Compose com PostgreSQL; `.env.example`
 - [ ] TypeORM: `DataSource`, CLI de migrações e scripts `db:*`; Testcontainers rodando migrações
 - [ ] Estrutura `src/modules` e `src/shared`; regras de fronteira no ESLint
