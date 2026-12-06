@@ -229,7 +229,8 @@ a {
   color: var(--muted);
   font-size: 0.875rem;
 }
-.field-error {
+.field-error,
+.card .field-error {
   color: #be185d;
   font-size: 0.875rem;
   font-weight: 600;
@@ -435,4 +436,25 @@ a {
 }
 .area-main h1 {
   font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+a.logo {
+  text-decoration: none;
+}
+
+.codes {
+  list-style: none;
+  padding: 0;
+  margin-block: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
+.codes li {
+  font-family: ui-monospace, monospace;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  text-align: center;
 }

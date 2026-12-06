@@ -53,7 +53,11 @@ export function TwoFactorSetup({ next }: { next: string }) {
         <li>
           Guarde os códigos de recuperação em lugar seguro. Cada um funciona uma
           vez, se você perder o celular:
-          <code className="code-box">{backupCodes.join("  ")}</code>
+          <ul className="codes" aria-label="Códigos de recuperação">
+            {backupCodes.map((backupCode) => (
+              <li key={backupCode}>{backupCode}</li>
+            ))}
+          </ul>
         </li>
       </ol>
       <form action={confirm} className="stack">
