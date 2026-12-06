@@ -99,6 +99,7 @@ jobs:
       BETTER_AUTH_URL: http://localhost:3000
       AUTH_RATE_LIMIT: "off"
       MAIL_TRANSPORT: console
+      SHIPPING_QUOTER: tabela
     steps:
       - uses: actions/checkout@v7
         with:

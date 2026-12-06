@@ -259,6 +259,35 @@ export const typeormCatalogRepository: CatalogRepository = {
     };
   },
 
+  async findVariantsBySku(manager, skus) {
+    if (skus.length === 0) return [];
+    const rows: (VariantSqlRow & {
+      product_id: string;
+      slug: string;
+      name: string;
+      image_url: string | null;
+      available: boolean;
+    })[] = await manager.query(
+      `SELECT v.size, v.material, v.sku, v.price_cents, v.active,
+         p.id AS product_id, p.slug, p.name, p.image_url,
+         (v.active AND p.status = 'PUBLICADO') AS available
+       FROM product_variants v JOIN products p ON p.id = v.product_id
+       WHERE v.sku = ANY($1)`,
+      [skus],
+    );
+    return rows.map((row) => ({
+      sku: row.sku,
+      productId: row.product_id,
+      slug: row.slug,
+      name: row.name,
+      imageUrl: row.image_url,
+      size: row.size,
+      material: row.material,
+      priceCents: row.price_cents,
+      available: row.available,
+    }));
+  },
+
   async listForAdmin(manager): Promise<AdminProductRow[]> {
     const rows: {
       id: string;

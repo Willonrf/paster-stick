@@ -238,6 +238,8 @@ a {
 
 /* Tabela: envolva em .table-wrap para rolar no celular */
 .table-wrap {
+  /* relative: conteúdo absoluto (ex.: .visually-hidden) não escapa da rolagem */
+  position: relative;
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -337,6 +339,8 @@ a {
 
 .stack {
   display: grid;
+  /* minmax(0, …): tabela larga rola dentro de .table-wrap sem alargar a página */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 .narrow {
@@ -907,4 +911,209 @@ details[open] summary {
 }
 .nav-actions > a:not(.btn) {
   font-weight: 600;
+}
+
+/* ---------- Carrinho, compra e frete ---------- */
+.h3 {
+  font-size: 1.15rem;
+}
+.btn-link {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.btn-link:disabled {
+  opacity: 0.6;
+}
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.alert-accent {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.buy-box {
+  gap: 1.25rem;
+}
+.buy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.buy-row > .field {
+  flex: 1 1 10rem;
+}
+.buy-row > .field-qty {
+  flex: 0 0 6.5rem;
+}
+.buy-row > .btn {
+  flex: 1 1 auto;
+}
+.shipping-estimate {
+  border-top: 1px solid var(--border);
+  padding-top: 1.25rem;
+}
+.shipping-list {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.shipping-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.cart-layout {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+.cart-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.cart-item {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: 0.75rem 1rem;
+  align-items: start;
+  padding: 0.75rem;
+}
+.cart-item .product-art {
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+.cart-item .product-art-empty span {
+  font-size: 1.4rem;
+  border-width: 3px;
+}
+.cart-item-body {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+/* Nome em uma linha: a altura do item não muda quando a fonte carrega (CLS) */
+.cart-item-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cart-item-total {
+  grid-column: 2;
+  font-size: 1.05rem;
+}
+.cart-item.is-unavailable {
+  grid-template-columns: 1fr;
+  opacity: 0.75;
+}
+.cart-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.cart-qty input {
+  width: 5rem;
+}
+/* Remover e erro em linha própria: a quebra não depende da largura da fonte (CLS) */
+.cart-qty .btn-link,
+.cart-qty .field-error {
+  flex-basis: 100%;
+  text-align: left;
+}
+.shipping-options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.shipping-options legend {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.shipping-option {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+.shipping-option:has(input:checked) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+.shipping-option input {
+  accent-color: var(--primary);
+}
+.shipping-price {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.summary-list {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+.summary-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.summary-list dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.summary-list .discount dd {
+  color: #9d174d; /* rosa escuro: contraste AA sobre branco */
+}
+.summary-total {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  font-size: 1.2rem;
+}
+.summary-total dt,
+.summary-total dd {
+  font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .cart-item {
+    grid-template-columns: 6rem 1fr auto;
+  }
+  .cart-item-total {
+    grid-column: 3;
+  }
+}
+@media (min-width: 960px) {
+  .cart-layout {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+  .cart-summary {
+    position: sticky;
+    top: 1rem;
+  }
 }
