@@ -146,6 +146,10 @@ export function authDepsFromEnv(
     secret: required("BETTER_AUTH_SECRET"),
     baseURL: required("BETTER_AUTH_URL"),
     mailer,
-    rateLimit: env.NODE_ENV === "production",
+    // AUTH_RATE_LIMIT=off desliga em testes E2E contra o build de produção
+    rateLimit:
+      env.AUTH_RATE_LIMIT === undefined
+        ? env.NODE_ENV === "production"
+        : env.AUTH_RATE_LIMIT !== "off",
   };
 }

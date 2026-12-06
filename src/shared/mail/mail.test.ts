@@ -26,6 +26,12 @@ describe("mailerFromEnv", () => {
     );
   });
 
+  it("MAIL_TRANSPORT=console força o console mesmo em produção", () => {
+    expect(
+      mailerFromEnv({ NODE_ENV: "production", MAIL_TRANSPORT: "console" }),
+    ).toBe(consoleMailer);
+  });
+
   it("usa o Resend quando há chave", () => {
     const mailer = mailerFromEnv({
       NODE_ENV: "production",

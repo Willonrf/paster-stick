@@ -7,8 +7,12 @@ export { createMemoryMailer } from "./memory-mailer";
 export { createResendMailer } from "./resend-mailer";
 export type { Mailer, MailMessage } from "./types";
 
-/** Resend quando RESEND_API_KEY existe; console em desenvolvimento; erro em produção sem chave. */
+/**
+ * Resend quando RESEND_API_KEY existe; console em desenvolvimento; erro em produção
+ * sem chave. MAIL_TRANSPORT=console força o console (E2E contra o build de produção).
+ */
 export function mailerFromEnv(env: NodeJS.ProcessEnv = process.env): Mailer {
+  if (env.MAIL_TRANSPORT === "console") return consoleMailer;
   if (env.RESEND_API_KEY) {
     return createResendMailer({
       apiKey: env.RESEND_API_KEY,

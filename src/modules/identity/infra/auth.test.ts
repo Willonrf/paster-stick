@@ -23,6 +23,13 @@ describe("authDepsFromEnv", () => {
     expect(
       authDepsFromEnv(mailer, { ...env, NODE_ENV: "test" }).rateLimit,
     ).toBe(false);
+    expect(
+      authDepsFromEnv(mailer, {
+        ...env,
+        NODE_ENV: "production",
+        AUTH_RATE_LIMIT: "off",
+      }).rateLimit,
+    ).toBe(false);
   });
 
   it("acusa a variável que falta", () => {

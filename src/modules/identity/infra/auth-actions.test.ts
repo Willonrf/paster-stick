@@ -22,6 +22,17 @@ describe("authErrorMessage", () => {
     expect(authErrorMessage(error, "padrão")).toBe(message);
   });
 
+  it("reconhece APIError de outra cópia da biblioteca (outro bundle)", () => {
+    const foreign = Object.assign(new Error("Invalid code"), {
+      name: "APIError",
+      statusCode: 401,
+      body: { code: "INVALID_CODE" },
+    });
+    expect(authErrorMessage(foreign, "padrão")).toBe("padrão");
+    const impostor = Object.assign(new Error("x"), { name: "APIError" });
+    expect(() => authErrorMessage(impostor, "padrão")).toThrow(impostor);
+  });
+
   it("deixa passar erros que não são do Better Auth", () => {
     const bug = new TypeError("bug");
     expect(() => authErrorMessage(bug, "padrão")).toThrow(bug);

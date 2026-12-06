@@ -1,5 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Mesmo .env do Next.js, para os testes acessarem o banco (ex.: conceder papéis)
+try {
+  process.loadEnvFile(".env");
+} catch {
+  // no CI as variáveis vêm do workflow
+}
+
 const port = 3000;
 const isCI = !!process.env.CI;
 

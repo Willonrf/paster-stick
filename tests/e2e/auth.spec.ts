@@ -1,0 +1,120 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import {
+  authenticator,
+  setRoles,
+  signIn,
+  signUp,
+  uniqueEmail,
+} from "./support/accounts";
+
+test("área logada exige login e volta para onde o cliente queria ir", async ({
+  page,
+}) => {
+  await page.goto("/clientzone/conta/seguranca");
+  await expect(page).toHaveURL(
+    "/entrar?proximo=%2Fclientzone%2Fconta%2Fseguranca",
+  );
+  await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+});
+
+test("cliente cria conta e não acessa as áreas de artista e da equipe", async ({
+  page,
+}) => {
+  await signUp(page, "Ana Clara", uniqueEmail("cliente"));
+  await expect(page.getByRole("heading", { name: "Olá, Ana!" })).toBeVisible();
+
+  for (const path of ["/adm", "/creatorzone"]) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(403);
+    await expect(
+      page.getByRole("heading", {
+        name: "Esta área não está disponível para a sua conta.",
+      }),
+    ).toBeVisible();
+  }
+
+  await page.getByRole("link", { name: "Ir para minha conta" }).click();
+  await page.getByRole("button", { name: "Sair" }).click();
+  await expect(page).toHaveURL("/entrar");
+  await page.goto("/clientzone/conta");
+  await expect(page).toHaveURL(/\/entrar\?proximo=/);
+});
+
+test("login com senha errada mostra o erro", async ({ page }) => {
+  await page.goto("/entrar");
+  await page.getByLabel("E-mail", { exact: true }).fill("ninguem@exemplo.com");
+  await page.getByLabel("Senha").fill("senha-errada-123");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "E-mail ou senha incorretos.",
+  );
+});
+
+test("artista aprovado acessa a creatorzone", async ({ page }) => {
+  const email = uniqueEmail("artista");
+  await signUp(page, "Caio Traço", email);
+  await setRoles(email, ["CLIENTE", "ARTISTA"]);
+  await page.goto("/creatorzone");
+  await expect(
+    page.getByRole("heading", { name: "Sua área de artista" }),
+  ).toBeVisible();
+  await expect(page.getByText("Creator")).toBeVisible();
+});
+
+test("equipe precisa de 2FA para entrar no /adm", async ({ page }) => {
+  const email = uniqueEmail("admin");
+  await signUp(page, "Dora Admin", email);
+  await setRoles(email, ["ADMIN"]);
+
+  // sem 2FA: vai para a ativação, com aviso
+  await page.goto("/adm");
+  await expect(page).toHaveURL("/clientzone/conta/seguranca?proximo=%2Fadm");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "precisam ativar a verificação em duas etapas",
+  );
+
+  await page.getByLabel("Confirme sua senha").fill("adesivo-holografico-123");
+  await page
+    .getByRole("button", { name: "Ativar verificação em duas etapas" })
+    .click();
+  const secret = (await page.getByTestId("totp-secret").textContent())!.replace(
+    /\s/g,
+    "",
+  );
+  const nextCode = authenticator(secret);
+  await page.getByLabel("Código de 6 dígitos").fill(await nextCode());
+  await page.getByRole("button", { name: "Confirmar e concluir" }).click();
+  await expect(page).toHaveURL("/adm");
+  await expect(
+    page.getByRole("heading", { name: "Painel administrativo" }),
+  ).toBeVisible();
+
+  // próximo login pede o código
+  await page.getByRole("button", { name: "Sair" }).click();
+  await signIn(page, email, "/adm");
+  await expect(page).toHaveURL("/entrar/verificar?proximo=%2Fadm");
+  await page.getByLabel("Código").fill("000000");
+  await page.getByRole("button", { name: "Verificar" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "Código inválido ou expirado.",
+  );
+  await page.getByLabel("Código").fill(await nextCode());
+  await page.getByRole("button", { name: "Verificar" }).click();
+  await expect(page).toHaveURL("/adm");
+});
+
+for (const path of ["/entrar", "/cadastro", "/acesso-negado"]) {
+  test(`${path} não tem violações sérias de acessibilidade`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const serious = violations.filter((v) =>
+      ["serious", "critical"].includes(v.impact ?? ""),
+    );
+    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+  });
+}

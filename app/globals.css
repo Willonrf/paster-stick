@@ -331,3 +331,108 @@ a {
   font-size: clamp(1.75rem, 5vw, 3.25rem);
   max-width: 18ch;
 }
+
+/* ---------- Autenticação e áreas logadas ---------- */
+
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+.narrow {
+  max-width: 640px;
+}
+
+.auth {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  padding-block: 2rem;
+}
+.auth .card {
+  width: 100%;
+  max-width: 440px;
+}
+.auth h1 {
+  font-size: 1.75rem;
+}
+.auth h2 {
+  font-size: 1.15rem;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin-block: 0.5rem;
+}
+
+.alert {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.code-box {
+  display: block;
+  margin-block: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 0.75rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  word-break: break-word;
+}
+.steps {
+  padding-left: 1.25rem;
+}
+
+.btn-sm {
+  padding: 0.45rem 1rem;
+  font-size: 0.875rem;
+}
+
+.area-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.area-header-inner {
+  width: min(1100px, 100% - 2.5rem);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 0.9rem;
+}
+.area-header .logo {
+  text-decoration: none;
+}
+.area-user {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 600;
+}
+/* /adm: barra --primary-dark para a equipe saber onde está */
+.area-adm {
+  background: var(--primary-dark);
+  border-bottom: none;
+}
+.area-adm .logo,
+.area-adm .area-user {
+  color: #fff;
+}
+.area-adm .btn-outline {
+  color: #fff;
+  border-color: #fff;
+}
+.area-main {
+  width: min(1100px, 100% - 2.5rem);
+  margin-inline: auto;
+  padding-block: 2.5rem;
+}
+.area-main h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}

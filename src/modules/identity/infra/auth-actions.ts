@@ -6,12 +6,29 @@ export type ActionResult<T = undefined> =
 
 const ok = <T>(data: T): ActionResult<T> => ({ ok: true, data });
 
+interface AuthApiError {
+  statusCode: number;
+  body?: { code?: string };
+}
+
+/**
+ * Reconhece o APIError do Better Auth pelo formato, não por instanceof: o proxy e
+ * as páginas são bundles diferentes, cada um com a própria cópia da classe, e a
+ * instância única do auth pode ter sido criada por qualquer um deles.
+ */
+export function isAuthApiError(error: unknown): error is AuthApiError {
+  return (
+    error instanceof APIError ||
+    (error instanceof Error &&
+      error.name === "APIError" &&
+      typeof (error as Partial<AuthApiError>).statusCode === "number")
+  );
+}
+
 /** Traduz os erros do Better Auth para mensagens da interface (pt-BR). */
 export function authErrorMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof APIError)) throw error;
-  const code = String(
-    (error.body as { code?: string } | undefined)?.code ?? "",
-  );
+  if (!isAuthApiError(error)) throw error;
+  const code = String(error.body?.code ?? "");
   if (error.statusCode === 429) {
     return "Muitas tentativas. Aguarde um minuto e tente de novo.";
   }
