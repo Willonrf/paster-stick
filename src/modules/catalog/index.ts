@@ -44,7 +44,7 @@ export {
   type Size,
   type Variant,
 } from "./domain/variant";
-export type { AdminProductRow } from "./application/ports";
+export type { AdminProductRow, PurchasableVariant } from "./application/ports";
 export type {
   ProductDetail,
   ProductSummary,
@@ -86,6 +86,10 @@ export const listStoreCategories = async () =>
   queries.storeCategories(await read());
 
 export const getCatalogSettings = async () => queries.settings(await read());
+
+/** Variantes pelo SKU com preço atual e disponibilidade (carrinho, checkout). */
+export const getVariantsBySku = async (skus: readonly string[]) =>
+  queries.variantsBySku(await read(), skus);
 
 // ---------- /adm/catalogo (ADMIN com 2FA, auditado) ----------
 

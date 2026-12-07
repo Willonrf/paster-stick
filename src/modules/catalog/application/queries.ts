@@ -112,6 +112,10 @@ export function makeCatalogQueries(deps: {
       };
     },
 
+    /** Variantes pelo SKU, com preço atual (carrinho). */
+    variantsBySku: (manager: EntityManager, skus: readonly string[]) =>
+      repository.findVariantsBySku(manager, [...new Set(skus)]),
+
     async productBySlug(
       manager: EntityManager,
       slug: string,

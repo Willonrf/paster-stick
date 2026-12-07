@@ -262,14 +262,25 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - **Produto** = uma arte publicada. **Variante** = tamanho × material, com SKU e preço próprios.
 - Produção sob demanda: sem estoque de produto acabado. Disponível = produto publicado + variante ativa.
 - O item do pedido grava **snapshot** (nome, variante, preço unitário, comissão do artista); o endereço de entrega também é snapshot.
-- Desconto progressivo por quantidade total de adesivos no carrinho, com faixas configuráveis (ex.: 10+ un. 10%, 20+ un. 15%).
-- Cupom: percentual ou fixo, validade, limite total e por cliente, subtotal mínimo. No máximo um por pedido; acúmulo com o progressivo é configurável.
+- Desconto progressivo por quantidade total de adesivos no carrinho, com faixas configuráveis no `/adm/descontos` (iniciais: 10+ un. 10%, 20+ un. 15%); vale a maior faixa atingida, até 90%.
+- Cupom: percentual ou fixo, validade (datas no horário de Brasília, último dia inclusive), limite total e por cliente, subtotal mínimo. No máximo um por pedido; código normalizado em maiúsculas. Acúmulo configurável **por cupom**: se acumula, incide sobre o valor já com o progressivo; se não, vale o maior dos dois descontos. Os usos (`coupon_redemptions`) são gravados quando o pedido é pago (Sprint 4); o limite por cliente só é checado com o cliente logado.
+- O desconto total é rateado entre as linhas com `allocate` (sem perder centavos), base do snapshot do item no pedido.
 - Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`; até o módulo `ordering` existir (Sprint 4) o adapter devolve lista vazia e a seção "Mais vendidos" fica oculta.
 - Status do produto: `RASCUNHO → PUBLICADO ⇄ DESPUBLICADO`. Publicar exige ao menos uma variante ativa; `published_at` guarda a primeira publicação (base do selo "Novo").
 - Slug e SKU (`PS-<SLUG>-<TAMANHO>-<MATERIAL>`) são definidos na criação e não mudam ao renomear. Variantes nunca são apagadas: as retiradas ficam inativas com o último preço.
 - Imagem do produto: endereço `https://` (ou caminho do site) informado no `/adm` até o `FileStorage` da Sprint 6; sem imagem, a loja mostra um selo com a inicial.
 - A loja só lista categorias com produto publicado; o `/adm/catalogo` (só `ADMIN`) mostra todas.
-- Invariantes: total nunca negativo; desconto nunca maior que o subtotal; total = itens − descontos + frete.
+- Invariantes: total nunca negativo; desconto nunca maior que o subtotal; total = itens − descontos + frete (testes de propriedade em `pricing/domain/price.test.ts`).
+
+### Carrinho e frete
+
+- O carrinho guarda só **SKU e quantidade** (`cart_items`); preço, nome e disponibilidade vêm sempre do catálogo (`getVariantsBySku`) e o total do `pricing`, no servidor. Item que saiu da loja fica visível como indisponível e fora do total. Limites: 999 un. por item, 50 itens.
+- Carrinho anônimo: id no cookie `ps_cart` (HttpOnly, SameSite=Lax, 60 dias). Logado, vale o carrinho da conta (um por cliente); o anônimo do cookie é **mesclado na primeira leitura logada** (soma quantidades, respeita limites), qualquer que seja a forma de login. Sem login, o cookie nunca abre o carrinho de uma conta. A linha do carrinho é travada (`FOR UPDATE`) em cada alteração.
+- O cookie só é gravado em Server Actions; o último CEP usado fica em `ps_cep` para preencher produto e carrinho.
+- Frete: porta `ShippingQuoter` no módulo `shipping`. Pacote = envelope de 20 × 16 cm; altura 2 cm + 1 cm a cada 100 adesivos; peso 40 g + 3 g por adesivo; seguro = valor dos itens. Serviços: PAC (id 1) e SEDEX (id 2) do Melhor Envio (`POST /api/v2/me/shipment/calculate`, preço `custom_price`, prazo `custom_delivery_range.max`).
+- Frete grátis: a partir de um valor configurável no `/adm/frete` (itens já com desconto), zera o serviço mais barato. Sem CEP de origem configurado a loja não cota frete.
+- Sem `MELHOR_ENVIO_TOKEN` (desenvolvimento) ou com `SHIPPING_QUOTER=tabela` (E2E e medições), a cotação usa uma tabela local por distância entre regiões do CEP. Em produção o token é obrigatório.
+- Os adapters entre módulos chamam a API pública embrulhada em função (`(x) => fn(x)`), não por referência: os módulos se carregam em ciclo pelo registro de entidades.
 
 ### Ciclo de vida do pedido
 
@@ -335,7 +346,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 
 - Uma tabela de usuários com papéis: `CLIENTE`, `ARTISTA`, `ADMIN`, `OPERADOR_PRODUCAO`. Um artista também pode comprar.
 - `/clientzone/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (permissões finas) e **2FA (TOTP)**.
-- Carrinho anônimo em cookie, mesclado à conta no login.
+- Carrinho anônimo em cookie, mesclado à conta no login (ver [Carrinho e frete](#carrinho-e-frete)).
 
 ## Identidade e acesso
 
@@ -441,11 +452,11 @@ Pronto quando: produto cadastrado no `/adm` aparece na vitrine e na busca com fi
 
 Objetivo: cliente monta o carrinho e vê o custo total antes do checkout.
 
-- [ ] Módulo `cart`: carrinho anônimo (cookie) e mescla ao login
-- [ ] Módulo `pricing`: desconto progressivo por quantidade, cupons, regra de acúmulo configurável; `/adm` para gerir ambos
-- [ ] Testes de propriedade dos invariantes de preço
-- [ ] Módulo `shipping`: porta `ShippingQuoter` + Melhor Envio; frete por CEP no produto e no carrinho; frete grátis configurável
-- [ ] `/clientzone/carrinho` com resumo de custos
+- [x] Módulo `cart`: carrinho anônimo (cookie) e mescla ao login
+- [x] Módulo `pricing`: desconto progressivo por quantidade, cupons, regra de acúmulo configurável; `/adm` para gerir ambos
+- [x] Testes de propriedade dos invariantes de preço
+- [x] Módulo `shipping`: porta `ShippingQuoter` + Melhor Envio; frete por CEP no produto e no carrinho; frete grátis configurável
+- [x] `/clientzone/carrinho` com resumo de custos
 
 Pronto quando: carrinho mostra subtotal, descontos, frete e total corretos, calculados só no servidor.
 
@@ -536,7 +547,7 @@ Toda tarefa, em qualquer sprint:
 
 A cada implementação que crie ou altere telas, meça as Web Vitals com o Chrome DevTools MCP antes de abrir o PR.
 
-1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console npx next start -p 3001`.
+1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela npx next start -p 3001`.
 2. Abra a tela em contexto isolado e emule celular: viewport `412x915x2.625,mobile,touch`, rede **Slow 4G** e CPU **4x**.
 3. Rode `performance_start_trace` com cache limpo para ver LCP, CLS e os insights (causas de deslocamento, fases do LCP).
 4. Para cada tela, recarregue com `ignoreCache` e rode `evaluate_script` com `sourcePath: scripts/web-vitals.js` (TTFB, FCP, LCP, CLS e o elemento do LCP).
@@ -551,5 +562,7 @@ Metas (limiar "bom" do Google, medido na emulação acima):
 | FCP     | ≤ 1,8 s |                                                                                          |
 | CLS     | ≤ 0,1   |                                                                                          |
 | TTFB    | ≤ 0,8 s | No Slow 4G ~560 ms são latência emulada; o tempo do servidor deve ficar abaixo de 100 ms |
+
+CLS por troca de fonte: a fonte de reserva do `next/font` usa `local(Arial)`, que não existe no Linux nem na maioria dos Android; até a fonte chegar, o texto sai na `sans-serif` do sistema. Meça o CLS com cache frio (contexto isolado novo) e prefira textos curtos ou linhas fixas onde a quebra empurra o resto da tela (ex.: nome do item do carrinho em uma linha com reticências).
 
 Tela fora da meta não entra no PR sem correção ou justificativa registrada.

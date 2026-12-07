@@ -6,7 +6,11 @@ export default async function AdminLayout({ children }: LayoutProps<"/adm">) {
   const user = await guardArea("adm", "/adm");
   const links: NavLink[] = [{ href: "/adm", label: "Painel" }];
   if (user.roles.includes("ADMIN")) {
-    links.push({ href: "/adm/catalogo", label: "Catálogo", prefix: true });
+    links.push(
+      { href: "/adm/catalogo", label: "Catálogo", prefix: true },
+      { href: "/adm/descontos", label: "Descontos" },
+      { href: "/adm/frete", label: "Frete" },
+    );
   }
   return (
     <>

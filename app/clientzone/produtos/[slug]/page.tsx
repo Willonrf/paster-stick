@@ -9,6 +9,8 @@ import {
 } from "@/modules/catalog";
 import { formatBRL } from "@/shared/money";
 import { Badges, ProductArt } from "../../../_components/product-card";
+import { lastPostalCode } from "../../../_lib/cart";
+import { BuyBox } from "./buy-box";
 
 // Uma consulta por requisição, compartilhada entre metadata e página
 const getProduct = cache(loadProduct);
@@ -121,12 +123,19 @@ export default async function ProductPage({
           </table>
         </div>
 
+        <BuyBox
+          options={product.variants.map((v) => ({
+            sku: v.sku,
+            label: `${SIZE_LABELS[v.size]} · ${MATERIAL_LABELS[v.material]}`,
+            priceCents: v.priceCents,
+          }))}
+          postalCode={await lastPostalCode()}
+          leadTime={product.leadTime}
+        />
+
         <p className="lead-time">
           <strong>{product.leadTime}</strong>, depois do pagamento confirmado.
           Cada adesivo é impresso sob demanda.
-        </p>
-        <p className="muted">
-          Carrinho e compra chegam em breve. Por enquanto, guarde este link.
         </p>
       </div>
     </article>

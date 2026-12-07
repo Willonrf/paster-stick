@@ -1,0 +1,54 @@
+import { getDataSource } from "@/shared/db/data-source";
+import { makeCart, type CartOwner } from "./application/cart";
+import {
+  catalogAdapter,
+  pricingAdapter,
+  shippingAdapter,
+} from "./infra/adapters";
+import { typeormCartRepository } from "./infra/cart.repository";
+
+export { cartSchemas } from "./infra/cart.schema";
+export { CartError, MAX_LINE_QUANTITY } from "./domain/cart";
+export type { CartItemView, CartOwner, CartView } from "./application/cart";
+export type { ShippingChoice, ShippingResult } from "./application/ports";
+
+const cart = makeCart({
+  repository: typeormCartRepository,
+  catalog: catalogAdapter,
+  pricing: pricingAdapter,
+  shipping: shippingAdapter,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/** Carrinho com preços atuais, descontos, frete e total (tudo no servidor). */
+export const getCart = (owner: CartOwner) => cart.view(owner);
+
+export const countCartItems = (owner: CartOwner) => cart.count(owner);
+
+/** As mutações devolvem o id do carrinho, para o cookie. */
+export const addToCart = (owner: CartOwner, sku: string, quantity: number) =>
+  cart.add(owner, sku, quantity);
+
+export const updateCartItem = (
+  owner: CartOwner,
+  sku: string,
+  quantity: number,
+) => cart.updateQuantity(owner, sku, quantity);
+
+export const setCartCoupon = (owner: CartOwner, code: string | null) =>
+  cart.setCoupon(owner, code);
+
+export const setCartPostalCode = (
+  owner: CartOwner,
+  postalCode: string | null,
+) => cart.setPostalCode(owner, postalCode);
+
+export const selectCartShipping = (owner: CartOwner, service: string) =>
+  cart.selectShipping(owner, service);
+
+/** Frete para a página do produto, a partir do preço atual da variante. */
+export const estimateShipping = (input: {
+  sku: string;
+  quantity: number;
+  postalCode: string;
+}) => cart.estimate(input);

@@ -62,3 +62,8 @@ export function allocate(total: Cents, weights: readonly number[]): Cents[] {
 export function formatBRL(amount: Cents): string {
   return BRL.format(assertCents(amount) / 100);
 }
+
+/** Basis points em percentual pt-BR: 1250 → "12,5%". */
+export function formatPercent(bps: BasisPoints): string {
+  return `${(bps / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+}

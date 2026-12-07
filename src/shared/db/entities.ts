@@ -1,7 +1,10 @@
 import type { EntitySchema } from "typeorm";
 import { AuditLogSchema } from "@/modules/audit";
+import { cartSchemas } from "@/modules/cart";
 import { catalogSchemas } from "@/modules/catalog";
 import { NotificationSchema } from "@/modules/notification";
+import { pricingSchemas } from "@/modules/pricing";
+import { shippingSchemas } from "@/modules/shipping";
 import {
   OutboxEventSchema,
   ProcessedEventSchema,
@@ -18,4 +21,7 @@ export const entities = (): EntitySchema<any>[] => [
   AuditLogSchema,
   NotificationSchema,
   ...catalogSchemas,
+  ...pricingSchemas,
+  ...shippingSchemas,
+  ...cartSchemas,
 ];

@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   allocate,
+  formatPercent,
   assertBasisPoints,
   assertCents,
   formatBRL,
@@ -85,5 +86,13 @@ describe("allocate", () => {
 describe("formatBRL", () => {
   it("formata em reais", () => {
     expect(formatBRL(123456).replace(/\s/g, " ")).toBe("R$ 1.234,56");
+  });
+});
+
+describe("formatPercent", () => {
+  it("formata basis points em pt-BR", () => {
+    expect(formatPercent(1000)).toBe("10%");
+    expect(formatPercent(1250)).toBe("12,5%");
+    expect(formatPercent(1)).toBe("0,01%");
   });
 });

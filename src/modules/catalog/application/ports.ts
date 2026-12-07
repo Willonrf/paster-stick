@@ -23,6 +23,20 @@ export interface ProductDetailRow extends ProductSummaryRow {
   variants: Variant[];
 }
 
+/** Variante vista pelo carrinho: preço atual e se ainda pode ser comprada. */
+export interface PurchasableVariant {
+  sku: string;
+  productId: string;
+  slug: string;
+  name: string;
+  imageUrl: string | null;
+  size: Variant["size"];
+  material: Variant["material"];
+  priceCents: number;
+  /** Produto publicado e variante ativa. */
+  available: boolean;
+}
+
 export interface AdminProductRow {
   id: string;
   slug: string;
@@ -84,6 +98,10 @@ export interface CatalogRepository {
     slug: string,
   ): Promise<ProductDetailRow | null>;
   listForAdmin(manager: EntityManager): Promise<AdminProductRow[]>;
+  findVariantsBySku(
+    manager: EntityManager,
+    skus: readonly string[],
+  ): Promise<PurchasableVariant[]>;
 }
 
 /**
