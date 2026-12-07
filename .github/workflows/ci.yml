@@ -100,6 +100,7 @@ jobs:
       AUTH_RATE_LIMIT: "off"
       MAIL_TRANSPORT: console
       SHIPPING_QUOTER: tabela
+      PAYMENT_GATEWAY: simulado
     steps:
       - uses: actions/checkout@v7
         with:

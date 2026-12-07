@@ -7,7 +7,7 @@ import type { ProductInput } from "./domain/product";
 import type { SearchFilters } from "./domain/search";
 import type { CatalogSettings } from "./domain/settings";
 import { typeormCatalogRepository } from "./infra/catalog.repository";
-import { noSalesYet } from "./infra/sales-ranking";
+import { orderingSalesRanking } from "./infra/sales-ranking";
 
 export { catalogSchemas } from "./infra/catalog.schema";
 export { CatalogError } from "./domain/errors";
@@ -58,7 +58,7 @@ const admin = makeCatalogAdmin({
 });
 const queries = makeCatalogQueries({
   repository: typeormCatalogRepository,
-  ranking: noSalesYet,
+  ranking: orderingSalesRanking,
 });
 
 const read = async () => (await getDataSource()).manager;

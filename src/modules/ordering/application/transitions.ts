@@ -1,0 +1,74 @@
+import type { EntityManager } from "typeorm";
+import type { EventBus, NewEvent } from "@/shared/events";
+import { OrderConflictError, OrderError } from "../domain/errors";
+import { transition, type Order } from "../domain/order";
+import type { OrderStatus } from "../domain/status";
+import {
+  PEDIDO_PAGO,
+  PEDIDO_STATUS_ALTERADO,
+  type PedidoPagoV1,
+  type PedidoStatusAlteradoV1,
+} from "../events";
+import type { OrderRepository } from "./ports";
+
+/**
+ * Leva o pedido a `to` (validado pela máquina de estados), grava o histórico
+ * e publica `pedido.status_alterado` na mesma transação.
+ */
+export async function changeStatus(
+  deps: { repository: OrderRepository; events: EventBus },
+  manager: EntityManager,
+  order: Order,
+  to: OrderStatus,
+  context: {
+    actorId: string | null;
+    reason?: string | null;
+    at: Date;
+    /** Campos que mudam junto (ex.: paidAt e paymentId no PAGO). */
+    patch?: Partial<Pick<Order, "paidAt" | "paymentId">>;
+  },
+): Promise<Order> {
+  const { order: next, change } = transition(order, to, context);
+  const updated = { ...next, ...context.patch };
+  if (!(await deps.repository.update(manager, updated))) {
+    throw new OrderConflictError(order.id);
+  }
+  await deps.repository.appendHistory(manager, order.id, change);
+  const statusEvent: PedidoStatusAlteradoV1 = {
+    orderId: order.id,
+    number: order.number,
+    customerId: order.customerId,
+    email: order.customerEmail,
+    name: order.customerName,
+    from: change.from,
+    to,
+    reason: change.reason,
+  };
+  const events: NewEvent[] = [
+    {
+      type: PEDIDO_STATUS_ALTERADO,
+      version: 1,
+      aggregateId: order.id,
+      payload: statusEvent,
+    },
+  ];
+  if (to === "PAGO") {
+    if (!updated.paymentId) throw new OrderError("Pagamento não informado.");
+    const paid: PedidoPagoV1 = {
+      orderId: order.id,
+      number: order.number,
+      customerId: order.customerId,
+      totalCents: order.totalCents,
+      couponCode: order.couponCode,
+      paymentId: updated.paymentId,
+    };
+    events.push({
+      type: PEDIDO_PAGO,
+      version: 1,
+      aggregateId: order.id,
+      payload: paid,
+    });
+  }
+  await deps.events.publish(manager, events);
+  return { ...updated, version: updated.version + 1 };
+}

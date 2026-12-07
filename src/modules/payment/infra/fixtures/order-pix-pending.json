@@ -1,0 +1,38 @@
+{
+  "id": "ORDTST01M99254VTQDYEY4AKY3BZFPQP",
+  "type": "online",
+  "processing_mode": "automatic",
+  "external_reference": "diag-sandbox",
+  "total_amount": "1.00",
+  "total_paid_amount": "0.00",
+  "country_code": "BRA",
+  "user_id": "1234567890",
+  "status": "action_required",
+  "status_detail": "waiting_transfer",
+  "capture_mode": "automatic_async",
+  "currency": "BRL",
+  "created_date": "2026-12-07T20:12:07.432Z",
+  "last_updated_date": "2026-12-07T20:12:08.574Z",
+  "integration_data": {
+    "application_id": "1234567890123456"
+  },
+  "transactions": {
+    "payments": [
+      {
+        "id": "PAY01M99254W70R8QN14EKRQTTCMQ",
+        "amount": "1.00",
+        "date_of_expiration": "2026-12-08T20:12:07.757+00:00",
+        "reference_id": "000ishndos",
+        "status": "action_required",
+        "status_detail": "waiting_transfer",
+        "payment_method": {
+          "id": "pix",
+          "type": "bank_transfer",
+          "ticket_url": "https://www.mercadopago.com.br/sandbox/payments/123456789012/ticket?caller_id=1234567890&hash=00000000-0000-0000-0000-000000000000",
+          "qr_code": "00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-42661417400052040000530398654041.005802BR5925PASTER STICK TESTE       6009SAO PAULO62250521mpqrinter12345678901263040000",
+          "qr_code_base64": "(omitido)"
+        }
+      }
+    ]
+  }
+}

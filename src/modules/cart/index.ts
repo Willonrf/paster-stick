@@ -23,6 +23,9 @@ const cart = makeCart({
 /** Carrinho com preços atuais, descontos, frete e total (tudo no servidor). */
 export const getCart = (owner: CartOwner) => cart.view(owner);
 
+/** Esvazia o carrinho depois do pedido criado. */
+export const clearCart = (owner: CartOwner) => cart.clear(owner);
+
 export const countCartItems = (owner: CartOwner) => cart.count(owner);
 
 /** As mutações devolvem o id do carrinho, para o cookie. */

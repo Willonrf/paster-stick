@@ -1,11 +1,8 @@
+import { topSellingProductIds } from "@/modules/ordering";
 import type { SalesRanking } from "../application/ports";
 
-/**
- * Ainda não há pedidos (o módulo ordering chega na Sprint 4): ninguém leva o
- * selo "Mais Vendido". Troque por um adapter que leia a API pública de ordering.
- */
-export const noSalesYet: SalesRanking = {
-  async topProductIds() {
-    return [];
-  },
+/** Ranking a partir dos pedidos pagos (API pública do módulo ordering). */
+export const orderingSalesRanking: SalesRanking = {
+  // Embrulhada: os módulos se carregam em ciclo pelo registro de entidades
+  topProductIds: (since, limit) => topSellingProductIds(since, limit),
 };

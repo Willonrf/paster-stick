@@ -399,7 +399,7 @@ Contrato de evento: `{ id (UUID), type, version, occurredAt, aggregateId, payloa
 ### 7.3 Fluxo de ponta a ponta (compra)
 
 1. Cliente finaliza o checkout → `Order` CRIADO, `pedido.criado` no outbox (mesma transação).
-2. Handler de Payment cria a cobrança no gateway → pedido AGUARDANDO_PAGAMENTO; cliente vê QR Code Pix.
+2. Payment cria a cobrança no gateway na mesma requisição do checkout (o QR Code não espera o worker) e publica `pagamento.criado` → pedido AGUARDANDO_PAGAMENTO; cliente vê QR Code Pix.
 3. Gateway chama `/api/webhooks/payment` → assinatura validada → `Payment` atualizado → `pagamento.aprovado`.
 4. Ordering → PAGO → e-mail "pagamento confirmado".
 5. Admin registra NF-e → FATURADO → `pedido.faturado` → Production cria `print_jobs`; Payout lança crédito pendente.

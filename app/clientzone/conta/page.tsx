@@ -9,7 +9,11 @@ export default async function AccountPage() {
   return (
     <div className="stack">
       <h1>Olá, {user.name.split(" ")[0]}!</h1>
-      <p className="lead">Seus pedidos aparecerão aqui em breve.</p>
+      <div className="card stack">
+        <h2>Pedidos</h2>
+        <p>Acompanhe o pagamento, a produção e a entrega.</p>
+        <Link href="/clientzone/conta/pedidos">Ver meus pedidos</Link>
+      </div>
       <div className="card stack">
         <h2>Segurança</h2>
         <p>

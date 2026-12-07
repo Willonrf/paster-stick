@@ -227,6 +227,19 @@ export function makeCart(deps: {
         return { ...cart, shippingService: service };
       }),
 
+    /** Esvazia o carrinho e tira o cupom (pedido criado); CEP e frete ficam. */
+    clear: (owner: CartOwner) =>
+      write(async (manager) => {
+        const cart = await resolve(manager, owner);
+        if (cart) {
+          await repository.save(manager, {
+            ...cart,
+            lines: [],
+            couponCode: null,
+          });
+        }
+      }),
+
     /** Frete estimado na página do produto (sem carrinho). */
     async estimate(input: {
       sku: string;

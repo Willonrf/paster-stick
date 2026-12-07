@@ -31,3 +31,17 @@ export type RecordAuditLog = (
     after?: Record<string, unknown> | null;
   },
 ) => Promise<void>;
+
+/** Endereço encontrado pelo CEP (autopreenchimento do checkout). */
+export interface FoundAddress {
+  postalCode: string;
+  street: string;
+  district: string;
+  city: string;
+  state: string;
+}
+
+/** Busca de endereço por CEP (ViaCEP no MVP). null: CEP sem cadastro. */
+export interface AddressLookup {
+  find(postalCode: string): Promise<FoundAddress | null>;
+}

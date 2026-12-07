@@ -86,7 +86,7 @@ Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações penden
 
 Aplicação:
 
-- `npm run worker`: processo consumidor da fila de eventos (rode junto com o `npm run dev` para os e-mails saírem)
+- `npm run worker`: processo consumidor da fila de eventos e do job de expiração de pedidos (rode junto com o `npm run dev` para os e-mails saírem e os pedidos pagos serem confirmados). `WORKER_HEALTH_PORT` liga um `GET /health` (o Playwright sobe o worker na porta 3099)
 - `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
 
@@ -218,16 +218,20 @@ Toda porta tem um **fake em memória** usado nos testes.
 
 ## Pagamentos com Mercado Pago
 
-- SDK oficial `mercadopago` apenas dentro de `src/modules/payment/infra/`; o resto do sistema conhece só a porta `PaymentGateway`.
-- **Pix** (meio principal): pagamento criado no servidor com expiração de 30 min; a tela mostra QR Code e "copia e cola".
-- **Cartão**: Card Payment Brick (Checkout Bricks) tokeniza no navegador; o servidor recebe só o token. Dado de cartão nunca passa pelo nosso servidor (escopo PCI SAQ A). Parcelamento conforme regra do `/adm`.
+- O adapter fala com a **API de Orders** (`/v1/orders`) via `fetch` (sem SDK, como o Melhor Envio), só em `src/modules/payment/infra/mercado-pago.ts`: aplicações novas de Checkout Transparente não aceitam a API antiga de `/v1/payments` (401 "Unauthorized use of live credentials"). Cada cobrança é uma order (`ORD…`, guardada como `provider_payment_id`); cartão recusado volta como HTTP 402 com a order em `data`; o resto do sistema conhece só a porta `PaymentGateway`. O Card Payment Brick carrega o SDK JS (`sdk.mercadopago.com/js/v2`) no navegador.
+- **Pix** (meio principal): pagamento criado no servidor ao finalizar a compra (ou pelo botão "Pagar com Pix" do pedido), expirando junto com o pedido (30 min); a página do pedido mostra QR Code (gerado no servidor com `uqr`) e "copia e cola". Um Pix pendente é reaproveitado.
+- **Cartão**: Card Payment Brick (Checkout Bricks) tokeniza no navegador; o servidor recebe só o token. Dado de cartão nunca passa pelo nosso servidor (escopo PCI SAQ A). Aceita crédito e débito; débito é sempre à vista (`isDebitCard`: `payment_type_id` do Brick ou prefixo `deb` do `payment_method_id`), crédito em até `MAX_INSTALLMENTS` (3) vezes por enquanto; a regra configurável no `/adm` vem depois. O cartão é pago na página do pedido, que também serve para tentar de novo após recusa. Contra teste de cartões roubados, no máximo `CARD_ATTEMPTS_PER_ORDER` (5) tentativas por pedido e `CARD_ATTEMPTS_PER_HOUR` (10) por cliente na última hora, recusas incluídas; acima disso só Pix.
 - **Boleto**: opcional no MVP; se ativado, expira em 3 dias úteis.
-- `external_reference` = ID do pedido; header `X-Idempotency-Key` em toda criação de pagamento e reembolso.
-- Valor sempre recalculado no servidor a partir do pedido; o cliente envia apenas `variantId` e quantidade.
-- **Webhook** (`/api/webhooks/payment`): validar o header `x-signature` (HMAC-SHA256 com a chave secreta do painel sobre `id`, `x-request-id` e `ts`), rejeitar `ts` antigo (replay), **consultar o pagamento na API** antes de mudar status (a API é a fonte da verdade, não o corpo do webhook), processar de forma idempotente por `provider_payment_id`, responder 200 rápido e deixar o resto para eventos.
-- Mapeamento: `approved` → `pagamento.aprovado`; `rejected`/`cancelled` → `pagamento.recusado`; `refunded`/`charged_back` → reembolso registrado.
+- `external_reference` = ID do pedido; header `X-Idempotency-Key` em toda criação de pagamento e reembolso. Valores em texto com duas casas (`"19.94"`), convertidos para centavos sem `float`.
+- **Qualidade da integração** (nota no painel do Mercado Pago, mínimo 73): toda cobrança leva nome e sobrenome, endereço do comprador e de entrega (`payer`, `shipment`), itens (`items`, com o frete como item e o desconto como item negativo: a soma precisa fechar o total, senão os itens não vão; o SKU vai em `external_code`, cortado em 30 caracteres, limite da API), a data de cadastro do cliente (`additional_info` com a chave plana `"payer.registration_date"`: a API de Orders recusa o objeto aninhado), `statement_descriptor` no cartão e o **Device ID** no header `X-meli-session-id`. O Device ID vem do `security.js` do Mercado Pago (`window.MP_DEVICE_SESSION_ID`), carregado só com o gateway real no checkout e na página do pedido; o SDK do Brick sozinho não o gera. CPF e telefone ainda não são pedidos no checkout (o CPF chega só no cartão, pelo Brick). O antifraude pode recusar até o Pix (`high_risk`, HTTP 402): o pagamento fica RECUSADO e a página do pedido explica e deixa gerar de novo ou pagar com cartão.
+- Valor sempre recalculado no servidor a partir do pedido; o cliente envia apenas `variantId` e quantidade. No checkout o cliente envia também o total que viu: se o servidor calcular outro, o pedido não é criado e o resumo é atualizado.
+- **Webhook** (`/api/webhooks/payment`, configurado no painel com o evento **Order**; o evento Pagamentos legado é ignorado com 200): validar o header `x-signature` (HMAC-SHA256 com a chave secreta do painel sobre `id`, `x-request-id` e `ts`), rejeitar `ts` antigo (replay), **consultar a order na API** antes de mudar status (a API é a fonte da verdade, não o corpo do webhook), processar de forma idempotente por `provider_payment_id`, responder 200 rápido e deixar o resto para eventos.
+- Mapeamento (status da order): `processed` → `pagamento.aprovado`; `failed`/`canceled`/`expired` → `pagamento.recusado`; `refunded`/`charged_back` → reembolso registrado (status no `payments`; a compensação no pedido chega com o cancelamento da Sprint 5). Todo pagamento novo publica `pagamento.criado`.
+- Aprovado um pagamento, o handler `payment.cancelar_pendentes` cancela no Mercado Pago (`POST /v1/orders/{id}/cancel`; 409 = já cancelada, vale a consulta) as outras cobranças pendentes do pedido, para o Pix gerado antes do cartão não ser pago em dobro.
+- Pagamento aprovado para pedido que não aceita mais (expirado, ou segundo pagamento do mesmo pedido) ou com valor diferente do total do pedido falha no handler do `ordering` e fica na **dead letter** para a equipe reembolsar.
 - Reembolso pela API de refunds, sempre com motivo registrado.
-- Desenvolvimento e E2E com credenciais de teste e usuários de teste do Mercado Pago, ou stub HTTP. Variáveis: `MP_ACCESS_TOKEN`, `NEXT_PUBLIC_MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET`.
+- Sem `MP_ACCESS_TOKEN` (desenvolvimento) ou com `PAYMENT_GATEWAY=simulado` (E2E), o gateway é o **simulado** em memória do processo Next.js: Pix com botão "Simular Pix pago" e cartão de teste (aprovado/recusado) na página do pedido. Em produção o token é obrigatório, e `PAYMENT_GATEWAY=simulado` com `VERCEL_ENV=production` derruba a aplicação (o "Simular Pix pago" daria pedido de graça). Variáveis: `MP_ACCESS_TOKEN`, `NEXT_PUBLIC_MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET`.
+- **Sandbox**: credenciais de produção (ativadas) da conta **vendedora de teste**; cartões de teste do Mercado Pago (Visa `4235 6477 2802 5682`, titular `APRO` aprova, `OTHE` recusa, `FUND` sem saldo). O Pix do sandbox gera QR Code; a confirmação dele é coberta pelo gateway simulado. No Codespaces, deixe a porta 3000 pública e aponte o webhook para `https://<codespace>-3000.app.github.dev/api/webhooks/payment`.
 
 ## Fila de eventos (Transactional Outbox)
 
@@ -242,12 +246,13 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | Evento                   | Publicado por | Consumidores                                                |
 | ------------------------ | ------------- | ----------------------------------------------------------- |
 | `usuario.cadastrado`     | identity      | notification                                                |
-| `pedido.criado`          | ordering      | payment (gera cobrança), notification                       |
-| `pagamento.aprovado`     | payment       | ordering (→ PAGO)                                           |
-| `pagamento.recusado`     | payment       | ordering, notification                                      |
-| `pedido.pago`            | ordering      | notification, pricing (consome cupom)                       |
+| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)     |
+| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                           |
+| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)    |
+| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                    |
+| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                              |
 | `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente) |
-| `pedido.status_alterado` | ordering      | notification (toda mudança), audit                          |
+| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)               |
 | `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)      |
 | `pedido.enviado`         | shipping      | ordering, notification (com rastreio)                       |
 | `pedido.cancelado`       | ordering      | payment (reembolso), payout (estorno), production           |
@@ -255,7 +260,7 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | `arte.status_alterado`   | curation      | notification (artista)                                      |
 | `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                          |
 
-O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão).
+O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão). A cobrança é criada **na hora**, pela Server Action (`placeOrder` e depois `payWithPix`/`payWithCard`, APIs públicas): o QR Code e a resposta do cartão não podem esperar o worker. O pagamento publica `pagamento.criado`, e o pedido vira AGUARDANDO_PAGAMENTO pelo evento. O e-mail de "pagamento confirmado" sai do `pedido.status_alterado` (não do `pedido.pago`), para não duplicar.
 
 ## Regras de negócio
 
@@ -267,7 +272,7 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - Desconto progressivo por quantidade total de adesivos no carrinho, com faixas configuráveis no `/adm/descontos` (iniciais: 10+ un. 10%, 20+ un. 15%); vale a maior faixa atingida, até 90%.
 - Cupom: percentual ou fixo, validade (datas no horário de Brasília, último dia inclusive), limite total e por cliente, subtotal mínimo. No máximo um por pedido; código normalizado em maiúsculas. Acúmulo configurável **por cupom**: se acumula, incide sobre o valor já com o progressivo; se não, vale o maior dos dois descontos. Os usos (`coupon_redemptions`) são gravados quando o pedido é pago (Sprint 4); o limite por cliente só é checado com o cliente logado.
 - O desconto total é rateado entre as linhas com `allocate` (sem perder centavos), base do snapshot do item no pedido.
-- Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`; até o módulo `ordering` existir (Sprint 4) o adapter devolve lista vazia e a seção "Mais vendidos" fica oculta.
+- Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`, cujo adapter lê `topSellingProductIds` do `ordering` (quantidade em pedidos pagos); sem vendas, a seção "Mais vendidos" fica oculta.
 - Status do produto: `RASCUNHO → PUBLICADO ⇄ DESPUBLICADO`. Publicar exige ao menos uma variante ativa; `published_at` guarda a primeira publicação (base do selo "Novo").
 - Slug e SKU (`PS-<SLUG>-<TAMANHO>-<MATERIAL>`) são definidos na criação e não mudam ao renomear. Variantes nunca são apagadas: as retiradas ficam inativas com o último preço.
 - Imagem do produto: endereço `https://` (ou caminho do site) informado no `/adm` até o `FileStorage` da Sprint 6; sem imagem, a loja mostra um selo com a inicial.
@@ -296,18 +301,22 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
                    └──► EXPIRADO      └──► REEMBOLSADO
 ```
 
-| Transição                       | Quem dispara                       | Regra                                              |
-| ------------------------------- | ---------------------------------- | -------------------------------------------------- |
-| CRIADO → AGUARDANDO_PAGAMENTO   | Sistema, ao gerar cobrança         | Total recalculado no servidor                      |
-| AGUARDANDO_PAGAMENTO → PAGO     | Webhook verificado                 | Idempotente pelo ID do pagamento                   |
-| AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado                       | Pix 30 min, boleto 3 dias úteis (configurável)     |
-| PAGO → FATURADO                 | Admin (registro de NF-e)           | Só aqui o pedido vira **pedido de impressão**      |
-| FATURADO → EM_PRODUCAO          | Admin (quadro de produção)         | Cria um `print_job` por item                       |
-| EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                      | Todos os `print_jobs` concluídos                   |
-| PRONTO_PARA_ENVIO → ENVIADO     | Admin                              | Exige código de rastreio                           |
-| ENVIADO → ENTREGUE              | Admin ou webhook da transportadora |                                                    |
-| \* → CANCELADO                  | Cliente ou admin                   | Permitido até FATURADO; se pago, dispara reembolso |
-| PAGO/FATURADO → REEMBOLSADO     | Admin                              | Estorno via Mercado Pago, com motivo               |
+| Transição                       | Quem dispara                        | Regra                                                   |
+| ------------------------------- | ----------------------------------- | ------------------------------------------------------- |
+| CRIADO → AGUARDANDO_PAGAMENTO   | Sistema, ao gerar cobrança          | Total recalculado no servidor                           |
+| AGUARDANDO_PAGAMENTO → PAGO     | Webhook verificado                  | Idempotente pelo ID do pagamento                        |
+| AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado (worker, a cada 1 min) | Pix 30 min + 5 min de folga; também CRIADO sem cobrança |
+| PAGO → FATURADO                 | Admin (registro de NF-e)            | Só aqui o pedido vira **pedido de impressão**           |
+| FATURADO → EM_PRODUCAO          | Admin (quadro de produção)          | Cria um `print_job` por item                            |
+| EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                       | Todos os `print_jobs` concluídos                        |
+| PRONTO_PARA_ENVIO → ENVIADO     | Admin                               | Exige código de rastreio                                |
+| ENVIADO → ENTREGUE              | Admin ou webhook da transportadora  |                                                         |
+| \* → CANCELADO                  | Cliente ou admin                    | Permitido até FATURADO; se pago, dispara reembolso      |
+| PAGO/FATURADO → REEMBOLSADO     | Admin                               | Estorno via Mercado Pago, com motivo                    |
+
+- Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` ficam nulos até a Sprint 6.
+- O checkout exige o carrinho sem itens indisponíveis, frete calculado e o CEP do endereço igual ao do frete. Criado o pedido, o carrinho é esvaziado e o cupom sai dele.
+- O cliente só lê os próprios pedidos e pagamentos (`getCustomerOrder`, `listOrderPayments`): pedido de outro cliente é tratado como inexistente (404).
 
 ### Produção
 
@@ -466,14 +475,14 @@ Pronto quando: carrinho mostra subtotal, descontos, frete e total corretos, calc
 
 Objetivo: compra ponta a ponta com Pix e cartão em sandbox.
 
-- [ ] Módulo `ordering`: agregado `Order` com máquina de estados, snapshots, `order_status_history`, concorrência otimista
-- [ ] `/clientzone/checkout` em uma página com criação de conta embutida e endereço por CEP
-- [ ] Módulo `payment`: porta `PaymentGateway`, adapter Mercado Pago (Pix com QR Code, cartão via Card Payment Brick), idempotência
-- [ ] Webhook `/api/webhooks/payment` com validação de assinatura, anti-replay e consulta à API; testes de contrato com payloads gravados
-- [ ] Job de expiração (Pix 30 min)
-- [ ] `/clientzone/conta/pedidos[/id]` com linha do tempo
-- [ ] E-mail a cada mudança de status via `pedido.status_alterado`
-- [ ] E2E: compra completa com Pix simulado
+- [x] Módulo `ordering`: agregado `Order` com máquina de estados, snapshots, `order_status_history`, concorrência otimista
+- [x] `/clientzone/checkout` em uma página com criação de conta embutida e endereço por CEP
+- [x] Módulo `payment`: porta `PaymentGateway`, adapter Mercado Pago (Pix com QR Code, cartão via Card Payment Brick), idempotência
+- [x] Webhook `/api/webhooks/payment` com validação de assinatura, anti-replay e consulta à API; testes de contrato com payloads gravados
+- [x] Job de expiração (Pix 30 min)
+- [x] `/clientzone/conta/pedidos[/id]` com linha do tempo
+- [x] E-mail a cada mudança de status via `pedido.status_alterado`
+- [x] E2E: compra completa com Pix simulado
 
 Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao cliente.
 
@@ -549,7 +558,7 @@ Toda tarefa, em qualquer sprint:
 
 A cada implementação que crie ou altere telas, meça as Web Vitals com o Chrome DevTools MCP antes de abrir o PR.
 
-1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela npx next start -p 3001`.
+1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela PAYMENT_GATEWAY=simulado npx next start -p 3001` (com `npm run worker` ao lado para telas que dependem da fila, como o pedido pago).
 2. Abra a tela em contexto isolado e emule celular: viewport `412x915x2.625,mobile,touch`, rede **Slow 4G** e CPU **4x**.
 3. Rode `performance_start_trace` com cache limpo para ver LCP, CLS e os insights (causas de deslocamento, fases do LCP).
 4. Para cada tela, recarregue com `ignoreCache` e rode `evaluate_script` com `sourcePath: scripts/web-vitals.js` (TTFB, FCP, LCP, CLS e o elemento do LCP).

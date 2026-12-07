@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { magicLinkEmail, welcomeEmail } from "./templates";
+import {
+  magicLinkEmail,
+  orderStatusEmail,
+  paymentRejectedEmail,
+  welcomeEmail,
+} from "./templates";
 
 describe("welcomeEmail", () => {
   it("cumprimenta pelo primeiro nome", () => {
@@ -30,5 +35,65 @@ describe("magicLinkEmail", () => {
       'href="https://pasterstick.com.br/api/auth/magic-link/verify?token=a&amp;b=1"',
     );
     expect(email.html).toContain("Entrar na Paster Stick");
+  });
+});
+
+describe("orderStatusEmail", () => {
+  const input = {
+    name: "Ana Clara",
+    number: 1001,
+    status: "PAGO",
+    reason: null,
+    orderUrl: "https://loja.exemplo/clientzone/conta/pedidos/abc",
+  };
+
+  it("avisa o status com link para o pedido", () => {
+    const email = orderStatusEmail(input)!;
+    expect(email.subject).toBe("Pedido #1001: pagamento confirmado");
+    expect(email.text).toContain("Oi, Ana!");
+    expect(email.text).toContain(input.orderUrl);
+    expect(email.html).toContain(`href="${input.orderUrl}"`);
+    expect(email.html.endsWith("</div></div>")).toBe(true);
+  });
+
+  it("mostra o motivo quando há", () => {
+    const email = orderStatusEmail({
+      ...input,
+      status: "EXPIRADO",
+      reason: "Pagamento não confirmado no prazo.",
+    })!;
+    expect(email.subject).toBe("Pedido #1001: pedido expirado");
+    expect(email.text).toContain("Motivo: Pagamento não confirmado no prazo.");
+  });
+
+  it("tem texto para cada status depois da criação", () => {
+    for (const status of [
+      "AGUARDANDO_PAGAMENTO",
+      "FATURADO",
+      "EM_PRODUCAO",
+      "PRONTO_PARA_ENVIO",
+      "ENVIADO",
+      "ENTREGUE",
+      "CANCELADO",
+      "REEMBOLSADO",
+    ]) {
+      expect(orderStatusEmail({ ...input, status })).not.toBeNull();
+    }
+    expect(orderStatusEmail({ ...input, status: "CRIADO" })).toBeNull();
+  });
+});
+
+describe("paymentRejectedEmail", () => {
+  it("explica a recusa e convida a tentar de novo", () => {
+    const email = paymentRejectedEmail({
+      name: "",
+      number: 1002,
+      message: "Cartão sem limite suficiente.",
+      orderUrl: "https://loja.exemplo/p",
+    });
+    expect(email.subject).toBe("Pedido #1002: pagamento não aprovado");
+    expect(email.text).toContain("Oi, olá!");
+    expect(email.text).toContain("Cartão sem limite suficiente.");
+    expect(email.html).toContain("Tentar de novo");
   });
 });

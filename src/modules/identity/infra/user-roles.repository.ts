@@ -18,6 +18,14 @@ export const sqlUserRolesRepository: UserRolesRepository = {
     );
     return rows[0]?.id ?? null;
   },
+  async findCreatedAt(manager, userId) {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+    const rows: { created_at: Date }[] = await manager.query(
+      "SELECT created_at FROM users WHERE id = $1",
+      [userId],
+    );
+    return rows[0]?.created_at ?? null;
+  },
   async setRoles(manager, userId, roles) {
     await manager.query(
       "UPDATE users SET roles = $1::jsonb, updated_at = now() WHERE id = $2",

@@ -4,6 +4,8 @@ import type { Role } from "../domain/roles";
 export interface UserRolesRepository {
   findRoles(manager: EntityManager, userId: string): Promise<Role[] | null>;
   findIdByEmail(manager: EntityManager, email: string): Promise<string | null>;
+  /** Data de cadastro (users.created_at), ou null se o usuário não existe. */
+  findCreatedAt(manager: EntityManager, userId: string): Promise<Date | null>;
   setRoles(
     manager: EntityManager,
     userId: string,

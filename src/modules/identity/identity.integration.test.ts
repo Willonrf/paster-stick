@@ -395,4 +395,22 @@ describe("2FA e papéis da equipe", () => {
       await sqlUserRolesRepository.findIdByEmail(db.manager, "x@y.z"),
     ).toBeNull();
   });
+
+  it("lê a data de cadastro do usuário", async () => {
+    const { id } = await userRow("ana@exemplo.com");
+    const createdAt = await sqlUserRolesRepository.findCreatedAt(
+      db.manager,
+      id,
+    );
+    expect(createdAt).toBeInstanceOf(Date);
+    expect(
+      await sqlUserRolesRepository.findCreatedAt(
+        db.manager,
+        "00000000-0000-0000-0000-000000000000",
+      ),
+    ).toBeNull();
+    expect(
+      await sqlUserRolesRepository.findCreatedAt(db.manager, "ana"),
+    ).toBeNull();
+  });
 });

@@ -1,0 +1,105 @@
+import type { Cents } from "@/shared/money";
+
+export type PaymentMethod = "PIX" | "CARTAO";
+
+export const PAYMENT_STATUSES = [
+  "PENDENTE",
+  "APROVADO",
+  "RECUSADO",
+  "CANCELADO",
+  "REEMBOLSADO",
+  "ESTORNADO",
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/** Parcelas aceitas no cartão (regra configurável no /adm numa próxima sprint). */
+export const MAX_INSTALLMENTS = 3;
+
+/**
+ * Tentativas com cartão (contra teste de cartões roubados): por pedido e por
+ * cliente na última hora. Recusas contam; quem passa do limite ainda paga com Pix.
+ */
+export const CARD_ATTEMPTS_PER_ORDER = 5;
+export const CARD_ATTEMPTS_PER_HOUR = 10;
+
+/**
+ * Cartão de débito: o Brick informa `payment_type_id`; sem ele, vale a convenção
+ * do Mercado Pago no Brasil (debvisa, debmaster, debelo…).
+ */
+export function isDebitCard(
+  paymentMethodId: string,
+  paymentTypeId?: string | null,
+): boolean {
+  if (paymentTypeId) return paymentTypeId === "debit_card";
+  return paymentMethodId.startsWith("deb");
+}
+
+/** Nome e sobrenome para o gateway: o primeiro nome e o resto ("" se só um nome). */
+export function splitName(fullName: string): {
+  firstName: string;
+  lastName: string;
+} {
+  const [firstName = "", ...rest] = fullName.trim().split(/\s+/);
+  return { firstName, lastName: rest.join(" ") };
+}
+
+/** Débito é sempre à vista; crédito em até MAX_INSTALLMENTS vezes. */
+export function maxInstallmentsFor(debit: boolean): number {
+  return debit ? 1 : MAX_INSTALLMENTS;
+}
+
+export interface Payment {
+  id: string;
+  orderId: string;
+  customerId: string;
+  provider: string;
+  providerPaymentId: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  statusDetail: string | null;
+  amountCents: Cents;
+  installments: number | null;
+  /** Pix "copia e cola" (o QR Code é gerado a partir dele). */
+  pixCode: string | null;
+  expiresAt: Date | null;
+  createdAt: Date;
+}
+
+export const PAGAMENTO_CRIADO = "pagamento.criado";
+export const PAGAMENTO_APROVADO = "pagamento.aprovado";
+export const PAGAMENTO_RECUSADO = "pagamento.recusado";
+
+/**
+ * Evento a publicar quando o status muda (nada se não mudou: webhooks repetidos
+ * são idempotentes). Reembolso e chargeback ficam registrados no pagamento; a
+ * compensação no pedido chega com o cancelamento (Sprint 5).
+ */
+export function statusEvent(
+  previous: PaymentStatus | null,
+  next: PaymentStatus,
+): typeof PAGAMENTO_APROVADO | typeof PAGAMENTO_RECUSADO | null {
+  if (previous === next) return null;
+  if (next === "APROVADO") return PAGAMENTO_APROVADO;
+  if (
+    (next === "RECUSADO" || next === "CANCELADO") &&
+    previous !== "APROVADO"
+  ) {
+    return PAGAMENTO_RECUSADO;
+  }
+  return null;
+}
+
+/** Mensagem ao cliente para um cartão recusado (status_detail da API de Orders). */
+export function rejectionMessage(detail: string | null): string {
+  switch (detail) {
+    case "insufficient_amount":
+      return "Cartão sem limite suficiente. Tente outro cartão ou pague com Pix.";
+    // Antifraude do Mercado Pago (cartão ou Pix): não é o emissor que recusa
+    case "high_risk":
+      return "O pagamento não passou na análise de segurança do Mercado Pago. Tente outra forma de pagamento.";
+    case "bad_filled_card_data":
+      return "Confira os dados do cartão (número, validade e código de segurança) e tente de novo.";
+    default:
+      return "Pagamento recusado pelo emissor do cartão. Tente outro cartão ou pague com Pix.";
+  }
+}
