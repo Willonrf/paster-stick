@@ -82,6 +82,8 @@ Banco de dados (copie `.env.example` para `.env` antes):
 - `npm run db:migration:generate -- src/shared/db/migrations/<Nome>`: gera migração a partir das diferenças entre os `EntitySchema` e o banco
 - `npm run db:migration:create -- src/shared/db/migrations/<Nome>`: cria migração vazia para SQL escrito à mão
 
+Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações pendentes (todas numa transação) antes do `next build`, usando `MIGRATION_DATABASE_URL`. A variável é obrigatória no ambiente Production (sem ela o build falha) e opcional nos previews (sem ela as migrações são puladas; não a aponte para o banco de produção, senão um preview aplica migrações ainda não revisadas). No Supabase: `DATABASE_URL` = pooler em modo transação (porta 6543), `MIGRATION_DATABASE_URL` = pooler em modo sessão (porta 5432; a conexão direta é só IPv6 e o build da Vercel não alcança), ambas com `?sslmode=require&uselibpqcompat=true`. Desative a Data API do Supabase: as tabelas ficam no schema `public` sem RLS.
+
 Aplicação:
 
 - `npm run worker`: processo consumidor da fila de eventos (rode junto com o `npm run dev` para os e-mails saírem)

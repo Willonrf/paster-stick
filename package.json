@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "node --import tsx scripts/migrate-on-deploy.ts && next build",
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write .",
