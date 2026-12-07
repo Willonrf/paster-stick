@@ -1,0 +1,24 @@
+name: Mantém o worker acordado
+
+# O Web Service gratuito do Render hiberna após 15 min sem tráfego de entrada.
+# Este workflow chama o /health do worker a cada 10 min. A URL vem da variável
+# do repositório RENDER_WORKER_URL (Settings → Secrets and variables → Actions
+# → Variables); sem ela o job não faz nada.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Ping do /health
+    runs-on: ubuntu-latest
+    if: vars.RENDER_WORKER_URL != ''
+    timeout-minutes: 5
+    steps:
+      # Se o serviço estava hibernando, acordar leva cerca de 1 min
+      - run: curl --fail --silent --show-error --retry 5 --retry-delay 20 --retry-all-errors --max-time 90 "$URL/health"
+        env:
+          URL: ${{ vars.RENDER_WORKER_URL }}

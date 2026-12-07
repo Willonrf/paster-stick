@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+  # No master o CI roda de novo: o Render só publica o worker com os checks verdes
+  push:
+    branches: [master]
 
 permissions:
   contents: read
