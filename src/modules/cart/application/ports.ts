@@ -33,6 +33,7 @@ export interface CatalogPort {
 
 export interface CartVariant {
   sku: string;
+  productId: string;
   slug: string;
   name: string;
   imageUrl: string | null;
@@ -62,6 +63,8 @@ export interface PricingQuote {
     itemsTotalCents: Cents;
     shippingCents: Cents;
     totalCents: Cents;
+    /** Desconto rateado por linha (snapshot do pedido). */
+    lineDiscountsCents: Cents[];
   };
   coupon:
     | { code: string; applied: true }

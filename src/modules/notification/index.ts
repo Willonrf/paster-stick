@@ -1,5 +1,10 @@
+import { rejectionMessage } from "@/modules/payment";
 import type { EventHandler } from "@/shared/events";
 import type { Mailer } from "@/shared/mail";
+import {
+  makeOrderStatusEmailHandler,
+  makePaymentRejectedEmailHandler,
+} from "./application/order-emails.handler";
 import { makeWelcomeEmailHandler } from "./application/welcome-email.handler";
 import { typeormNotificationLog } from "./infra/notification-log";
 
@@ -9,13 +14,21 @@ export { NotificationSchema } from "./infra/notification.schema";
 /** Handlers de eventos do módulo, registrados no worker. */
 export function notificationHandlers({
   mailer,
+  siteUrl = "http://localhost:3000",
 }: {
   mailer: Mailer;
+  /** Endereço público do site (links dos e-mails). */
+  siteUrl?: string;
 }): EventHandler[] {
+  const deps = {
+    mailer,
+    log: typeormNotificationLog,
+    siteUrl,
+    rejectionMessage: (detail: string | null) => rejectionMessage(detail),
+  };
   return [
-    makeWelcomeEmailHandler({
-      mailer,
-      log: typeormNotificationLog,
-    }) as EventHandler,
+    makeWelcomeEmailHandler(deps) as EventHandler,
+    makeOrderStatusEmailHandler(deps) as EventHandler,
+    makePaymentRejectedEmailHandler(deps) as EventHandler,
   ];
 }

@@ -24,11 +24,21 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
-  webServer: {
-    // No CI roda o build de produção (gerado antes pelo workflow)
-    command: isCI ? "npm start" : "npm run dev",
-    url: `http://localhost:${port}`,
-    reuseExistingServer: !isCI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      // No CI roda o build de produção (gerado antes pelo workflow)
+      command: isCI ? "npm start" : "npm run dev",
+      url: `http://localhost:${port}`,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+    },
+    {
+      // Worker da fila: confirma o pedido pago e envia os e-mails
+      command: "npm run worker",
+      url: "http://localhost:3099/health",
+      reuseExistingServer: !isCI,
+      timeout: 60_000,
+      env: { WORKER_HEALTH_PORT: "3099", WORKER_IDLE_MS: "200" },
+    },
+  ],
 });

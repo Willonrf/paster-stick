@@ -4,6 +4,8 @@ import { getDataSource } from "@/shared/db/data-source";
 import type { Cents } from "@/shared/money";
 import { makePricingAdmin } from "./application/admin";
 import { makePricingQuotes } from "./application/quote";
+import { makeRedeemCouponHandler } from "./application/redeem-coupon.handler";
+import type { EventHandler } from "@/shared/events";
 import type { CouponInput } from "./domain/coupon";
 import type { PriceLine } from "./domain/price";
 import type { QuantityTier } from "./domain/quantity-discount";
@@ -61,3 +63,10 @@ export const setCouponActive = (
   id: string,
   active: boolean,
 ) => write((manager) => admin.setCouponActive(manager, actor, id, active));
+
+/** Handlers de eventos do módulo, registrados no worker. */
+export const pricingHandlers = (): EventHandler[] => [
+  makeRedeemCouponHandler({
+    repository: typeormPricingRepository,
+  }) as EventHandler,
+];

@@ -1,0 +1,54 @@
+{
+  "id": "ORDTST01M997A0TSF5J33G77J2B3VMF4",
+  "type": "online",
+  "processing_mode": "automatic",
+  "external_reference": "2932feaa-ba1e-4069-915c-c2c4d2cf0bf4",
+  "description": "Pedido #1026 Paster Stick",
+  "total_amount": "19.94",
+  "total_paid_amount": "0.00",
+  "expiration_time": "PT29M",
+  "country_code": "BRA",
+  "user_id": "1234567890",
+  "status": "canceled",
+  "status_detail": "canceled",
+  "capture_mode": "automatic_async",
+  "currency": "BRL",
+  "created_date": "2026-12-07T21:42:10.023Z",
+  "last_updated_date": "2026-12-07T21:53:58.243Z",
+  "integration_data": {
+    "application_id": "1234567890"
+  },
+  "transactions": {
+    "payments": [
+      {
+        "id": "PAY01M997A0V70J7X647E5CZ446WV",
+        "amount": "19.94",
+        "date_of_expiration": "2026-12-08T21:42:10.369+00:00",
+        "reference_id": "000ismsyd0",
+        "status": "canceled",
+        "status_detail": "canceled_transaction",
+        "payment_method": {
+          "id": "pix",
+          "type": "bank_transfer"
+        }
+      }
+    ]
+  },
+  "items": [
+    {
+      "category_id": "others",
+      "type": "physical",
+      "title": "Pastel Voador 17966713462949cc4",
+      "description": "Adesivo 8x8 · VINIL_BRILHO",
+      "unit_price": "10.00",
+      "external_code": "PS-PASTEL-VOADOR-1796671346294",
+      "quantity": 1
+    },
+    {
+      "title": "Frete SEDEX",
+      "unit_price": "9.94",
+      "external_code": "FRETE",
+      "quantity": 1
+    }
+  ]
+}

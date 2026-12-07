@@ -9,11 +9,14 @@ export function InlineAction({
   fields,
   label,
   accessibleLabel,
+  children,
 }: {
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   fields: Record<string, string>;
   label: string;
   accessibleLabel?: string;
+  /** Campos extras preenchidos no navegador (ex.: Device ID). */
+  children?: React.ReactNode;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     action,
@@ -24,6 +27,7 @@ export function InlineAction({
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {children}
       <button
         className="btn btn-outline btn-sm"
         disabled={pending}

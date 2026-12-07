@@ -3,7 +3,9 @@ import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
 import type { Cents } from "@/shared/money";
 import { makeShipping } from "./application/shipping";
+import { normalizePostalCode } from "./domain/postal-code";
 import type { ShippingSettings } from "./domain/settings";
+import { addressLookupFromEnv } from "./infra/address-lookup";
 import { lazyQuoter } from "./infra/quoter-from-env";
 import { typeormShippingSettings } from "./infra/shipping.repository";
 
@@ -18,6 +20,7 @@ export {
 export { formatPostalCode, normalizePostalCode } from "./domain/postal-code";
 export type { ShippingSettings } from "./domain/settings";
 export type { ShippingQuote } from "./application/shipping";
+export type { FoundAddress } from "./application/ports";
 
 const shipping = makeShipping({
   quoter: lazyQuoter(),
@@ -43,3 +46,20 @@ export const updateShippingSettings = async (
   (await getDataSource()).transaction((manager) =>
     shipping.updateSettings(manager, actor, settings),
   );
+
+const addressLookup = addressLookupFromEnv();
+
+/**
+ * Endereço pelo CEP para autopreencher o checkout. Falha de rede ou CEP sem
+ * cadastro devolvem null: o cliente digita o endereço.
+ */
+export async function lookupAddress(postalCode: string) {
+  const cep = normalizePostalCode(postalCode);
+  if (!cep) return null;
+  try {
+    return await addressLookup.find(cep);
+  } catch (error) {
+    console.error("Falha na busca de CEP", error);
+    return null;
+  }
+}

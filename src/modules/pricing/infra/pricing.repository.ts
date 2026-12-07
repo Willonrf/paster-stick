@@ -73,6 +73,17 @@ export const typeormPricingRepository: PricingRepository = {
     return toCoupon(row);
   },
 
+  async insertRedemption(manager, redemption) {
+    const result = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(CouponRedemptionSchema)
+      .values(redemption)
+      .orIgnore()
+      .execute();
+    return result.raw.length > 0;
+  },
+
   async couponUsage(manager, couponId, customerId) {
     const total = await manager.countBy(CouponRedemptionSchema, { couponId });
     const byCustomer =

@@ -11,6 +11,7 @@ import {
 } from "@/modules/catalog";
 import { formatPostalCode } from "@/modules/shipping";
 import { formatBRL, formatPercent } from "@/shared/money";
+import { PriceSummary } from "../../_components/price-summary";
 import { ProductArt } from "../../_components/product-card";
 import { cartOwner, lastPostalCode } from "../../_lib/cart";
 import {
@@ -172,44 +173,20 @@ export default async function CartPage() {
             </p>
           )}
 
-          <dl className="summary-list">
-            <div>
-              <dt>
-                Subtotal ({price.quantity}{" "}
-                {price.quantity === 1 ? "adesivo" : "adesivos"})
-              </dt>
-              <dd>{formatBRL(price.subtotalCents)}</dd>
-            </div>
-            {price.quantityDiscount && (
-              <div className="discount">
-                <dt>
-                  Desconto por quantidade (
-                  {formatPercent(price.quantityDiscount.percentBps)})
-                </dt>
-                <dd>− {formatBRL(price.quantityDiscount.amountCents)}</dd>
-              </div>
-            )}
-            {price.couponDiscount && (
-              <div className="discount">
-                <dt>Cupom {price.couponDiscount.code}</dt>
-                <dd>− {formatBRL(price.couponDiscount.amountCents)}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Frete</dt>
-              <dd>
-                {shipping && "selected" in shipping
-                  ? shipping.selected.free
-                    ? "Grátis"
-                    : formatBRL(shipping.selected.priceCents)
-                  : "Informe o CEP"}
-              </dd>
-            </div>
-            <div className="summary-total">
-              <dt>Total</dt>
-              <dd>{formatBRL(price.totalCents)}</dd>
-            </div>
-          </dl>
+          <PriceSummary
+            quantity={price.quantity}
+            subtotalCents={price.subtotalCents}
+            quantityDiscount={price.quantityDiscount}
+            coupon={price.couponDiscount}
+            shipping={
+              shipping && "selected" in shipping
+                ? shipping.selected.free
+                  ? "Grátis"
+                  : formatBRL(shipping.selected.priceCents)
+                : "Informe o CEP"
+            }
+            totalCents={price.totalCents}
+          />
           <p className="product-meta">
             {leadTime} depois do pagamento confirmado
             {shipping && "selected" in shipping
@@ -217,9 +194,11 @@ export default async function CartPage() {
               : ""}
             .
           </p>
-          <p className="product-meta">
-            O pagamento (Pix e cartão) chega na próxima etapa da loja.
-          </p>
+          {cart.items.length > 0 && (
+            <Link href="/clientzone/checkout" className="btn btn-cta">
+              Finalizar compra
+            </Link>
+          )}
         </aside>
       </div>
     </>

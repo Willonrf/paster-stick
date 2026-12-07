@@ -1,0 +1,491 @@
+import { createHmac } from "node:crypto";
+import type { DataSource } from "typeorm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  addToCart,
+  getCart,
+  setCartCoupon,
+  setCartPostalCode,
+} from "@/modules/cart";
+import { createProduct, publishProduct } from "@/modules/catalog";
+import type { CurrentUser } from "@/modules/identity";
+import { notificationHandlers } from "@/modules/notification";
+import {
+  handlePaymentWebhook,
+  listOrderPayments,
+  payWithCard,
+  payWithPix,
+  paymentHandlers,
+  simulatePixPaid,
+} from "@/modules/payment";
+import { createCoupon, pricingHandlers } from "@/modules/pricing";
+import { updateShippingSettings } from "@/modules/shipping";
+import { dispatchBatch } from "@/shared/events";
+import { createMemoryMailer } from "@/shared/mail";
+import {
+  databaseUrlOf,
+  openTestDatabase,
+} from "../../../tests/support/database";
+import {
+  expireOverdueOrders,
+  getCustomerOrder,
+  listCustomerOrders,
+  orderingHandlers,
+  placeOrder,
+  topSellingProductIds,
+  type ShippingAddress,
+} from ".";
+import { typeormOrderRepository } from "./infra/order.repository";
+
+// Fluxo da Sprint 4 pelas APIs públicas, com o gateway simulado e o worker
+// (dispatchBatch) rodando os handlers de verdade.
+let db: DataSource;
+const env = { ...process.env };
+const mailer = createMemoryMailer();
+const SECRET = "segredo-do-webhook";
+
+const user = (id: string, roles: CurrentUser["roles"] = ["CLIENTE"]) => ({
+  id,
+  email: `${id}@exemplo.com`,
+  name: "Ana Clara",
+  roles,
+  twoFactorEnabled: true,
+});
+const admin = user("admin", ["ADMIN"]);
+const SKU = "PS-PIPOCA-8x8-VB";
+let productId: string;
+
+const address: ShippingAddress = {
+  recipient: "Ana Clara",
+  postalCode: "96020360",
+  street: "Rua XV de Novembro",
+  number: "100",
+  complement: null,
+  district: "Centro",
+  city: "Pelotas",
+  state: "RS",
+};
+
+const handlers = () => [
+  ...notificationHandlers({ mailer, siteUrl: "https://loja.exemplo" }),
+  ...orderingHandlers(),
+  ...paymentHandlers(),
+  ...pricingHandlers(),
+];
+
+/** Roda o worker até a fila esvaziar; devolve as falhas. */
+async function drain() {
+  let failed = 0;
+  for (;;) {
+    const result = await dispatchBatch({
+      dataSource: db,
+      handlers: handlers(),
+    });
+    failed += result.failed + result.deadLettered;
+    if (result.claimed === 0 || result.processed === 0) return failed;
+  }
+}
+
+/** Carrinho com 10 adesivos, CEP e (opcional) cupom, pronto para o checkout. */
+async function readyCart(customer: CurrentUser, coupon?: string) {
+  const owner = { cartId: null, customerId: customer.id };
+  const cartId = await addToCart(owner, SKU, 10);
+  await setCartPostalCode(owner, address.postalCode);
+  if (coupon) await setCartCoupon(owner, coupon);
+  const cart = await getCart(owner);
+  return { cartId, totalCents: cart.pricing.price.totalCents, cart };
+}
+
+async function checkout(customer: CurrentUser, coupon?: string) {
+  const { cartId, totalCents } = await readyCart(customer, coupon);
+  return placeOrder({
+    customer,
+    cartId,
+    address,
+    paymentMethod: "PIX",
+    expectedTotalCents: totalCents,
+  });
+}
+
+const sentTo = (email: string) =>
+  mailer.sent.filter((m) => m.to === email).map((m) => m.subject);
+
+beforeAll(async () => {
+  db = await openTestDatabase();
+  process.env.DATABASE_URL = databaseUrlOf(db);
+  process.env.PAYMENT_GATEWAY = "simulado";
+  process.env.MP_WEBHOOK_SECRET = SECRET;
+  productId = await createProduct(admin, {
+    name: "Pipoca",
+    description: "",
+    categoryId: null,
+    imageUrl: null,
+    featured: false,
+    variants: [
+      { size: "8x8", material: "VINIL_BRILHO", priceCents: 1000, active: true },
+    ],
+  });
+  await publishProduct(admin, productId);
+  await updateShippingSettings(admin, {
+    originPostalCode: "01310100",
+    freeShippingMinCents: null,
+  });
+  await createCoupon(admin, {
+    code: "PIPOCA5",
+    kind: "FIXO",
+    value: 500,
+    startsAt: null,
+    endsAt: null,
+    maxUses: null,
+    maxUsesPerCustomer: 1,
+    minSubtotalCents: null,
+    combinable: true,
+  });
+});
+
+afterAll(async () => {
+  process.env = env;
+  await db.destroy();
+});
+
+describe("compra com Pix", () => {
+  const ana = user("ana");
+
+  it("cria o pedido com snapshot, gera o Pix e chega a PAGO com e-mails", async () => {
+    const { cart } = await readyCart(ana, "pipoca5");
+    // 10 × R$ 10 − 10% (R$ 10) − cupom R$ 5 + PAC
+    expect(cart.pricing.price).toMatchObject({
+      subtotalCents: 10000,
+      discountCents: 1500,
+    });
+    const order = await placeOrder({
+      customer: ana,
+      cartId: null,
+      address,
+      paymentMethod: "PIX",
+      expectedTotalCents: cart.pricing.price.totalCents,
+    });
+    expect(order).toMatchObject({
+      status: "CRIADO",
+      customerEmail: "ana@exemplo.com",
+      subtotalCents: 10000,
+      discountCents: 1500,
+      couponCode: "PIPOCA5",
+      shippingService: "PAC",
+      totalCents: cart.pricing.price.totalCents,
+    });
+    expect(order.number).toBeGreaterThanOrEqual(1001);
+    expect(order.items).toEqual([
+      expect.objectContaining({
+        sku: SKU,
+        productId,
+        productName: "Pipoca",
+        unitPriceCents: 1000,
+        quantity: 10,
+        discountCents: 1500,
+        totalCents: 8500,
+      }),
+    ]);
+    // Carrinho esvaziado e sem o cupom
+    const after = await getCart({ cartId: null, customerId: ana.id });
+    expect(after.items).toEqual([]);
+    expect(after.pricing.coupon).toBeNull();
+
+    const pix = await payWithPix(ana, order.id);
+    expect(pix).toMatchObject({
+      method: "PIX",
+      status: "PENDENTE",
+      amountCents: order.totalCents,
+      expiresAt: order.expiresAt,
+    });
+    expect(pix.pixCode).toContain("br.gov.bcb.pix");
+    expect((await payWithPix(ana, order.id)).id).toBe(pix.id);
+
+    expect(await drain()).toBe(0);
+    expect((await getCustomerOrder(ana, order.id))?.status).toBe(
+      "AGUARDANDO_PAGAMENTO",
+    );
+
+    await simulatePixPaid(ana, order.id);
+    expect(await drain()).toBe(0);
+    const paid = await getCustomerOrder(ana, order.id);
+    expect(paid).toMatchObject({ status: "PAGO", paymentId: pix.id });
+    expect(paid?.paidAt).toBeInstanceOf(Date);
+    expect(paid?.timeline.slice(0, 3).map((s) => s.state)).toEqual([
+      "done",
+      "done",
+      "current",
+    ]);
+    expect(sentTo(ana.email)).toEqual([
+      `Pedido #${order.number}: recebemos seu pedido`,
+      `Pedido #${order.number}: pagamento confirmado`,
+    ]);
+    // pedido.pago → uso do cupom gravado; o limite por cliente passa a valer
+    const redemptions = await db.query(
+      `SELECT customer_id FROM coupon_redemptions WHERE order_id = $1`,
+      [order.id],
+    );
+    expect(redemptions).toEqual([{ customer_id: ana.id }]);
+    const again = await readyCart(ana, "PIPOCA5");
+    expect(again.cart.pricing.coupon).toMatchObject({ applied: false });
+    expect(await topSellingProductIds(new Date(0), 5)).toEqual([productId]);
+    expect(await listCustomerOrders(ana)).toEqual([
+      expect.objectContaining({ id: order.id, status: "PAGO", quantity: 10 }),
+    ]);
+    await expect(payWithPix(ana, order.id)).rejects.toThrow(
+      "não aceita mais pagamento",
+    );
+  });
+
+  it("webhook assinado consulta a API e é idempotente", async () => {
+    const order = await checkout(ana);
+    const pix = await payWithPix(ana, order.id);
+    await simulatePixPaid(ana, order.id);
+    const ts = String(Date.now());
+    const sign = (id: string) =>
+      createHmac("sha256", SECRET)
+        .update(`id:${id};request-id:req-1;ts:${ts};`)
+        .digest("hex");
+    const call = (signature: string) =>
+      handlePaymentWebhook({
+        url: `https://loja.exemplo/api/webhooks/payment?data.id=${pix.providerPaymentId}&type=order`,
+        headers: new Headers({
+          "x-signature": `ts=${ts},v1=${signature}`,
+          "x-request-id": "req-1",
+        }),
+        body: { type: "order", data: { id: pix.providerPaymentId } },
+      });
+    expect(await call(sign("1"))).toBe(401);
+    const before = await db.query(
+      `SELECT count(*)::int AS n FROM outbox_events`,
+    );
+    // O Mercado Pago assina o id alfanumérico em minúsculas
+    const id = pix.providerPaymentId.toLowerCase();
+    expect(await call(sign(id))).toBe(200);
+    expect(await call(sign(id))).toBe(200);
+    const after = await db.query(
+      `SELECT count(*)::int AS n FROM outbox_events`,
+    );
+    expect(after[0].n).toBe(before[0].n);
+    expect(await drain()).toBe(0);
+    expect((await getCustomerOrder(ana, order.id))?.status).toBe("PAGO");
+  });
+});
+
+describe("compra com cartão", () => {
+  const bia = user("bia");
+  const card = (token: string) => ({
+    token,
+    paymentMethodId: "visa",
+    issuerId: null,
+    installments: 2,
+    payerEmail: bia.email,
+    identification: null,
+  });
+
+  it("cartão recusado avisa o cliente; outro cartão aprova", async () => {
+    const order = await checkout(bia);
+    const rejected = await payWithCard(
+      bia,
+      order.id,
+      card("simulado-recusado"),
+    );
+    expect(rejected).toMatchObject({ status: "RECUSADO", installments: 2 });
+    expect(await drain()).toBe(0);
+    expect((await getCustomerOrder(bia, order.id))?.status).toBe(
+      "AGUARDANDO_PAGAMENTO",
+    );
+    expect(sentTo(bia.email)).toContain(
+      `Pedido #${order.number}: pagamento não aprovado`,
+    );
+    await expect(
+      payWithCard(bia, order.id, { ...card("x".repeat(10)), installments: 4 }),
+    ).rejects.toThrow("até 3 vezes");
+    const debit = {
+      ...card("simulado-aprovado"),
+      paymentMethodId: "debvisa",
+      paymentTypeId: "debit_card",
+    };
+    await expect(payWithCard(bia, order.id, debit)).rejects.toThrow(
+      "débito é só à vista",
+    );
+    await payWithCard(bia, order.id, { ...debit, installments: 1 });
+    expect(await drain()).toBe(0);
+    expect((await getCustomerOrder(bia, order.id))?.status).toBe("PAGO");
+    expect(
+      (await listOrderPayments(bia, order.id)).map((p) => p.status),
+    ).toEqual(["APROVADO", "RECUSADO"]);
+    expect((await listOrderPayments(bia, order.id))[0].installments).toBe(1);
+  });
+});
+
+describe("pagamento em dobro e teste de cartões", () => {
+  const card = (customer: CurrentUser, token: string) => ({
+    token,
+    paymentMethodId: "visa",
+    issuerId: null,
+    installments: 1,
+    payerEmail: customer.email,
+    identification: null,
+  });
+
+  it("cartão aprovado cancela o Pix pendente do pedido", async () => {
+    const gil = user("gil");
+    const order = await checkout(gil);
+    const pix = await payWithPix(gil, order.id);
+    await payWithCard(gil, order.id, card(gil, "simulado-aprovado"));
+    expect(await drain()).toBe(0);
+    expect((await getCustomerOrder(gil, order.id))?.status).toBe("PAGO");
+    const payments = await listOrderPayments(gil, order.id);
+    expect(payments.find((p) => p.id === pix.id)?.status).toBe("CANCELADO");
+    // O QR Code não vale mais: não há como pagar o pedido duas vezes
+    await expect(simulatePixPaid(gil, order.id)).rejects.toThrow(
+      "Não há Pix pendente",
+    );
+  });
+
+  it("limita as tentativas com cartão por pedido e por cliente na hora", async () => {
+    const hugo = user("hugo");
+    const first = await checkout(hugo);
+    for (let i = 0; i < 5; i++) {
+      await payWithCard(hugo, first.id, card(hugo, `simulado-recusado-${i}`));
+    }
+    await expect(
+      payWithCard(hugo, first.id, card(hugo, "simulado-aprovado")),
+    ).rejects.toThrow("Limite de tentativas com cartão neste pedido");
+    const second = await checkout(hugo);
+    for (let i = 0; i < 5; i++) {
+      await payWithCard(hugo, second.id, card(hugo, `outro-recusado-${i}`));
+    }
+    const third = await checkout(hugo);
+    await expect(
+      payWithCard(hugo, third.id, card(hugo, "simulado-aprovado")),
+    ).rejects.toThrow("Muitas tentativas com cartão na última hora");
+    // O Pix continua disponível
+    expect((await payWithPix(hugo, third.id)).status).toBe("PENDENTE");
+    expect(await drain()).toBe(0);
+  });
+
+  it("valor aprovado diferente do total do pedido vai para a dead letter", async () => {
+    const iara = user("iara");
+    const order = await checkout(iara);
+    const pix = await payWithPix(iara, order.id);
+    expect(await drain()).toBe(0);
+    await db.query(`UPDATE payments SET amount_cents = 1 WHERE id = $1`, [
+      pix.id,
+    ]);
+    await simulatePixPaid(iara, order.id);
+    expect(await drain()).toBe(1);
+    expect((await getCustomerOrder(iara, order.id))?.status).toBe(
+      "AGUARDANDO_PAGAMENTO",
+    );
+    const [row] = await db.query(
+      `SELECT last_error FROM outbox_events WHERE type = 'pagamento.aprovado' AND aggregate_id = $1`,
+      [pix.id],
+    );
+    expect(row.last_error).toContain("não confere com o total");
+  });
+});
+
+describe("regras do checkout", () => {
+  const caio = user("caio");
+
+  it("recusa carrinho vazio, total desatualizado e CEP diferente do frete", async () => {
+    await expect(
+      placeOrder({
+        customer: user("sem-carrinho"),
+        cartId: null,
+        address,
+        paymentMethod: "PIX",
+        expectedTotalCents: 0,
+      }),
+    ).rejects.toThrow("carrinho está vazio");
+    const { cartId, totalCents } = await readyCart(caio);
+    const base = {
+      customer: caio,
+      cartId,
+      address,
+      paymentMethod: "PIX" as const,
+    };
+    await expect(
+      placeOrder({ ...base, expectedTotalCents: totalCents - 1 }),
+    ).rejects.toThrow("O total do pedido mudou");
+    await expect(
+      placeOrder({
+        ...base,
+        address: { ...address, postalCode: "01310100" },
+        expectedTotalCents: totalCents,
+      }),
+    ).rejects.toThrow("CEP do endereço é diferente");
+    await setCartPostalCode({ cartId: null, customerId: caio.id }, null);
+    await expect(
+      placeOrder({ ...base, expectedTotalCents: totalCents }),
+    ).rejects.toThrow("Calcule o frete");
+    await expect(
+      placeOrder({ ...base, customer: null as never, expectedTotalCents: 0 }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+  });
+});
+
+describe("autorização (IDOR)", () => {
+  it("cliente não vê nem paga o pedido de outro", async () => {
+    const dono = user("dono");
+    const intruso = user("intruso");
+    const order = await checkout(dono);
+    expect(await getCustomerOrder(intruso, order.id)).toBeNull();
+    expect(await getCustomerOrder(intruso, "nao-e-uuid")).toBeNull();
+    expect(await listCustomerOrders(intruso)).toEqual([]);
+    expect(await listOrderPayments(intruso, order.id)).toEqual([]);
+    await expect(payWithPix(intruso, order.id)).rejects.toThrow(
+      "Pedido não encontrado.",
+    );
+    await expect(simulatePixPaid(intruso, order.id)).rejects.toThrow(
+      "Não há Pix pendente",
+    );
+    await expect(
+      getCustomerOrder(null as never, order.id),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+  });
+});
+
+describe("expiração", () => {
+  it("expira o pedido sem pagamento e manda para a dead letter um Pix pago depois", async () => {
+    const duda = user("duda");
+    const order = await checkout(duda);
+    await payWithPix(duda, order.id);
+    expect(await drain()).toBe(0);
+    // Prazo vencido há mais que a folga
+    await db.query(
+      `UPDATE orders SET expires_at = now() - interval '10 minutes' WHERE id = $1`,
+      [order.id],
+    );
+    expect(await expireOverdueOrders()).toBe(1);
+    expect(await expireOverdueOrders()).toBe(0);
+    const expired = await getCustomerOrder(duda, order.id);
+    expect(expired?.status).toBe("EXPIRADO");
+    expect(expired?.timeline.map((s) => s.status)).toEqual([
+      "CRIADO",
+      "AGUARDANDO_PAGAMENTO",
+      "EXPIRADO",
+    ]);
+    expect(await drain()).toBe(0);
+    expect(sentTo(duda.email)).toContain(
+      `Pedido #${order.number}: pedido expirado`,
+    );
+    await simulatePixPaid(duda, order.id);
+    expect(await drain()).toBe(1);
+    const [row] = await db.query(
+      `SELECT last_error FROM outbox_events WHERE type = 'pagamento.aprovado' AND processed_at IS NULL`,
+    );
+    expect(row.last_error).toContain("reembolse");
+  });
+});
+
+describe("concorrência otimista", () => {
+  it("recusa gravar um pedido com versão desatualizada", async () => {
+    const order = await checkout(user("eva"));
+    const stale = { ...order, status: "CANCELADO" as const };
+    expect(await typeormOrderRepository.update(db.manager, order)).toBe(true);
+    expect(await typeormOrderRepository.update(db.manager, stale)).toBe(false);
+  });
+});

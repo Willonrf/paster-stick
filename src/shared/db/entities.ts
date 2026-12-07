@@ -3,6 +3,8 @@ import { AuditLogSchema } from "@/modules/audit";
 import { cartSchemas } from "@/modules/cart";
 import { catalogSchemas } from "@/modules/catalog";
 import { NotificationSchema } from "@/modules/notification";
+import { orderingSchemas } from "@/modules/ordering";
+import { paymentSchemas } from "@/modules/payment";
 import { pricingSchemas } from "@/modules/pricing";
 import { shippingSchemas } from "@/modules/shipping";
 import {
@@ -24,4 +26,6 @@ export const entities = (): EntitySchema<any>[] => [
   ...pricingSchemas,
   ...shippingSchemas,
   ...cartSchemas,
+  ...orderingSchemas,
+  ...paymentSchemas,
 ];

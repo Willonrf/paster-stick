@@ -1,0 +1,58 @@
+{
+  "errors": [
+    {
+      "code": "failed",
+      "message": "The following transactions failed",
+      "details": ["PAY01M99275JTJ46AWAQDMQF3482W: rejected_by_issuer"]
+    }
+  ],
+  "data": {
+    "id": "ORDTST01M99275JBH124KNCH8BX5SZXS",
+    "type": "online",
+    "processing_mode": "automatic",
+    "external_reference": "74abf7bd-4f87-4599-8180-c4e34d0aeff1",
+    "description": "Paster Stick pedido #1018",
+    "total_amount": "19.94",
+    "total_paid_amount": "0.00",
+    "country_code": "BRA",
+    "user_id": "1234567890",
+    "status": "failed",
+    "status_detail": "failed",
+    "capture_mode": "automatic_async",
+    "currency": "BRL",
+    "created_date": "2026-12-07T20:13:13.69Z",
+    "last_updated_date": "2026-12-07T20:13:15.249Z",
+    "integration_data": {
+      "application_id": "1234567890123456"
+    },
+    "config": {
+      "online": {
+        "transaction_security": {
+          "validation": "never"
+        }
+      }
+    },
+    "transactions": {
+      "payments": [
+        {
+          "id": "PAY01M99275JTJ46AWAQDMQF3482W",
+          "amount": "19.94",
+          "reference_id": "000ishph1k",
+          "status": "failed",
+          "status_detail": "rejected_by_issuer",
+          "authorization_code": "000000",
+          "payment_method": {
+            "id": "visa",
+            "type": "credit_card",
+            "token": "(token de uso único)",
+            "installments": 1,
+            "installment_amount": "19.94",
+            "transaction_security": {
+              "validation": "never"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

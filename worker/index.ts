@@ -1,9 +1,22 @@
+import { createServer } from "node:http";
+import { setTimeout as sleep } from "node:timers/promises";
+import { expireOverdueOrders } from "@/modules/ordering";
 import { getDataSource } from "@/shared/db/data-source";
 import { dispatchBatch } from "@/shared/events";
-import { setTimeout as sleep } from "node:timers/promises";
 import { handlers } from "./handlers";
 
 const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1_000);
+/** Intervalo do job de expiração de pedidos sem pagamento. */
+const EXPIRATION_EVERY_MS = 60_000;
+
+/** Health check opcional (hospedagem e E2E): GET /health → 200. */
+function startHealthServer(port: number) {
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === "/health" ? 200 : 404).end();
+  });
+  server.listen(port);
+  return server;
+}
 
 async function main() {
   let running = true;
@@ -13,12 +26,20 @@ async function main() {
       running = false;
     });
   }
-
   const dataSource = await getDataSource();
+  const health = process.env.WORKER_HEALTH_PORT
+    ? startHealthServer(Number(process.env.WORKER_HEALTH_PORT))
+    : null;
   console.info(`[worker] iniciado com ${handlers.length} handler(s)`);
-
+  let nextExpiration = 0;
   while (running) {
     try {
+      if (Date.now() >= nextExpiration) {
+        nextExpiration = Date.now() + EXPIRATION_EVERY_MS;
+        const expired = await expireOverdueOrders();
+        if (expired > 0)
+          console.info(`[worker] ${expired} pedido(s) expirado(s)`);
+      }
       const result = await dispatchBatch({
         dataSource,
         handlers,
@@ -35,7 +56,7 @@ async function main() {
       await sleep(IDLE_MS * 5);
     }
   }
-
+  health?.close();
   await dataSource.destroy();
 }
 

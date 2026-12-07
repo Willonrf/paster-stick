@@ -54,3 +54,100 @@ export function magicLinkEmail({ url }: { url: string }): EmailContent {
     text: [title, paragraphs[0], url, paragraphs[1]].join("\n\n"),
   };
 }
+
+/** Status do pedido como o cliente lê no e-mail (mesmos estados do ordering). */
+const ORDER_MESSAGES: Record<string, { title: string; body: string }> = {
+  AGUARDANDO_PAGAMENTO: {
+    title: "Recebemos seu pedido",
+    body: "Falta só o pagamento. O Pix vale por 30 minutos; depois disso o pedido expira.",
+  },
+  PAGO: {
+    title: "Pagamento confirmado",
+    body: "Seu pedido entrou na fila. Avisaremos a cada etapa da produção.",
+  },
+  FATURADO: {
+    title: "Nota fiscal emitida",
+    body: "A nota fiscal do seu pedido foi emitida e ele segue para impressão.",
+  },
+  EM_PRODUCAO: {
+    title: "Seu pedido está em produção",
+    body: "Seus adesivos estão sendo impressos e cortados com cuidado.",
+  },
+  PRONTO_PARA_ENVIO: {
+    title: "Pedido pronto para envio",
+    body: "Seus adesivos passaram pela conferência e serão postados em breve.",
+  },
+  ENVIADO: {
+    title: "Pedido enviado",
+    body: "Seu pedido foi postado. Acompanhe a entrega pela página do pedido.",
+  },
+  ENTREGUE: {
+    title: "Pedido entregue",
+    body: "Esperamos que goste dos adesivos! Qualquer problema, responda este e-mail.",
+  },
+  CANCELADO: {
+    title: "Pedido cancelado",
+    body: "Seu pedido foi cancelado. Se houve pagamento, o reembolso é feito pelo mesmo meio.",
+  },
+  EXPIRADO: {
+    title: "Pedido expirado",
+    body: "Não recebemos o pagamento no prazo e o pedido expirou. Os adesivos continuam na loja para uma nova compra.",
+  },
+  REEMBOLSADO: {
+    title: "Pedido reembolsado",
+    body: "O valor do pedido foi devolvido pelo mesmo meio de pagamento.",
+  },
+};
+
+const button = (url: string, label: string) =>
+  `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="background:#FACC15;color:#1E1B2E;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:700">${escapeHtml(label)}</a></p>`;
+
+/** E-mail de mudança de status do pedido; null para status sem aviso. */
+export function orderStatusEmail(input: {
+  name: string;
+  number: number;
+  status: string;
+  reason: string | null;
+  orderUrl: string;
+}): EmailContent | null {
+  const message = ORDER_MESSAGES[input.status];
+  if (!message) return null;
+  const firstName = input.name.trim().split(/\s+/)[0] || "olá";
+  const title = `${message.title} (#${input.number})`;
+  const paragraphs = [
+    `Oi, ${firstName}!`,
+    message.body,
+    ...(input.reason ? [`Motivo: ${input.reason}`] : []),
+  ];
+  return {
+    subject: `Pedido #${input.number}: ${message.title.toLowerCase()}`,
+    html: layout(title, paragraphs).replace(
+      /<\/div><\/div>$/,
+      `${button(input.orderUrl, "Ver pedido")}</div></div>`,
+    ),
+    text: [title, ...paragraphs, input.orderUrl].join("\n\n"),
+  };
+}
+
+export function paymentRejectedEmail(input: {
+  name: string;
+  number: number;
+  message: string;
+  orderUrl: string;
+}): EmailContent {
+  const firstName = input.name.trim().split(/\s+/)[0] || "olá";
+  const title = `Pagamento não aprovado (#${input.number})`;
+  const paragraphs = [
+    `Oi, ${firstName}!`,
+    input.message,
+    "O pedido continua reservado até o fim do prazo de pagamento.",
+  ];
+  return {
+    subject: `Pedido #${input.number}: pagamento não aprovado`,
+    html: layout(title, paragraphs).replace(
+      /<\/div><\/div>$/,
+      `${button(input.orderUrl, "Tentar de novo")}</div></div>`,
+    ),
+    text: [title, ...paragraphs, input.orderUrl].join("\n\n"),
+  };
+}

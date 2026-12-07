@@ -65,3 +65,14 @@ export async function seedCoupon(code: string) {
     ),
   );
 }
+
+/** Templates de e-mail já enviados ao cliente (registro do módulo notification). */
+export const emailsSentTo = (email: string) =>
+  withDb(async (db) => {
+    const { rows } = await db.query(
+      `SELECT n.template FROM notifications n JOIN users u ON u.id::text = n.user_id
+       WHERE u.email = $1 ORDER BY n.sent_at`,
+      [email],
+    );
+    return rows.map((r: { template: string }) => r.template);
+  });

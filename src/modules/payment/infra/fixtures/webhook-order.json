@@ -1,0 +1,12 @@
+{
+  "action": "order.processed",
+  "api_version": "v1",
+  "application_id": "1234567890123456",
+  "data": {
+    "id": "ORD01M9926P5SXQ6ZTG2CW840DCA1"
+  },
+  "date_created": "2026-12-07T20:12:59Z",
+  "live_mode": false,
+  "type": "order",
+  "user_id": "1234567890"
+}

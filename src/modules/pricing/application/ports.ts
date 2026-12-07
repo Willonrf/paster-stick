@@ -18,6 +18,11 @@ export interface PricingRepository {
     id: string,
     active: boolean,
   ): Promise<Coupon | null>;
+  /** Grava o uso do cupom no pedido; false se o pedido já tinha registro. */
+  insertRedemption(
+    manager: EntityManager,
+    redemption: { couponId: string; customerId: string; orderId: string },
+  ): Promise<boolean>;
   couponUsage(
     manager: EntityManager,
     couponId: string,

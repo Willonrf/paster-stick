@@ -29,6 +29,10 @@ export type { ActionResult } from "./infra/auth-actions";
 export const getCurrentUser = (headers: Headers) =>
   sessionUser(getAuth(), headers);
 
+/** Data de cadastro do usuário (antifraude do pagamento), ou null. */
+export const getUserRegisteredAt = async (userId: string) =>
+  sqlUserRolesRepository.findCreatedAt((await getDataSource()).manager, userId);
+
 /** Handlers GET/POST de /api/auth/[...all]. */
 export const authRouteHandlers = {
   GET: (request: Request) => toNextJsHandler(getAuth()).GET(request),

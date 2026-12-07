@@ -1,0 +1,52 @@
+{
+  "id": "ORDTST01M9926P5965V14M9ZRQDMZCDP",
+  "type": "online",
+  "processing_mode": "automatic",
+  "external_reference": "diag-c",
+  "total_amount": "5.00",
+  "total_paid_amount": "5.00",
+  "country_code": "BRA",
+  "user_id": "1234567890",
+  "status": "processed",
+  "status_detail": "accredited",
+  "capture_mode": "automatic_async",
+  "currency": "BRL",
+  "created_date": "2026-12-07T20:12:57.914Z",
+  "last_updated_date": "2026-12-07T20:12:59.175Z",
+  "integration_data": {
+    "application_id": "1234567890123456"
+  },
+  "config": {
+    "online": {
+      "transaction_security": {
+        "validation": "never"
+      }
+    }
+  },
+  "transactions": {
+    "payments": [
+      {
+        "id": "PAY01M9926P5SXQ6ZTG2CW840DCA1",
+        "amount": "5.00",
+        "paid_amount": "5.00",
+        "reference_id": "000ishovru",
+        "status": "processed",
+        "status_detail": "accredited",
+        "authorization_code": "301299",
+        "payment_method": {
+          "id": "visa",
+          "type": "credit_card",
+          "token": "(token de uso único)",
+          "installments": 1,
+          "installment_amount": "5.00",
+          "transaction_security": {
+            "validation": "never"
+          }
+        },
+        "card_network_reference": {
+          "network_transaction_id": "BCJBPH"
+        }
+      }
+    ]
+  }
+}
