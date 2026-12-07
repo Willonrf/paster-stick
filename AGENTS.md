@@ -84,9 +84,11 @@ Banco de dados (copie `.env.example` para `.env` antes):
 
 Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações pendentes (todas numa transação) antes do `next build`, usando `MIGRATION_DATABASE_URL`. A variável é obrigatória no ambiente Production (sem ela o build falha) e opcional nos previews (sem ela as migrações são puladas; não a aponte para o banco de produção, senão um preview aplica migrações ainda não revisadas). No Supabase: `DATABASE_URL` = pooler em modo transação (porta 6543), `MIGRATION_DATABASE_URL` = pooler em modo sessão (porta 5432; a conexão direta é só IPv6 e o build da Vercel não alcança), ambas com `?sslmode=require&uselibpqcompat=true`. Desative a Data API do Supabase: as tabelas ficam no schema `public` sem RLS.
 
+Worker (Render, plano gratuito): o `render.yaml` (Blueprint) cria o Web Service `paster-stick-worker`. O plano gratuito não tem Background Worker, então o worker roda como Web Service e responde `GET /health` na `PORT` do Render. Deploy automático só depois dos checks do commit no `master` passarem (`autoDeployTrigger: checksPass`; por isso o CI roda também em push para o `master`), e só quando mudam `worker/`, `src/` ou as dependências. O Web Service gratuito hiberna após 15 min sem tráfego; o workflow `keepalive-worker.yml` chama o `/health` a cada 10 min se a variável de repositório `RENDER_WORKER_URL` estiver definida (750 h/mês por workspace: dá para um serviço ligado o mês todo). Hibernado, nada se perde: os eventos esperam no outbox. Segredos (`DATABASE_URL`, `MP_ACCESS_TOKEN`, `RESEND_API_KEY`, `MAIL_FROM`, `BETTER_AUTH_URL`) são preenchidos no painel do Render.
+
 Aplicação:
 
-- `npm run worker`: processo consumidor da fila de eventos e do job de expiração de pedidos (rode junto com o `npm run dev` para os e-mails saírem e os pedidos pagos serem confirmados). `WORKER_HEALTH_PORT` liga um `GET /health` (o Playwright sobe o worker na porta 3099)
+- `npm run worker`: processo consumidor da fila de eventos e do job de expiração de pedidos (rode junto com o `npm run dev` para os e-mails saírem e os pedidos pagos serem confirmados). `WORKER_HEALTH_PORT` (ou `PORT`, no Render) liga um `GET /health` (o Playwright sobe o worker na porta 3099)
 - `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
 

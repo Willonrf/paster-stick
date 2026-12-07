@@ -1,0 +1,49 @@
+# Worker da fila no Render (Blueprint). O plano gratuito não tem Background
+# Worker: o worker roda como Web Service e responde GET /health na PORT do
+# Render. Free hiberna após 15 min sem tráfego de entrada; o workflow
+# keepalive-worker.yml chama o /health a cada 10 min para mantê-lo acordado.
+services:
+  - type: web
+    name: paster-stick-worker
+    runtime: node
+    plan: free
+    region: virginia
+    branch: master
+    # devDependencies incluídas: o worker roda TypeScript com o tsx
+    buildCommand: npm ci --include=dev
+    startCommand: npm run worker
+    healthCheckPath: /health
+    # Só publica depois do CI do commit passar no GitHub
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - worker/**
+        - src/**
+        - package.json
+        - package-lock.json
+        - tsconfig.json
+        - render.yaml
+      ignoredPaths:
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+        - src/**/fixtures/**
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Fila ociosa consultada a cada 5 s (o Render pode suspender serviço
+      # gratuito com volume alto de chamadas de saída)
+      - key: WORKER_IDLE_MS
+        value: "5000"
+      # Segredos: preenchidos no painel do Render, nunca neste arquivo
+      - key: DATABASE_URL
+        sync: false
+      - key: MP_ACCESS_TOKEN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false

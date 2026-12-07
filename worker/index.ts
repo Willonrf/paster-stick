@@ -9,7 +9,10 @@ const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1_000);
 /** Intervalo do job de expiração de pedidos sem pagamento. */
 const EXPIRATION_EVERY_MS = 60_000;
 
-/** Health check opcional (hospedagem e E2E): GET /health → 200. */
+/**
+ * Health check (hospedagem e E2E): GET /health → 200. Porta de
+ * WORKER_HEALTH_PORT ou, como Web Service no Render, a PORT do próprio Render.
+ */
 function startHealthServer(port: number) {
   const server = createServer((request, response) => {
     response.writeHead(request.url === "/health" ? 200 : 404).end();
@@ -27,9 +30,8 @@ async function main() {
     });
   }
   const dataSource = await getDataSource();
-  const health = process.env.WORKER_HEALTH_PORT
-    ? startHealthServer(Number(process.env.WORKER_HEALTH_PORT))
-    : null;
+  const port = process.env.WORKER_HEALTH_PORT ?? process.env.PORT;
+  const health = port ? startHealthServer(Number(port)) : null;
   console.info(`[worker] iniciado com ${handlers.length} handler(s)`);
   let nextExpiration = 0;
   while (running) {
