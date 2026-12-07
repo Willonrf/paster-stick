@@ -206,7 +206,8 @@ a {
 }
 .field input,
 .field select,
-.field textarea {
+.field textarea,
+.cart-qty input {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -217,7 +218,8 @@ a {
 }
 .field input:focus,
 .field select:focus,
-.field textarea:focus {
+.field textarea:focus,
+.cart-qty input:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
@@ -1030,7 +1032,10 @@ details[open] summary {
   gap: 0.5rem 0.75rem;
 }
 .cart-qty input {
-  width: 5rem;
+  width: 5.5rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
+  text-align: center;
 }
 /* Remover e erro em linha própria: a quebra não depende da largura da fonte (CLS) */
 .cart-qty .btn-link,
