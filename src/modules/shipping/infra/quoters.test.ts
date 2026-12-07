@@ -99,6 +99,34 @@ describe("Melhor Envio", () => {
       ),
     ).rejects.toThrow();
   });
+
+  it("CEP de destino inexistente vira erro de entrada (422 gravado)", async () => {
+    const quoterFor = (body: unknown) =>
+      createMelhorEnvioQuoter({
+        token: "tok",
+        userAgent: "x",
+        fetch: (async () =>
+          new Response(JSON.stringify(body), {
+            status: 422,
+          })) as unknown as typeof fetch,
+      });
+    await expect(
+      quoterFor({
+        errors: { postal_code: ["O campo cep_destino está invalido"] },
+        message: "The given data was invalid.",
+      }).quote(request),
+    ).rejects.toMatchObject({
+      name: "ShippingError",
+      message: "CEP não encontrado. Confira o número digitado.",
+    });
+    // Outros 422 (ex.: origem) seguem como falha técnica
+    await expect(
+      quoterFor({ errors: { from: ["inválido"] } }).quote(request),
+    ).rejects.toMatchObject({
+      name: "Error",
+      message: expect.stringContaining("422"),
+    });
+  });
 });
 
 describe("escolha do cotador", () => {

@@ -53,6 +53,8 @@ export function makeShipping(deps: {
           insuranceCents: input.itemsTotalCents,
         });
       } catch (error) {
+        // CEP de destino inexistente: a mensagem vai para o cliente
+        if (error instanceof ShippingError) throw error;
         throw new ShippingUnavailableError("Falha ao cotar o frete.", {
           cause: error,
         });

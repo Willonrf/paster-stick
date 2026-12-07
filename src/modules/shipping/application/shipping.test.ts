@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EntityManager } from "typeorm";
 import { createMemoryQuoter } from "../infra/memory-quoter";
 import type { ShippingSettings } from "../domain/settings";
+import { ShippingError } from "../domain/errors";
 import { makeShipping } from "./shipping";
 
 const manager = {} as EntityManager;
@@ -16,7 +17,7 @@ const quotes = [
 const make = (
   quoter: ReturnType<typeof createMemoryQuoter>["quoter"],
   settings: ShippingSettings = {
-    originPostalCode: "01310100",
+    originPostalCode: "38742272",
     freeShippingMinCents: 10000,
   },
 ) =>
@@ -35,7 +36,7 @@ describe("cotação de frete", () => {
       itemsTotalCents: 12000,
     });
     expect(requests[0]).toMatchObject({
-      fromPostalCode: "01310100",
+      fromPostalCode: "38742272",
       toPostalCode: "96020360",
       insuranceCents: 12000,
       parcel: { heightCm: 2 },
@@ -74,5 +75,13 @@ describe("cotação de frete", () => {
         input,
       ),
     ).rejects.toMatchObject({ name: "ShippingUnavailableError" });
+    await expect(
+      make(
+        createMemoryQuoter(new ShippingError("CEP não encontrado.")).quoter,
+      ).quote(manager, input),
+    ).rejects.toMatchObject({
+      name: "ShippingError",
+      message: "CEP não encontrado.",
+    });
   });
 });

@@ -107,7 +107,7 @@ describe("descontos e frete no /adm", () => {
       freeShippingMinCents: null,
     });
     await updateShippingSettings(admin, {
-      originPostalCode: "01310100",
+      originPostalCode: "38742272",
       freeShippingMinCents: 15000,
     });
     await expect(

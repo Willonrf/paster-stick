@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ShippingQuoter } from "../application/ports";
+import { ShippingError } from "../domain/errors";
 import type { CarrierQuote, ShippingService } from "../domain/options";
 
 /** IDs dos serviços na API v2 do Melhor Envio (não compare pelo nome). */
@@ -32,6 +33,11 @@ const responseSchema = z.array(
     custom_delivery_range: range.optional(),
   }),
 );
+
+/** 422 da API: `errors.postal_code` com "cep_destino" = CEP de destino inexistente. */
+const validationSchema = z.object({
+  errors: z.object({ postal_code: z.array(z.string()) }),
+});
 
 /** Reais com duas casas, como a API espera ("12.34"). */
 const toReais = (cents: number) => Number((cents / 100).toFixed(2));
@@ -79,6 +85,19 @@ export function createMelhorEnvioQuoter(options: {
           signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
         },
       );
+      if (response.status === 422) {
+        const body = validationSchema.safeParse(
+          await response.json().catch(() => null),
+        );
+        if (
+          body.success &&
+          body.data.errors.postal_code.some((m) => m.includes("destino"))
+        ) {
+          throw new ShippingError(
+            "CEP não encontrado. Confira o número digitado.",
+          );
+        }
+      }
       if (!response.ok) {
         throw new Error(`Melhor Envio respondeu ${response.status}`);
       }
