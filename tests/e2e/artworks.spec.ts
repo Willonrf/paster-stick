@@ -24,7 +24,7 @@ async function readyArtist(page: Page, name: string) {
   return email;
 }
 
-test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", async ({
+test("submissão → curadoria → publicação: a arte chega à vitrine e à página do artista", async ({
   page,
   browser,
 }) => {
@@ -229,6 +229,17 @@ test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", asyn
   await expect
     .poll(() => emailsSentTo(email), { timeout: 15_000 })
     .toContain("arte_publicada");
+
+  // Critério da Sprint 6: aparece na vitrine (Novidades) e na busca
+  await page.goto("/clientzone");
+  await expect(
+    page.getByRole("list", { name: "Novidades" }).getByRole("link", {
+      name: title,
+    }),
+  ).toBeVisible();
+  await page.goto(`/clientzone/produtos?busca=${encodeURIComponent(title)}`);
+  await page.getByRole("link", { name: title }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 
   // Artistas Parceiros: do produto para a página do artista
   await page.getByRole("link", { name: "Rui Aquarela" }).click();

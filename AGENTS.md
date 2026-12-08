@@ -568,7 +568,7 @@ Objetivo: artista envia arte e a vê publicada.
 - [x] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
 - [x] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
 - [x] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
-- [ ] E2E: submissão → curadoria → publicação
+- [x] E2E: submissão → curadoria → publicação
 
 Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele após aprovação.
 
