@@ -50,6 +50,7 @@ export function CheckoutForm({
   shippingError,
   totalCents,
   antifraud,
+  checkoutKey,
 }: {
   recipient: string;
   postalCode: string | null;
@@ -60,6 +61,8 @@ export function CheckoutForm({
   totalCents: number;
   /** Gateway real: carrega o script de Device ID do Mercado Pago. */
   antifraud: boolean;
+  /** Chave única deste checkout: o envio repetido não cria outro pedido. */
+  checkoutKey: string;
 }) {
   const [cepState, cepAction, cepPending] = useActionState<
     PostalCodeState,
@@ -113,6 +116,7 @@ export function CheckoutForm({
         <form action={action} className="stack" key={found?.postalCode}>
           <input type="hidden" name="postalCode" value={shippingPostalCode} />
           <input type="hidden" name="expectedTotalCents" value={totalCents} />
+          <input type="hidden" name="checkoutKey" value={checkoutKey} />
           <DeviceIdField enabled={antifraud} />
           <div className="field">
             <label htmlFor="recipient">Quem recebe</label>

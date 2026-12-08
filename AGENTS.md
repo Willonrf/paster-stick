@@ -318,6 +318,7 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 
 - Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` ficam nulos até a Sprint 6.
 - O checkout exige o carrinho sem itens indisponíveis, frete calculado e o CEP do endereço igual ao do frete. Criado o pedido, o carrinho é esvaziado e o cupom sai dele.
+- **Idempotência do checkout**: o formulário leva uma `checkoutKey` (UUID gerado ao renderizar o checkout), única por cliente em `orders` (`UQ_orders_checkout_key`, `INSERT … ON CONFLICT DO NOTHING`). Reenvio (duplo clique, duas abas, retry do navegador) devolve o pedido já criado, sem tocar no carrinho; se a criação falhar porque um envio concorrente com a mesma chave venceu, vale o pedido dele.
 - `/adm/pedidos`: ADMIN e OPERADOR_PRODUCAO leem (lista com busca por `#número`, nome ou e-mail e atalhos por status); transições só pela equipe com permissão, com confirmação na tela e a `version` que a pessoa viu (mudou no meio do caminho = recusa, sem gravar). Toda transição feita pela equipe grava o autor no histórico e em `audit_logs`.
 - NF-e (PAGO → FATURADO, só ADMIN): número + chave de acesso conferidos no adapter manual (44 dígitos, modelo 55, dígito verificador módulo 11, número igual ao da chave), uma nota por pedido. Publica `pedido.faturado` com os itens (base dos `print_jobs` e da comissão).
 - O cliente só lê os próprios pedidos e pagamentos (`getCustomerOrder`, `listOrderPayments`): pedido de outro cliente é tratado como inexistente (404).
@@ -527,7 +528,9 @@ Objetivo: MVP em produção.
 - [ ] `/creatorzone`: vendas, extrato e repasses
 - [ ] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
-- [ ] Endurecimento: cabeçalhos de segurança, rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
+- [ ] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`, ainda ausentes no `next.config.ts`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
+- [ ] Bloqueio progressivo no login por senha, por conta (hoje só há o rate limit por janela, e só em produção; o 2FA já bloqueia sozinho)
+- [ ] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)
 - [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado
 - [ ] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine
 

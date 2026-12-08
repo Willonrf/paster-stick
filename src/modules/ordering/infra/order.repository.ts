@@ -58,19 +58,38 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
 }
 
 export const typeormOrderRepository: OrderRepository = {
-  async insert(manager, order) {
+  async insert(manager, order, checkoutKey) {
     const { items, address, ...fields } = order;
-    const { identifiers } = await manager.insert(OrderSchema, {
-      ...fields,
-      shippingAddress: address,
-      status: "CRIADO",
-    });
-    const id = identifiers[0].id as string;
+    // ON CONFLICT DO NOTHING: o índice único (cliente, chave) faz o reenvio
+    // concorrente esperar a primeira transação e não gravar nada
+    const { raw } = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(OrderSchema)
+      .values({
+        ...fields,
+        shippingAddress: address,
+        status: "CRIADO",
+        checkoutKey,
+      })
+      .orIgnore()
+      .returning("id")
+      .execute();
+    if (raw.length === 0) return null;
+    const id = raw[0].id as string;
     await manager.insert(
       OrderItemSchema,
       items.map((item, position) => ({ ...item, orderId: id, position })),
     );
     return (await this.find(manager, id))!;
+  },
+
+  async findByCheckoutKey(manager, customerId, checkoutKey) {
+    const row = await manager.findOne(OrderSchema, {
+      select: { id: true },
+      where: { customerId, checkoutKey },
+    });
+    return row ? this.find(manager, row.id) : null;
   },
 
   async find(manager, id) {

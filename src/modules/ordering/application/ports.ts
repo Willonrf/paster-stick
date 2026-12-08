@@ -12,8 +12,21 @@ import type {
 import type { OrderStatus } from "../domain/status";
 
 export interface OrderRepository {
-  insert(manager: EntityManager, order: NewOrder): Promise<Order>;
+  /**
+   * Grava o pedido novo; null se o cliente já usou essa chave de checkout
+   * (reenvio). Um reenvio concorrente espera o primeiro terminar.
+   */
+  insert(
+    manager: EntityManager,
+    order: NewOrder,
+    checkoutKey: string,
+  ): Promise<Order | null>;
   find(manager: EntityManager, id: string): Promise<Order | null>;
+  findByCheckoutKey(
+    manager: EntityManager,
+    customerId: string,
+    checkoutKey: string,
+  ): Promise<Order | null>;
   /**
    * Grava status e campos mutáveis se `version` ainda for a lida
    * (concorrência otimista). false = outra ação alterou o pedido antes.

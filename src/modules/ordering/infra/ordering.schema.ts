@@ -19,6 +19,7 @@ export interface OrderRow {
   shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentId: string | null;
+  checkoutKey: string | null;
   expiresAt: Date;
   paidAt: Date | null;
   invoiceNumber: string | null;
@@ -81,6 +82,8 @@ export const OrderSchema = new EntitySchema<OrderRow>({
     shippingAddress: { type: "jsonb", name: "shipping_address" },
     paymentMethod: { type: "text", name: "payment_method" },
     paymentId: { type: "uuid", name: "payment_id", nullable: true },
+    // Chave do formulário do checkout: o reenvio devolve o mesmo pedido
+    checkoutKey: { type: "uuid", name: "checkout_key", nullable: true },
     expiresAt: { type: "timestamptz", name: "expires_at" },
     paidAt: { type: "timestamptz", name: "paid_at", nullable: true },
     // NF-e registrada à mão no /adm (porta InvoiceIssuer, adapter manual)
@@ -115,6 +118,11 @@ export const OrderSchema = new EntitySchema<OrderRow>({
   ],
   indices: [
     { name: "IDX_orders_customer", columns: ["customerId", "createdAt"] },
+    {
+      name: "UQ_orders_checkout_key",
+      columns: ["customerId", "checkoutKey"],
+      unique: true,
+    },
     {
       name: "IDX_orders_awaiting_payment",
       columns: ["expiresAt"],

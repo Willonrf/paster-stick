@@ -21,6 +21,12 @@ export interface PlaceOrderInput {
   paymentMethod: PaymentMethod;
   /** Total que o cliente viu no resumo: se mudou, ele confere antes de comprar. */
   expectedTotalCents: number;
+  /**
+   * Chave única do formulário (UUID gerado ao abrir o checkout). O mesmo envio
+   * repetido (duplo clique, duas abas, reenvio do navegador) devolve o pedido
+   * já criado em vez de criar outro.
+   */
+  checkoutKey: string;
 }
 
 export function makeOrdering(deps: OrderingDeps & { cart: CartPort }) {
@@ -36,97 +42,132 @@ export function makeOrdering(deps: OrderingDeps & { cart: CartPort }) {
     return order && order.customerId === user.id ? { manager, order } : null;
   }
 
+  /** Monta o pedido a partir do carrinho e grava (sem a checagem da chave). */
+  async function create(
+    customer: CurrentUser,
+    input: PlaceOrderInput,
+  ): Promise<Order> {
+    const owner: CartOwner = {
+      cartId: input.cartId,
+      customerId: customer.id,
+    };
+    const view = await cart.view(owner);
+    if (view.items.length === 0) {
+      throw new OrderError("Seu carrinho está vazio.");
+    }
+    if (view.unavailable.length > 0) {
+      throw new OrderError(
+        "Alguns adesivos do carrinho saíram da loja. Remova-os para continuar.",
+      );
+    }
+    const shipping = view.shipping;
+    if (!shipping || !("selected" in shipping)) {
+      throw new OrderError("Calcule o frete com o CEP de entrega.");
+    }
+    if (shipping.postalCode !== input.address.postalCode) {
+      throw new OrderError(
+        "O CEP do endereço é diferente do CEP do frete. Calcule o frete de novo.",
+      );
+    }
+    const { price } = view.pricing;
+    if (price.totalCents !== input.expectedTotalCents) {
+      throw new OrderError(
+        "O total do pedido mudou. Confira o resumo atualizado e confirme de novo.",
+      );
+    }
+    const now = clock();
+    const draft: NewOrder = assertNewOrder({
+      customerId: customer.id,
+      customerEmail: customer.email,
+      customerName: customer.name,
+      items: view.items.map((item, i) => {
+        const discountCents = price.lineDiscountsCents[i] ?? 0;
+        return {
+          sku: item.sku,
+          productId: item.productId,
+          productName: item.name,
+          size: item.size,
+          material: item.material,
+          unitPriceCents: item.priceCents,
+          quantity: item.quantity,
+          discountCents,
+          totalCents: item.priceCents * item.quantity - discountCents,
+          // Produtos de artistas chegam na Sprint 6 (comissão N2 gravada aqui)
+          artistId: null,
+          commissionBps: null,
+        };
+      }),
+      subtotalCents: price.subtotalCents,
+      discountCents: price.discountCents,
+      shippingCents: price.shippingCents,
+      totalCents: price.totalCents,
+      couponCode: price.couponDiscount?.code ?? null,
+      shippingService: shipping.selected.service,
+      shippingDays: shipping.selected.deliveryDays,
+      address: input.address,
+      paymentMethod: input.paymentMethod,
+      expiresAt: paymentDeadline(now),
+    });
+    const order = await write(async (manager) => {
+      const created = await repository.insert(
+        manager,
+        draft,
+        input.checkoutKey,
+      );
+      if (!created) return null; // o envio concorrente gravou antes
+      await repository.appendHistory(manager, created.id, {
+        from: null,
+        to: "CRIADO",
+        actorId: customer.id,
+        reason: null,
+        at: created.createdAt,
+      });
+      const payload: PedidoCriadoV1 = {
+        orderId: created.id,
+        number: created.number,
+        customerId: created.customerId,
+        totalCents: created.totalCents,
+        paymentMethod: created.paymentMethod,
+      };
+      await deps.events.publish(manager, [
+        { type: PEDIDO_CRIADO, version: 1, aggregateId: created.id, payload },
+      ]);
+      return created;
+    });
+    // null: o envio concorrente gravou antes (o catch em place devolve o dele)
+    if (!order) throw new OrderError("Pedido já criado por outro envio.");
+    await cart.clear(owner);
+    return order;
+  }
+
   return {
     /**
      * Checkout: recalcula tudo a partir do carrinho no servidor, grava o pedido
      * CRIADO com snapshots e publica `pedido.criado`; depois esvazia o carrinho.
+     * Idempotente pela `checkoutKey`.
      */
     async place(input: PlaceOrderInput): Promise<Order> {
       const customer = authorize(input.customer, "conta");
-      const owner: CartOwner = {
-        cartId: input.cartId,
-        customerId: customer.id,
-      };
-      const view = await cart.view(owner);
-      if (view.items.length === 0) {
-        throw new OrderError("Seu carrinho está vazio.");
+      if (!/^[0-9a-f-]{36}$/i.test(input.checkoutKey)) {
+        throw new OrderError("Recarregue a página e confirme de novo.");
       }
-      if (view.unavailable.length > 0) {
-        throw new OrderError(
-          "Alguns adesivos do carrinho saíram da loja. Remova-os para continuar.",
+      const byKey = async () =>
+        repository.findByCheckoutKey(
+          await read(),
+          customer.id,
+          input.checkoutKey,
         );
+      const previous = await byKey();
+      if (previous) return previous; // reenvio de um pedido já criado
+      try {
+        return await create(customer, input);
+      } catch (error) {
+        // O envio concorrente com a mesma chave pode ter criado o pedido (e
+        // esvaziado o carrinho) enquanto este lia: vale o pedido dele
+        const winner = await byKey();
+        if (winner) return winner;
+        throw error;
       }
-      const shipping = view.shipping;
-      if (!shipping || !("selected" in shipping)) {
-        throw new OrderError("Calcule o frete com o CEP de entrega.");
-      }
-      if (shipping.postalCode !== input.address.postalCode) {
-        throw new OrderError(
-          "O CEP do endereço é diferente do CEP do frete. Calcule o frete de novo.",
-        );
-      }
-      const { price } = view.pricing;
-      if (price.totalCents !== input.expectedTotalCents) {
-        throw new OrderError(
-          "O total do pedido mudou. Confira o resumo atualizado e confirme de novo.",
-        );
-      }
-      const now = clock();
-      const draft: NewOrder = assertNewOrder({
-        customerId: customer.id,
-        customerEmail: customer.email,
-        customerName: customer.name,
-        items: view.items.map((item, i) => {
-          const discountCents = price.lineDiscountsCents[i] ?? 0;
-          return {
-            sku: item.sku,
-            productId: item.productId,
-            productName: item.name,
-            size: item.size,
-            material: item.material,
-            unitPriceCents: item.priceCents,
-            quantity: item.quantity,
-            discountCents,
-            totalCents: item.priceCents * item.quantity - discountCents,
-            // Produtos de artistas chegam na Sprint 6 (comissão N2 gravada aqui)
-            artistId: null,
-            commissionBps: null,
-          };
-        }),
-        subtotalCents: price.subtotalCents,
-        discountCents: price.discountCents,
-        shippingCents: price.shippingCents,
-        totalCents: price.totalCents,
-        couponCode: price.couponDiscount?.code ?? null,
-        shippingService: shipping.selected.service,
-        shippingDays: shipping.selected.deliveryDays,
-        address: input.address,
-        paymentMethod: input.paymentMethod,
-        expiresAt: paymentDeadline(now),
-      });
-      const order = await write(async (manager) => {
-        const created = await repository.insert(manager, draft);
-        await repository.appendHistory(manager, created.id, {
-          from: null,
-          to: "CRIADO",
-          actorId: customer.id,
-          reason: null,
-          at: created.createdAt,
-        });
-        const payload: PedidoCriadoV1 = {
-          orderId: created.id,
-          number: created.number,
-          customerId: created.customerId,
-          totalCents: created.totalCents,
-          paymentMethod: created.paymentMethod,
-        };
-        await deps.events.publish(manager, [
-          { type: PEDIDO_CRIADO, version: 1, aggregateId: created.id, payload },
-        ]);
-        return created;
-      });
-      await cart.clear(owner);
-      return order;
     },
 
     async listForCustomer(user: CurrentUser) {

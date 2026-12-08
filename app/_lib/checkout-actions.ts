@@ -65,6 +65,7 @@ const orderInput = z.object({
     error: "Escolha a forma de pagamento.",
   }),
   expectedTotalCents: z.coerce.number().int().min(0),
+  checkoutKey: z.uuid({ error: "Recarregue a página e confirme de novo." }),
 });
 
 /** Finaliza a compra: cria o pedido e, no Pix, já gera a cobrança. */
@@ -76,7 +77,8 @@ export async function placeOrderAction(
   if (!user) return { error: "Entre ou crie sua conta para finalizar." };
   const input = orderInput.safeParse(Object.fromEntries(form));
   if (!input.success) return { error: input.error.issues[0].message };
-  const { paymentMethod, expectedTotalCents, ...address } = input.data;
+  const { paymentMethod, expectedTotalCents, checkoutKey, ...address } =
+    input.data;
   const owner = await cartOwner(user);
   let orderId: string;
   try {
@@ -86,6 +88,7 @@ export async function placeOrderAction(
       address: { ...address, postalCode: address.postalCode! },
       paymentMethod,
       expectedTotalCents,
+      checkoutKey,
     });
     orderId = order.id;
   } catch (error) {
