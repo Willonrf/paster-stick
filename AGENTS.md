@@ -82,7 +82,7 @@ Banco de dados (copie `.env.example` para `.env` antes):
 - `npm run db:migration:generate -- src/shared/db/migrations/<Nome>`: gera migração a partir das diferenças entre os `EntitySchema` e o banco
 - `npm run db:migration:create -- src/shared/db/migrations/<Nome>`: cria migração vazia para SQL escrito à mão
 
-Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações pendentes (todas numa transação) antes do `next build`, usando `MIGRATION_DATABASE_URL`. A variável é obrigatória no ambiente Production (sem ela o build falha) e opcional nos previews (sem ela as migrações são puladas; não a aponte para o banco de produção, senão um preview aplica migrações ainda não revisadas). No Supabase: `DATABASE_URL` = pooler em modo transação (porta 6543), `MIGRATION_DATABASE_URL` = pooler em modo sessão (porta 5432; a conexão direta é só IPv6 e o build da Vercel não alcança), ambas com `?sslmode=require&uselibpqcompat=true`. Desative a Data API do Supabase: as tabelas ficam no schema `public` sem RLS.
+Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações pendentes (todas numa transação) antes do `next build`, usando `MIGRATION_DATABASE_URL`. A variável é obrigatória no ambiente Production (sem ela o build falha) e opcional nos previews (sem ela as migrações são puladas; não a aponte para o banco de produção, senão um preview aplica migrações ainda não revisadas). No Supabase: `DATABASE_URL` = pooler em modo transação (porta 6543), `MIGRATION_DATABASE_URL` = pooler em modo sessão (porta 5432; a conexão direta é só IPv6 e o build da Vercel não alcança), ambas com `?sslmode=require&uselibpqcompat=true`. Desative a Data API do Supabase: as tabelas ficam no schema `public` sem RLS. `DATA_ENCRYPTION_KEY` (32 bytes em base64, `openssl rand -base64 32`) é obrigatória em produção e precisa ser a mesma em todos os ambientes que leem o mesmo banco: trocá-la deixa ilegíveis os CPF/CNPJ e chaves Pix já gravados.
 
 Worker (Render, plano gratuito): o `render.yaml` (Blueprint) cria o Web Service `paster-stick-worker`. O plano gratuito não tem Background Worker, então o worker roda como Web Service e responde `GET /health` na `PORT` do Render. Deploy automático só depois dos checks do commit no `master` passarem (`autoDeployTrigger: checksPass`; por isso o CI roda também em push para o `master`), e só quando mudam `worker/`, `src/` ou as dependências. O Web Service gratuito hiberna após 15 min sem tráfego; o workflow `keepalive-worker.yml` chama o `/health` a cada 10 min se a variável de repositório `RENDER_WORKER_URL` estiver definida (750 h/mês por workspace: dá para um serviço ligado o mês todo). Hibernado, nada se perde: os eventos esperam no outbox. Segredos (`DATABASE_URL`, `MP_ACCESS_TOKEN`, `RESEND_API_KEY`, `MAIL_FROM`, `BETTER_AUTH_URL`) são preenchidos no painel do Render.
 
@@ -185,6 +185,8 @@ src/
     events/                     # outbox, EventBus, dispatcher, tipos base
     auth/                       # sessão e RBAC
     money.ts
+    crypto.ts                   # cifra de coluna (AES-256-GCM)
+    documents.ts  slug.ts       # CPF/CNPJ (inclusive alfanumérico) e slugs
 worker/index.ts                 # processo consumidor da fila
 tests/e2e/                      # Playwright
 ```
@@ -380,6 +382,15 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Em `pedido.faturado`, cada item com artista gera `CREDITO_PENDENTE`; após o prazo de arrependimento/entrega vira `DISPONIVEL`; cancelamento/reembolso gera `ESTORNO`; pagamento gera `REPASSE`.
 - O extrato é um **ledger somente de inserção**: saldo é derivado, nunca editado. Repasse ≤ saldo disponível.
 
+### Cadastro do artista (módulo `creator`)
+
+- O papel `ARTISTA` é concedido pela equipe (`identity:grant` por enquanto; `/adm/artistas` na Sprint 7). Com ele a pessoa entra na `/creatorzone`, mas só envia artes depois do **cadastro** (`/creatorzone/cadastro`): nome artístico, CPF ou CNPJ, chave Pix (CPF, CNPJ, e-mail, celular ou aleatória, normalizada como o Banco Central registra) e aceite do termo de parceria.
+- `artist_profiles` (um por conta, referência ao usuário só por id): sem linha = cadastro pendente; `status` ATIVO ou SUSPENSO. O slug nasce do nome artístico e não muda ao renomear. Comissão padrão 20% (`commission_bps`).
+- CPF/CNPJ e chave Pix ficam em `document_enc` e `pix_key_enc` (`src/shared/crypto.ts`: AES-256-GCM com `DATA_ENCRYPTION_KEY`, dado associado `artist_profiles:<id>:<coluna>`, então o cifrado copiado para outra linha não abre). A tela e a auditoria só mostram o valor mascarado (`•••.•••.247-25`). Trocar os dados de repasse pede os dois de novo e o aceite do termo.
+- Termo de parceria versionado em `creator/domain/terms.ts` (`PARTNERSHIP_TERMS_VERSION`): mudou o texto, nova versão, e a `/creatorzone` pede o aceite de novo. Cadastro e troca de repasse vão para `audit_logs` (`creator.cadastro_concluido`, `creator.dados_repasse_alterados`).
+- Perfil público (`/creatorzone/perfil`): nome, bio (até 1000), foto (`https://` ou caminho do site até o `FileStorage`), Instagram e TikTok (só o usuário) e site (`https://`).
+- CNPJ alfanumérico (Receita, desde julho de 2026) aceito em `src/shared/documents.ts`, também no remetente das etiquetas.
+
 ### Conta e identidade
 
 - Uma tabela de usuários com papéis: `CLIENTE`, `ARTISTA`, `ADMIN`, `OPERADOR_PRODUCAO`. Um artista também pode comprar.
@@ -404,7 +415,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; bloqueio progressivo após falhas de login.
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (cliente não vê pedido de outro).
 - Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação.
-- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco.
+- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco (`DATA_ENCRYPTION_KEY`, ver [Cadastro do artista](#cadastro-do-artista-módulo-creator)).
 - Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
 - Toda ação administrativa gravada em `audit_logs` (imutável), consultada em `/adm/auditoria` (só ADMIN): mais recentes primeiro, 50 por página, filtro por área (prefixo da ação) e busca pelo id do registro ou trecho da ação; mostra autor (nome e e-mail, "Sistema" sem autor) e o antes/depois.
 - LGPD: consentimento de marketing separado, exportação e exclusão de dados pela conta, políticas de privacidade e cookies.
@@ -531,7 +542,7 @@ Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notifi
 
 Objetivo: artista envia arte e a vê publicada.
 
-- [ ] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
+- [x] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
 - [ ] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
 - [ ] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
 - [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"

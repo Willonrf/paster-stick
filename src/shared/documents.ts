@@ -1,7 +1,14 @@
 /** Só os dígitos. */
 export const digits = (value: string) => value.replace(/\D/g, "");
 
-const repeated = (d: string) => /^(\d)\1+$/.test(d);
+/**
+ * CNPJ normalizado: maiúsculas, sem pontuação. Desde julho de 2026 a Receita
+ * emite CNPJ alfanumérico (12 posições de 0-9/A-Z + 2 dígitos verificadores).
+ */
+export const normalizeCnpj = (value: string) =>
+  value.toUpperCase().replace(/[^0-9A-Z]/g, "");
+
+const repeated = (d: string) => /^(.)\1+$/.test(d);
 
 /** CPF com os dois dígitos verificadores (módulo 11). */
 export function isValidCpf(value: string): boolean {
@@ -16,15 +23,19 @@ export function isValidCpf(value: string): boolean {
   return true;
 }
 
-/** CNPJ com os dois dígitos verificadores (pesos 5…2, 9…2). */
+/**
+ * CNPJ numérico ou alfanumérico com os dois dígitos verificadores (pesos
+ * 5…2, 9…2). Cada caractere vale o código ASCII menos 48 (dígitos valem eles
+ * mesmos; "A" vale 17).
+ */
 export function isValidCnpj(value: string): boolean {
-  const d = digits(value);
-  if (d.length !== 14 || repeated(d)) return false;
+  const d = normalizeCnpj(value);
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(d) || repeated(d)) return false;
   for (const size of [12, 13]) {
     let sum = 0;
     let weight = size - 7;
     for (let i = 0; i < size; i++) {
-      sum += Number(d[i]) * weight;
+      sum += (d.charCodeAt(i) - 48) * weight;
       weight = weight === 2 ? 9 : weight - 1;
     }
     const rest = sum % 11;

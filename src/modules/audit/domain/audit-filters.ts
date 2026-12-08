@@ -17,6 +17,7 @@ export const AUDIT_CONTEXTS: Record<string, string> = {
   ordering: "Pedidos",
   production: "Produção",
   shipping: "Expedição",
+  creator: "Artistas",
   fila: "Fila de eventos",
 };
 

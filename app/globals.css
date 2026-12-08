@@ -1342,3 +1342,57 @@ details > summary {
     align-items: end;
   }
 }
+
+/* Creatorzone */
+.artist-hello {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.artist-hello h1 {
+  margin: 0;
+}
+.artist-avatar {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: var(--surface);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 2rem;
+}
+.creator-grid {
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 48rem) {
+  .creator-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.details-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.details-list dt {
+  color: var(--muted);
+}
+.details-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.terms .terms-clause {
+  font-size: 1rem;
+  margin: 0 0 0.25rem;
+}
+.terms p {
+  margin: 0;
+  color: var(--muted);
+}

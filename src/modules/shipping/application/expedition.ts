@@ -1,7 +1,7 @@
 import type { EntityManager } from "typeorm";
 import { authorize, type CurrentUser } from "@/modules/identity";
 import type { EventBus } from "@/shared/events";
-import { digits, isValidCpf } from "../domain/documents";
+import { digits, isValidCpf } from "@/shared/documents";
 import { ShippingError } from "../domain/errors";
 import { parcelFor } from "../domain/parcel";
 import { parseSender, type Sender } from "../domain/sender";

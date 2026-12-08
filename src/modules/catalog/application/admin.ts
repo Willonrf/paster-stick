@@ -11,7 +11,7 @@ import {
   type ProductInput,
 } from "../domain/product";
 import { assertSettings, type CatalogSettings } from "../domain/settings";
-import { slugify, uniqueSlug } from "../domain/slug";
+import { slugify, uniqueSlug } from "@/shared/slug";
 import type { CatalogRepository, RecordAuditLog } from "./ports";
 
 interface Deps {
