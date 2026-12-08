@@ -93,3 +93,16 @@ export const emailsSentTo = (email: string) =>
     );
     return rows.map((r: { template: string }) => r.template);
   });
+
+/** Evento parado na dead letter (tipo único, para testes em paralelo). */
+export async function seedDeadLetter(type: string) {
+  return withDb(async (db) => {
+    const { rows } = await db.query(
+      `INSERT INTO outbox_events (id, type, version, aggregate_id, payload, occurred_at, available_at, attempts, last_error, dead_lettered_at)
+       VALUES (gen_random_uuid(), $1, 1, gen_random_uuid()::text, '{"motivo":"teste"}', now(), now(), 10, 'Falha simulada no E2E', now())
+       RETURNING id`,
+      [type],
+    );
+    return rows[0].id as string;
+  });
+}

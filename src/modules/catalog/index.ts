@@ -54,7 +54,7 @@ export type {
 
 const admin = makeCatalogAdmin({
   repository: typeormCatalogRepository,
-  recordAuditLog,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
 });
 const queries = makeCatalogQueries({
   repository: typeormCatalogRepository,

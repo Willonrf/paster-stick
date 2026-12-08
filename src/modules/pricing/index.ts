@@ -28,7 +28,7 @@ export type { CouponStatus, PriceQuote } from "./application/quote";
 
 const admin = makePricingAdmin({
   repository: typeormPricingRepository,
-  recordAuditLog,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
 });
 const quotes = makePricingQuotes({ repository: typeormPricingRepository });
 

@@ -33,6 +33,10 @@ export const getCurrentUser = (headers: Headers) =>
 export const getUserRegisteredAt = async (userId: string) =>
   sqlUserRolesRepository.findCreatedAt((await getDataSource()).manager, userId);
 
+/** Nome e e-mail dos usuários (autores na auditoria do /adm). */
+export const getUserNames = async (userIds: string[]) =>
+  sqlUserRolesRepository.findNames((await getDataSource()).manager, userIds);
+
 /** Handlers GET/POST de /api/auth/[...all]. */
 export const authRouteHandlers = {
   GET: (request: Request) => toNextJsHandler(getAuth()).GET(request),
@@ -44,7 +48,8 @@ export const auth = () => authActions(getAuth());
 
 const assignRolesUseCase = makeAssignRoles({
   repository: sqlUserRolesRepository,
-  recordAuditLog,
+  // Embrulhada: audit e identity se importam (ciclo na carga dos módulos)
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
 });
 
 /** Altera os papéis de um usuário (exige ADMIN com 2FA) e grava a auditoria. */
