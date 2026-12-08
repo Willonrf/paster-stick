@@ -20,9 +20,9 @@ function accessKey(number: number) {
 
 test.beforeAll(configureShipping);
 // Compra, conta da equipe com 2FA e as transições: mais longo que o padrão
-test.describe.configure({ timeout: 90_000 });
+test.describe.configure({ timeout: 120_000 });
 
-test("equipe encontra o pedido pago e registra a NF-e com confirmação", async ({
+test("equipe fatura o pedido pago e o leva pela produção até ficar pronto", async ({
   page,
   browser,
 }) => {
@@ -93,4 +93,64 @@ test("equipe encontra o pedido pago e registra a NF-e com confirmação", async 
   await expect
     .poll(() => emailsSentTo(order.email), { timeout: 15_000 })
     .toContain("pedido_faturado");
+
+  // Produção: o worker cria um item na fila do quadro para cada adesivo
+  await staff.getByRole("link", { name: "quadro de produção" }).click();
+  await staff.getByLabel("Material").selectOption({ label: "Vinil brilho" });
+  await staff.getByLabel("Tamanho").selectOption({ label: "8 × 8 cm" });
+  await staff.getByRole("button", { name: "Filtrar" }).click();
+  await expect(staff).toHaveURL(/material=VINIL_BRILHO&tamanho=8x8/);
+  const column = (name: string) =>
+    staff.getByRole("region", { name: new RegExp(`^${name}`) });
+  const card = (name: string) =>
+    column(name)
+      .getByRole("listitem")
+      .filter({ hasText: new RegExp(`${order.number}(?!\\d)`) });
+  await expect(async () => {
+    await staff.reload();
+    await expect(card("Na fila")).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await expectNoSeriousA11yViolations(staff);
+
+  const move = async (from: string, to: string) => {
+    await card(from)
+      .getByRole("button", { name: new RegExp(`^Mover para ${to}:`) })
+      .click();
+    await expect(card(to)).toBeVisible();
+  };
+  await move("Na fila", "Imprimindo");
+
+  // Falha com motivo: o item volta para a fila e o desperdício fica registrado
+  await card("Imprimindo").getByText("Registrar falha").click();
+  await card("Imprimindo")
+    .getByLabel("Motivo da falha")
+    .fill("Cor fora do padrão");
+  await card("Imprimindo")
+    .getByRole("button", { name: "Voltar para a fila" })
+    .click();
+  await expect(card("Na fila")).toContainText(
+    "1 reimpressão: Cor fora do padrão",
+  );
+
+  await move("Na fila", "Imprimindo");
+  await move("Imprimindo", "Corte e acabamento");
+  await move("Corte e acabamento", "Conferência");
+  await move("Conferência", "Concluído");
+
+  // Todos os itens conferidos: o pedido fica pronto para envio
+  await customer.goto(order.path);
+  await expect(async () => {
+    await customer.reload();
+    await expect(orderStatus(customer)).toHaveText("Pronto para envio", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 20_000 });
+  await expect
+    .poll(() => emailsSentTo(order.email), { timeout: 15_000 })
+    .toEqual(
+      expect.arrayContaining([
+        "pedido_em_producao",
+        "pedido_pronto_para_envio",
+      ]),
+    );
 });

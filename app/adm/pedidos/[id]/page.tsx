@@ -13,6 +13,7 @@ import {
   formatOrderNumber,
   getOrderForAdmin,
 } from "@/modules/ordering";
+import { STAGE_LABELS, listOrderPrintJobs } from "@/modules/production";
 import {
   SERVICE_LABELS,
   formatPostalCode,
@@ -41,6 +42,7 @@ export default async function AdminOrderPage({
   const user = await guardArea("adm", `/adm/pedidos/${id}`);
   const order = await getOrderForAdmin(user, id);
   if (!order) notFound();
+  const printJobs = await listOrderPrintJobs(user, order.id);
   const isAdmin = user.roles.includes("ADMIN");
   const actor = (actorId: string | null) =>
     actorId === null
@@ -163,6 +165,42 @@ export default async function AdminOrderPage({
               ))}
             </ol>
           </section>
+          {(order.status === "FATURADO" || order.status === "EM_PRODUCAO") && (
+            <p className="alert" role="status">
+              Os adesivos estão no{" "}
+              <Link href="/adm/producao">quadro de produção</Link>. O pedido
+              fica pronto para envio quando todos os itens forem conferidos.
+            </p>
+          )}
+          {printJobs.length > 0 && (
+            <section className="card stack" aria-labelledby="print">
+              <h2 id="print" className="h3">
+                Impressão
+              </h2>
+              <ul className="history">
+                {printJobs.map((job) => (
+                  <li key={job.id}>
+                    <strong>
+                      {job.quantity} × {job.productName}
+                    </strong>{" "}
+                    · {STAGE_LABELS[job.stage]}
+                    {job.failureCount > 0 && (
+                      <>
+                        <br />
+                        <span className="kanban-failure">
+                          {job.failureCount === 1
+                            ? "1 reimpressão"
+                            : `${job.failureCount} reimpressões`}
+                          {job.lastFailureReason &&
+                            `: ${job.lastFailureReason}`}
+                        </span>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {order.invoice && (
             <section className="card stack" aria-labelledby="invoice">
               <h2 id="invoice" className="h3">

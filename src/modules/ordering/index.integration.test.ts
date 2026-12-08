@@ -19,6 +19,13 @@ import {
   simulatePixPaid,
 } from "@/modules/payment";
 import { createCoupon, pricingHandlers } from "@/modules/pricing";
+import {
+  advancePrintJob,
+  failPrintJob,
+  getProductionBoard,
+  listOrderPrintJobs,
+  productionHandlers,
+} from "@/modules/production";
 import { updateShippingSettings } from "@/modules/shipping";
 import { dispatchBatch } from "@/shared/events";
 import { createMemoryMailer } from "@/shared/mail";
@@ -75,6 +82,7 @@ const handlers = () => [
   ...orderingHandlers(),
   ...paymentHandlers(),
   ...pricingHandlers(),
+  ...productionHandlers(),
 ];
 
 /** Roda o worker até a fila esvaziar; devolve as falhas. */
@@ -703,5 +711,164 @@ describe("operação no /adm", () => {
       }),
     ).rejects.toMatchObject({ name: "AccessDeniedError" });
     expect(await getOrderForAdmin(admin, "nao-e-uuid")).toBeNull();
+  });
+});
+
+describe("produção", () => {
+  const operador = user("operador-producao", ["OPERADOR_PRODUCAO"]);
+  const nfe = (n: number) => {
+    const first43 = `43261212345678000195550010${String(n).padStart(8, "0")}112345678`;
+    return { number: String(n), key: first43 + accessKeyCheckDigit(first43) };
+  };
+
+  /** Pedido pago e faturado, com os print_jobs criados pelo worker. */
+  async function invoicedOrder(customer: CurrentUser) {
+    const order = await checkout(customer);
+    await payWithPix(customer, order.id);
+    await simulatePixPaid(customer, order.id);
+    await drain();
+    const paid = (await getOrderForAdmin(admin, order.id))!;
+    await registerInvoice(admin, {
+      orderId: order.id,
+      version: paid.version,
+      ...nfe(order.number),
+    });
+    await drain();
+    return order;
+  }
+
+  const status = async (id: string) =>
+    (await getOrderForAdmin(admin, id))?.status;
+
+  it("pedido.faturado cria um trabalho por item, de forma idempotente", async () => {
+    const order = await invoicedOrder(user("ivo"));
+    const jobs = await listOrderPrintJobs(operador, order.id);
+    expect(jobs).toEqual([
+      expect.objectContaining({
+        orderNumber: order.number,
+        sku: SKU,
+        quantity: 10,
+        stage: "NA_FILA",
+        size: "8x8",
+        material: "VINIL_BRILHO",
+      }),
+    ]);
+    // Reentrega do evento (at-least-once) não duplica
+    await db.query(
+      `DELETE FROM processed_events WHERE handler = 'production.criar_impressoes'`,
+    );
+    await db.query(
+      `UPDATE outbox_events SET processed_at = NULL WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    await drain();
+    expect(await listOrderPrintJobs(operador, order.id)).toHaveLength(1);
+  });
+
+  it("percorre as etapas: EM_PRODUCAO no início, PRONTO_PARA_ENVIO na conclusão", async () => {
+    const juca = user("juca");
+    const order = await invoicedOrder(juca);
+    let [job] = await listOrderPrintJobs(operador, order.id);
+    const move = async (to: Parameters<typeof advancePrintJob>[1]["to"]) => {
+      job = await advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version,
+        to,
+      });
+      await drain();
+    };
+
+    await move("IMPRIMINDO");
+    expect(await status(order.id)).toBe("EM_PRODUCAO");
+    // Falha: volta para a fila com motivo, sem mexer no pedido
+    job = await failPrintJob(operador, {
+      jobId: job.id,
+      version: job.version,
+      reason: "Cor fora do padrão",
+    });
+    expect(job).toMatchObject({
+      stage: "NA_FILA",
+      failureCount: 1,
+      lastFailureReason: "Cor fora do padrão",
+    });
+    await expect(
+      advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version - 1,
+        to: "IMPRIMINDO",
+      }),
+    ).rejects.toThrow("movido por outra pessoa");
+    await expect(
+      advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version,
+        to: "CONFERENCIA",
+      }),
+    ).rejects.toThrow("recarregue o quadro");
+
+    await move("IMPRIMINDO");
+    await move("CORTE_E_ACABAMENTO");
+    await move("CONFERENCIA");
+    expect(await status(order.id)).toBe("EM_PRODUCAO");
+    await move("CONCLUIDO");
+    expect(await status(order.id)).toBe("PRONTO_PARA_ENVIO");
+    expect(job.completedAt).toBeInstanceOf(Date);
+
+    const history = await db.query(
+      `SELECT from_stage, to_stage, reason FROM print_job_history WHERE print_job_id = $1 ORDER BY at, id`,
+      [job.id],
+    );
+    expect(history).toContainEqual({
+      from_stage: "IMPRIMINDO",
+      to_stage: "FALHA",
+      reason: "Cor fora do padrão",
+    });
+    const audits = await db.query(
+      `SELECT action FROM audit_logs WHERE entity_id = $1`,
+      [job.id],
+    );
+    expect(audits).toHaveLength(6);
+    expect(sentTo(juca.email)).toEqual(
+      expect.arrayContaining([
+        `Pedido #${order.number}: seu pedido está em produção`,
+        `Pedido #${order.number}: pedido pronto para envio`,
+      ]),
+    );
+  });
+
+  it("quadro filtra por material e tamanho; só a equipe acessa", async () => {
+    const order = await invoicedOrder(user("kika"));
+    const filtered = await getProductionBoard(operador, {
+      material: "VINIL_BRILHO",
+      size: "8x8",
+    });
+    expect(
+      filtered.find((c) => c.stage === "NA_FILA")?.jobs.map((j) => j.orderId),
+    ).toContain(order.id);
+    const other = await getProductionBoard(admin, {
+      material: "HOLOGRAFICO",
+      size: null,
+    });
+    expect(other.flatMap((c) => c.jobs)).toEqual([]);
+
+    const [job] = await listOrderPrintJobs(admin, order.id);
+    const cliente = user("kika");
+    await expect(
+      getProductionBoard(cliente, { material: null, size: null }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+    await expect(
+      advancePrintJob(cliente, {
+        jobId: job.id,
+        version: job.version,
+        to: "IMPRIMINDO",
+      }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+    await expect(
+      failPrintJob(user("artista", ["ARTISTA"]), {
+        jobId: job.id,
+        version: job.version,
+        reason: "teste",
+      }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
   });
 });

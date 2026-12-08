@@ -255,6 +255,7 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                              |
 | `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente) |
 | `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)               |
+| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                           |
 | `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)      |
 | `pedido.enviado`         | shipping      | ordering, notification (com rastreio)                       |
 | `pedido.cancelado`       | ordering      | payment (reembolso), payout (estorno), production           |
@@ -309,7 +310,7 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 | AGUARDANDO_PAGAMENTO → PAGO     | Webhook verificado                  | Idempotente pelo ID do pagamento                        |
 | AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado (worker, a cada 1 min) | Pix 30 min + 5 min de folga; também CRIADO sem cobrança |
 | PAGO → FATURADO                 | Admin (registro de NF-e)            | Só aqui o pedido vira **pedido de impressão**           |
-| FATURADO → EM_PRODUCAO          | Admin (quadro de produção)          | Cria um `print_job` por item                            |
+| FATURADO → EM_PRODUCAO          | Equipe (quadro de produção)         | Primeiro item do pedido vai para IMPRIMINDO             |
 | EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                       | Todos os `print_jobs` concluídos                        |
 | PRONTO_PARA_ENVIO → ENVIADO     | Admin                               | Exige código de rastreio                                |
 | ENVIADO → ENTREGUE              | Admin ou webhook da transportadora  |                                                         |
@@ -325,9 +326,11 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 
 ### Produção
 
-- `print_job` só nasce do evento `pedido.faturado`.
+- `print_job` só nasce do evento `pedido.faturado` (um por item, único por pedido + posição: reentrega não duplica).
 - Etapas: `NA_FILA → IMPRIMINDO → CORTE_E_ACABAMENTO → CONFERENCIA → CONCLUIDO`; `FALHA` volta para `NA_FILA` com motivo (mede desperdício).
 - Quadro filtrável por material/tamanho (impressão em lote). Só a empresa move etapas; clientes e artistas apenas visualizam.
+- `/adm/producao` (ADMIN e OPERADOR_PRODUCAO): avança uma etapa por vez, sem pular a conferência; falha só em IMPRIMINDO, CORTE_E_ACABAMENTO ou CONFERENCIA, com motivo (3 a 300 caracteres), e conta em `failure_count`. Toda mudança vai para `print_job_history` e `audit_logs`, com a `version` vista no quadro. Concluídos ficam no quadro por 24 h.
+- Ligação com o pedido: o primeiro item que vai para IMPRIMINDO publica `impressao.iniciada` (FATURADO → EM_PRODUCAO); o último CONCLUIDO publica `impressao.concluida` com `orderCompleted` (os itens do pedido são travados com `FOR UPDATE`, então só o último vê todos concluídos) e o pedido vai a PRONTO_PARA_ENVIO. O handler aceita os eventos fora de ordem.
 
 ### Curadoria de artes
 
@@ -497,7 +500,7 @@ Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
 
 - [ ] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
 - [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
-- [ ] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
+- [x] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
 - [ ] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
 - [ ] Cancelamento e reembolso via Mercado Pago (saga de compensação)
 - [ ] `/adm/auditoria` e visualização da dead letter da fila

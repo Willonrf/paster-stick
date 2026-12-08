@@ -6,6 +6,7 @@ import { NotificationSchema } from "@/modules/notification";
 import { orderingSchemas } from "@/modules/ordering";
 import { paymentSchemas } from "@/modules/payment";
 import { pricingSchemas } from "@/modules/pricing";
+import { productionSchemas } from "@/modules/production";
 import { shippingSchemas } from "@/modules/shipping";
 import {
   OutboxEventSchema,
@@ -28,4 +29,5 @@ export const entities = (): EntitySchema<any>[] => [
   ...cartSchemas,
   ...orderingSchemas,
   ...paymentSchemas,
+  ...productionSchemas,
 ];
