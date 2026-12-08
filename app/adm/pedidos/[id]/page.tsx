@@ -16,14 +16,25 @@ import {
 import { STAGE_LABELS, listOrderPrintJobs } from "@/modules/production";
 import {
   SERVICE_LABELS,
+  currentLabelMode,
   formatPostalCode,
+  getOrderShipment,
   isService,
+  trackingUrl,
+  type LabelMode,
 } from "@/modules/shipping";
 import { formatBRL } from "@/shared/money";
 import { ConfirmForm } from "../../../_components/confirm-form";
 import { PriceSummary } from "../../../_components/price-summary";
 import { guardArea } from "../../../_lib/guard";
-import { registerInvoiceAction } from "../../../_lib/order-admin-actions";
+import {
+  markDeliveredAction,
+  registerInvoiceAction,
+} from "../../../_lib/order-admin-actions";
+import {
+  buyLabelAction,
+  markShippedAction,
+} from "../../../_lib/shipping-actions";
 
 export const metadata: Metadata = { title: "Pedido | Paster Stick" };
 
@@ -35,6 +46,14 @@ const dateTime = new Intl.DateTimeFormat("pt-BR", {
 
 const PAYMENT_LABELS = { PIX: "Pix", CARTAO: "Cartão" } as const;
 
+/** Onde a etiqueta é comprada, dito na confirmação (gasta saldo?). */
+const LABEL_MODE_TEXT: Record<LabelMode, string> = {
+  simulado: "Etiqueta simulada: não usa o Melhor Envio nem gasta saldo.",
+  sandbox: "Melhor Envio sandbox: usa o saldo fictício da conta de testes.",
+  producao: "O valor é descontado do saldo da carteira do Melhor Envio.",
+  bloqueado: "",
+};
+
 export default async function AdminOrderPage({
   params,
 }: PageProps<"/adm/pedidos/[id]">) {
@@ -42,7 +61,15 @@ export default async function AdminOrderPage({
   const user = await guardArea("adm", `/adm/pedidos/${id}`);
   const order = await getOrderForAdmin(user, id);
   if (!order) notFound();
-  const printJobs = await listOrderPrintJobs(user, order.id);
+  const [printJobs, shipment] = await Promise.all([
+    listOrderPrintJobs(user, order.id),
+    getOrderShipment(user, order.id),
+  ]);
+  const labelMode = currentLabelMode();
+  const labelReady = shipment?.status === "ETIQUETA_GERADA";
+  const service = isService(order.shippingService)
+    ? SERVICE_LABELS[order.shippingService]
+    : order.shippingService;
   const isAdmin = user.roles.includes("ADMIN");
   const actor = (actorId: string | null) =>
     actorId === null
@@ -126,6 +153,157 @@ export default async function AdminOrderPage({
               ) : (
                 <p>Aguardando a nota fiscal, registrada pelo administrador.</p>
               )}
+            </section>
+          )}
+          {order.status === "PRONTO_PARA_ENVIO" && (
+            <section className="card stack" aria-labelledby="next">
+              <h2 id="next" className="h3">
+                Próxima etapa: expedição
+              </h2>
+              {shipment?.status === "ENVIADA" ? (
+                <p className="alert" role="status">
+                  Postado com o rastreio {shipment.trackingCode}. O pedido passa
+                  a Enviado em instantes; recarregue a página.
+                </p>
+              ) : labelReady ? (
+                <p>
+                  Etiqueta {service} comprada
+                  {shipment.priceCents !== null &&
+                    ` por ${formatBRL(shipment.priceCents)}`}
+                  .{" "}
+                  {shipment.labelUrl && (
+                    <a
+                      href={shipment.labelUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Imprimir etiqueta
+                    </a>
+                  )}
+                </p>
+              ) : isAdmin && labelMode === "bloqueado" ? (
+                <p className="alert" role="status">
+                  Compra de etiquetas desligada neste ambiente (Melhor Envio de
+                  produção fora do deploy de produção). Use uma etiqueta
+                  comprada fora e informe o rastreio.
+                </p>
+              ) : isAdmin ? (
+                <ConfirmForm
+                  action={buyLabelAction}
+                  fields={{ orderId: order.id }}
+                  submitLabel={
+                    shipment
+                      ? "Concluir compra da etiqueta"
+                      : "Comprar etiqueta"
+                  }
+                  confirmTitle={`Comprar a etiqueta ${service} do pedido ${formatOrderNumber(order.number)}?`}
+                  confirmText={
+                    <>
+                      <p>{LABEL_MODE_TEXT[labelMode]}</p>
+                      <p>
+                        Confira o endereço de entrega: depois de gerada, a
+                        etiqueta só é cancelada antes da postagem.
+                      </p>
+                    </>
+                  }
+                >
+                  {shipment && (
+                    <p className="alert" role="status">
+                      A compra anterior não terminou. Tentar de novo continua de
+                      onde parou, sem pagar duas vezes.
+                    </p>
+                  )}
+                  <div className="field">
+                    <label htmlFor="recipientDocument">
+                      CPF do destinatário
+                    </label>
+                    <input
+                      id="recipientDocument"
+                      name="recipientDocument"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      required
+                      maxLength={14}
+                      aria-describedby="recipientDocument-hint"
+                    />
+                    <p className="field-hint" id="recipientDocument-hint">
+                      O mesmo da nota fiscal; os Correios exigem na etiqueta.
+                    </p>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="recipientPhone">
+                      Telefone do destinatário (opcional)
+                    </label>
+                    <input
+                      id="recipientPhone"
+                      name="recipientPhone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="off"
+                      maxLength={20}
+                    />
+                  </div>
+                </ConfirmForm>
+              ) : (
+                shipment && (
+                  <p>
+                    A compra da etiqueta não terminou; o administrador precisa
+                    concluí-la.
+                  </p>
+                )
+              )}
+              {(!shipment || labelReady) && (
+                <ConfirmForm
+                  action={markShippedAction}
+                  fields={{ orderId: order.id }}
+                  submitLabel="Marcar como enviado"
+                  confirmTitle={`O pedido ${formatOrderNumber(order.number)} foi postado?`}
+                  confirmText={
+                    <p>
+                      O cliente recebe o código de rastreio por e-mail e o
+                      pedido passa a Enviado. Essa etapa não pode ser desfeita.
+                    </p>
+                  }
+                >
+                  <div className="field">
+                    <label htmlFor="trackingCode">Código de rastreio</label>
+                    <input
+                      id="trackingCode"
+                      name="trackingCode"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      required={!labelReady}
+                      maxLength={40}
+                      placeholder="AB123456789BR"
+                      aria-describedby="trackingCode-hint"
+                    />
+                    <p className="field-hint" id="trackingCode-hint">
+                      {labelReady
+                        ? "Deixe vazio para usar o rastreio informado pelo Melhor Envio."
+                        : "Etiqueta comprada fora do sistema: digite o código impresso nela."}
+                    </p>
+                  </div>
+                </ConfirmForm>
+              )}
+            </section>
+          )}
+          {order.status === "ENVIADO" && (
+            <section className="card stack" aria-labelledby="next">
+              <h2 id="next" className="h3">
+                Próxima etapa: entrega
+              </h2>
+              <ConfirmForm
+                action={markDeliveredAction}
+                fields={fields}
+                submitLabel="Confirmar entrega"
+                confirmTitle={`O pedido ${formatOrderNumber(order.number)} foi entregue?`}
+                confirmText={
+                  <p>
+                    Confira no rastreio que a entrega foi feita. O cliente
+                    recebe um e-mail e o pedido é concluído.
+                  </p>
+                }
+              />
             </section>
           )}
           <section className="card stack" aria-labelledby="status">
@@ -237,11 +415,20 @@ export default async function AdminOrderPage({
               CEP {formatPostalCode(address.postalCode)}
             </address>
             <p className="product-meta">
-              {isService(order.shippingService)
-                ? SERVICE_LABELS[order.shippingService]
-                : order.shippingService}{" "}
-              · até {order.shippingDays} dias úteis depois da postagem
+              {service} · até {order.shippingDays} dias úteis depois da postagem
             </p>
+            {order.trackingCode && (
+              <p>
+                Rastreio{" "}
+                <a
+                  href={trackingUrl(order.trackingCode)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {order.trackingCode}
+                </a>
+              </p>
+            )}
           </section>
         </div>
         <aside

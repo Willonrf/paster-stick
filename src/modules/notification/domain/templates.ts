@@ -77,10 +77,6 @@ const ORDER_MESSAGES: Record<string, { title: string; body: string }> = {
     title: "Pedido pronto para envio",
     body: "Seus adesivos passaram pela conferência e serão postados em breve.",
   },
-  ENVIADO: {
-    title: "Pedido enviado",
-    body: "Seu pedido foi postado. Acompanhe a entrega pela página do pedido.",
-  },
   ENTREGUE: {
     title: "Pedido entregue",
     body: "Esperamos que goste dos adesivos! Qualquer problema, responda este e-mail.",
@@ -126,6 +122,34 @@ export function orderStatusEmail(input: {
       `${button(input.orderUrl, "Ver pedido")}</div></div>`,
     ),
     text: [title, ...paragraphs, input.orderUrl].join("\n\n"),
+  };
+}
+
+/** Pedido postado (evento `pedido.enviado`), com o código de rastreio. */
+export function orderShippedEmail(input: {
+  name: string;
+  number: number;
+  service: string;
+  trackingCode: string;
+  trackingUrl: string;
+  orderUrl: string;
+}): EmailContent {
+  const firstName = input.name.trim().split(/\s+/)[0] || "olá";
+  const title = `Pedido enviado (#${input.number})`;
+  const paragraphs = [
+    `Oi, ${firstName}!`,
+    `Seus adesivos foram postados pelos Correios (${input.service}).`,
+    `Código de rastreio: ${input.trackingCode}`,
+  ];
+  return {
+    subject: `Pedido #${input.number}: pedido enviado`,
+    html: layout(title, paragraphs).replace(
+      /<\/div><\/div>$/,
+      `${button(input.trackingUrl, "Rastrear entrega")}</div></div>`,
+    ),
+    text: [title, ...paragraphs, input.trackingUrl, input.orderUrl].join(
+      "\n\n",
+    ),
   };
 }
 

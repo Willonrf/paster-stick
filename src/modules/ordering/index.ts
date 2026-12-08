@@ -95,6 +95,15 @@ export const listOrdersForAdmin = (
 export const getOrderForAdmin = (actor: CurrentUser, id: string) =>
   admin.get(actor, id);
 
+/** ENVIADO → ENTREGUE pela equipe, com auditoria. */
+export const markOrderDelivered = (
+  actor: CurrentUser,
+  input: { orderId: string; version: number },
+) => admin.markDelivered(actor, input);
+
+/** Leitura síncrona para o módulo shipping (endereço, itens, nota, status). */
+export const getOrderForShipping = (id: string) => ordering.forPayment(id);
+
 /** Registra a NF-e (adapter manual) e leva o pedido a FATURADO. Só ADMIN. */
 export const registerInvoice = (
   actor: CurrentUser,

@@ -22,7 +22,7 @@ test.beforeAll(configureShipping);
 // Compra, conta da equipe com 2FA e as transições: mais longo que o padrão
 test.describe.configure({ timeout: 120_000 });
 
-test("equipe fatura o pedido pago e o leva pela produção até ficar pronto", async ({
+test("equipe leva o pedido pago da nota fiscal à entrega", async ({
   page,
   browser,
 }) => {
@@ -153,4 +153,60 @@ test("equipe fatura o pedido pago e o leva pela produção até ficar pronto", a
         "pedido_pronto_para_envio",
       ]),
     );
+
+  // Expedição: etiqueta (simulada no E2E), rastreio e entrega
+  await staff.goto(order.path.replace("/clientzone/conta", "/adm"));
+  await expect(staff.locator(".status")).toHaveText("Pronto para envio");
+  await staff.getByLabel("CPF do destinatário").fill("111.111.111-11");
+  await staff.getByRole("button", { name: "Comprar etiqueta" }).click();
+  const labelDialog = staff.getByRole("dialog", { name: /Comprar a etiqueta/ });
+  await expect(labelDialog).toContainText("Etiqueta simulada");
+  await expectNoSeriousA11yViolations(staff);
+  await labelDialog.getByRole("button", { name: "Confirmar" }).click();
+  await expect(staff.getByRole("main").getByRole("alert")).toContainText(
+    "CPF do destinatário inválido",
+  );
+  await staff.getByLabel("CPF do destinatário").fill("529.982.247-25");
+  await staff.getByRole("button", { name: "Comprar etiqueta" }).click();
+  await labelDialog.getByRole("button", { name: "Confirmar" }).click();
+  await expect(
+    staff.getByRole("link", { name: "Imprimir etiqueta" }),
+  ).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+
+  // Sem digitar, vale o rastreio da transportadora
+  await staff.getByRole("button", { name: "Marcar como enviado" }).click();
+  await staff
+    .getByRole("dialog", { name: /foi postado/ })
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+  await expect(staff.getByRole("main").getByRole("status")).toContainText(
+    "Postado com o rastreio",
+  );
+  await expect(async () => {
+    await staff.reload();
+    await expect(staff.locator(".status")).toHaveText("Enviado", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 20_000 });
+  const tracking = staff.getByRole("link", { name: /^SM\d{9}BR$/ });
+  await expect(tracking).toBeVisible();
+  const code = (await tracking.textContent())!;
+
+  await customer.goto(order.path);
+  await expect(orderStatus(customer)).toHaveText("Enviado");
+  await expect(customer.getByRole("link", { name: code })).toHaveAttribute(
+    "href",
+    new RegExp(code),
+  );
+
+  await staff.getByRole("button", { name: "Confirmar entrega" }).click();
+  await staff
+    .getByRole("dialog", { name: /foi entregue/ })
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+  await expect(staff.locator(".status")).toHaveText("Entregue");
+  await expect
+    .poll(() => emailsSentTo(order.email), { timeout: 15_000 })
+    .toEqual(expect.arrayContaining(["pedido_enviado", "pedido_entregue"]));
 });

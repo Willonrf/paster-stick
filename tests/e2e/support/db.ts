@@ -48,12 +48,29 @@ export async function seedProduct(name: string) {
   return { slug, name };
 }
 
+/** Remetente das etiquetas (a loja), exigido para comprar a etiqueta. */
+const SENDER = {
+  name: "Paster Stick",
+  companyDocument: "11222333000181",
+  stateRegister: null,
+  phone: "11912345678",
+  email: "envios@exemplo.com",
+  street: "Av. Paulista",
+  number: "1000",
+  complement: null,
+  district: "Bela Vista",
+  city: "São Paulo",
+  state: "SP",
+};
+
 /** Configuração de frete usada pelos testes (a mesma que o teste do /adm salva). */
 export const configureShipping = () =>
   withDb((db) =>
     db.query(
       `UPDATE shipping_settings
-       SET origin_postal_code = '01310100', free_shipping_min_cents = 15000`,
+       SET origin_postal_code = '01310100', free_shipping_min_cents = 15000,
+           sender = $1`,
+      [SENDER],
     ),
   );
 

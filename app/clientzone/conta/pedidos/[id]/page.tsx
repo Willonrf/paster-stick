@@ -24,6 +24,7 @@ import {
   SERVICE_LABELS,
   formatPostalCode,
   isService,
+  trackingUrl,
 } from "@/modules/shipping";
 import { formatBRL } from "@/shared/money";
 import { DeviceIdField } from "../../../../_components/device-id";
@@ -245,6 +246,18 @@ export default async function OrderPage({
                 : order.shippingService}{" "}
               · até {order.shippingDays} dias úteis depois da postagem
             </p>
+            {order.trackingCode && (
+              <p>
+                Código de rastreio:{" "}
+                <a
+                  href={trackingUrl(order.trackingCode)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {order.trackingCode}
+                </a>
+              </p>
+            )}
           </section>
         </div>
         <aside

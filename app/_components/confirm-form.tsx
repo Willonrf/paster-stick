@@ -1,6 +1,12 @@
 "use client";
 
-import { startTransition, useActionState, useRef, type ReactNode } from "react";
+import {
+  startTransition,
+  useActionState,
+  useId,
+  useRef,
+  type ReactNode,
+} from "react";
 import { FormFeedback, type ActionState } from "./action-form";
 
 /**
@@ -30,6 +36,7 @@ export function ConfirmForm({
   );
   const form = useRef<HTMLFormElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   return (
     <form
@@ -48,12 +55,8 @@ export function ConfirmForm({
       <button className="btn btn-outline" disabled={pending}>
         {pending ? "Aguarde…" : submitLabel}
       </button>
-      <dialog
-        ref={dialog}
-        className="confirm-dialog"
-        aria-labelledby="confirm-title"
-      >
-        <h2 id="confirm-title" className="h3">
+      <dialog ref={dialog} className="confirm-dialog" aria-labelledby={titleId}>
+        <h2 id={titleId} className="h3">
           {confirmTitle}
         </h2>
         <div className="stack">{confirmText}</div>

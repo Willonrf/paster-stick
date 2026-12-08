@@ -27,7 +27,9 @@ export async function changeStatus(
     reason?: string | null;
     at: Date;
     /** Campos que mudam junto (ex.: paidAt e paymentId no PAGO). */
-    patch?: Partial<Pick<Order, "paidAt" | "paymentId" | "invoice">>;
+    patch?: Partial<
+      Pick<Order, "paidAt" | "paymentId" | "invoice" | "trackingCode">
+    >;
   },
 ): Promise<Order> {
   const { order: next, change } = transition(order, to, context);

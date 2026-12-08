@@ -44,6 +44,41 @@ export function makeOrderAdmin(
       };
     },
 
+    /** ENVIADO → ENTREGUE, confirmado pela equipe (sem webhook da transportadora no MVP). */
+    async markDelivered(
+      actor: CurrentUser,
+      input: { orderId: string; version: number },
+    ) {
+      authorize(actor, STAFF);
+      if (!isUuid(input.orderId))
+        throw new OrderError("Pedido não encontrado.");
+      return write(async (manager) => {
+        const order = await repository.find(manager, input.orderId);
+        if (!order) throw new OrderError("Pedido não encontrado.");
+        if (order.version !== input.version) {
+          throw new OrderConflictError(order.id);
+        }
+        if (order.status !== "ENVIADO") {
+          throw new OrderError(
+            "Só pedidos enviados podem ser marcados como entregues.",
+          );
+        }
+        const updated = await changeStatus(deps, manager, order, "ENTREGUE", {
+          actorId: actor.id,
+          at: clock(),
+        });
+        await deps.recordAuditLog(manager, {
+          actorId: actor.id,
+          action: "ordering.entrega_confirmada",
+          entityType: "order",
+          entityId: order.id,
+          before: { status: order.status },
+          after: { status: updated.status },
+        });
+        return updated;
+      });
+    },
+
     /**
      * Registra a NF-e e leva o pedido de PAGO a FATURADO (N1): só aqui ele vira
      * pedido de impressão (`pedido.faturado`). `version` é a que a equipe viu:

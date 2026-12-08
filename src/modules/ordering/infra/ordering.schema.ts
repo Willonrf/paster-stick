@@ -25,6 +25,7 @@ export interface OrderRow {
   invoiceNumber: string | null;
   invoiceKey: string | null;
   invoicedAt: Date | null;
+  trackingCode: string | null;
   createdAt: Date;
   updatedAt: Date;
   version: number;
@@ -95,6 +96,7 @@ export const OrderSchema = new EntitySchema<OrderRow>({
       unique: true,
     },
     invoicedAt: { type: "timestamptz", name: "invoiced_at", nullable: true },
+    trackingCode: { type: "text", name: "tracking_code", nullable: true },
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },
     updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
     // Concorrência otimista: UPDATE … WHERE version = :lida (ver repositório)

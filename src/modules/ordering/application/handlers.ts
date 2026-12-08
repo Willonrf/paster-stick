@@ -20,7 +20,14 @@ interface ImpressaoV1 {
   orderCompleted?: boolean;
 }
 
-/** A saga da compra do lado do pedido: reage ao pagamento e à produção. */
+/** Payload de `pedido.enviado` v1 (publicado pelo módulo shipping). */
+interface PedidoEnviadoV1 {
+  orderId: string;
+  trackingCode: string;
+  actorId: string;
+}
+
+/** A saga da compra do lado do pedido: reage ao pagamento, à produção e ao envio. */
 export function makeOrderingHandlers(deps: {
   repository: OrderRepository;
   events: EventBus;
@@ -147,7 +154,22 @@ export function makeOrderingHandlers(deps: {
     },
   ];
 
-  return [...handlers, ...production] as EventHandler<
+  const shipping: EventHandler<PedidoEnviadoV1> = {
+    name: "ordering.pedido_enviado",
+    eventType: "pedido.enviado",
+    async handle(event, manager) {
+      const order = await load(manager, event);
+      const { trackingCode, actorId } = event.payload;
+      if (order.trackingCode === trackingCode) return; // já aplicado
+      await changeStatus(deps, manager, order, "ENVIADO", {
+        actorId,
+        at: clock(),
+        patch: { trackingCode },
+      });
+    },
+  };
+
+  return [...handlers, ...production, shipping] as EventHandler<
     PagamentoV1 | ImpressaoV1
   >[];
 }

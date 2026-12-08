@@ -62,6 +62,7 @@ const order = (overrides: Partial<Order> = {}): Order => ({
   paymentId: null,
   paidAt: null,
   invoice: null,
+  trackingCode: null,
   createdAt: new Date("2026-12-07T12:00:00Z"),
   version: 1,
   ...overrides,

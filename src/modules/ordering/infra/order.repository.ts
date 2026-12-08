@@ -39,6 +39,7 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
             issuedAt: row.invoicedAt,
           }
         : null,
+    trackingCode: row.trackingCode,
     createdAt: row.createdAt,
     version: row.version,
     items: items.map((i) => ({
@@ -113,6 +114,7 @@ export const typeormOrderRepository: OrderRepository = {
         invoiceNumber: order.invoice?.number ?? null,
         invoiceKey: order.invoice?.key ?? null,
         invoicedAt: order.invoice?.issuedAt ?? null,
+        trackingCode: order.trackingCode,
         version: () => "version + 1",
       })
       .where("id = :id AND version = :version", {

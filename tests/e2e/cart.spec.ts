@@ -195,10 +195,31 @@ test("admin gerencia descontos, cupons e frete", async ({ page }) => {
   await expectNoSeriousA11yViolations(page);
   await page.getByLabel("CEP de origem").fill("01310-100");
   await page.getByLabel("Frete grátis a partir de (R$)").fill("150,00");
-  await page.getByRole("button", { name: "Salvar" }).click();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByRole("main").getByRole("status")).toContainText(
     "Configurações de frete salvas.",
   );
+
+  // Remetente das etiquetas: CNPJ conferido
+  const sender = page.getByRole("region", { name: "Remetente das etiquetas" });
+  for (const [label, value] of [
+    ["Nome ou razão social", "Paster Stick"],
+    ["Telefone com DDD", "(11) 91234-5678"],
+    ["E-mail", "envios@exemplo.com"],
+    ["Rua", "Av. Paulista"],
+    ["Número", "1000"],
+    ["Bairro", "Bela Vista"],
+    ["Cidade", "São Paulo"],
+    ["UF", "SP"],
+  ]) {
+    await sender.getByLabel(label, { exact: true }).fill(value);
+  }
+  await sender.getByLabel("CNPJ").fill("11.222.333/0001-82");
+  await sender.getByRole("button", { name: "Salvar remetente" }).click();
+  await expect(sender.getByRole("alert")).toContainText("CNPJ do remetente");
+  await sender.getByLabel("CNPJ").fill("11.222.333/0001-81");
+  await sender.getByRole("button", { name: "Salvar remetente" }).click();
+  await expect(sender.getByRole("status")).toContainText("Remetente salvo.");
 });
 
 test("descontos e frete do /adm são só do ADMIN", async ({ page }) => {

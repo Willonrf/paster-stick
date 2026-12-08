@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   magicLinkEmail,
+  orderShippedEmail,
   orderStatusEmail,
   paymentRejectedEmail,
   welcomeEmail,
@@ -72,7 +73,6 @@ describe("orderStatusEmail", () => {
       "FATURADO",
       "EM_PRODUCAO",
       "PRONTO_PARA_ENVIO",
-      "ENVIADO",
       "ENTREGUE",
       "CANCELADO",
       "REEMBOLSADO",
@@ -80,6 +80,24 @@ describe("orderStatusEmail", () => {
       expect(orderStatusEmail({ ...input, status })).not.toBeNull();
     }
     expect(orderStatusEmail({ ...input, status: "CRIADO" })).toBeNull();
+    // ENVIADO sai do pedido.enviado, com o rastreio
+    expect(orderStatusEmail({ ...input, status: "ENVIADO" })).toBeNull();
+  });
+});
+
+describe("orderShippedEmail", () => {
+  it("leva o código e o link de rastreio", () => {
+    const email = orderShippedEmail({
+      name: "Ana Souza",
+      number: 1001,
+      service: "PAC",
+      trackingCode: "AB123456789BR",
+      trackingUrl: "https://rastreio.test/AB123456789BR",
+      orderUrl: "https://loja.test/pedido",
+    });
+    expect(email.subject).toBe("Pedido #1001: pedido enviado");
+    expect(email.text).toContain("Código de rastreio: AB123456789BR");
+    expect(email.html).toContain('href="https://rastreio.test/AB123456789BR"');
   });
 });
 

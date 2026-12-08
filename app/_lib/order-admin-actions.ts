@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
-import { registerInvoice } from "@/modules/ordering";
+import { markOrderDelivered, registerInvoice } from "@/modules/ordering";
 import type { ActionState } from "../_components/action-form";
 
 /** Campos comuns a toda transição: o pedido e a versão que a equipe viu. */
@@ -69,5 +69,16 @@ export async function registerInvoiceAction(
       key: invoice.data.invoiceKey,
     });
     return `Nota fiscal registrada. Pedido #${order.number} faturado e enviado para a fila de impressão.`;
+  });
+}
+
+/** ENVIADO → ENTREGUE, confirmado pela equipe. */
+export async function markDeliveredAction(
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  return transitionAction(form, async (user, fields) => {
+    const order = await markOrderDelivered(user, fields);
+    return `Pedido #${order.number} entregue. O cliente recebe um e-mail.`;
   });
 }

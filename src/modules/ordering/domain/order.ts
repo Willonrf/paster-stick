@@ -93,6 +93,8 @@ export interface Order {
   paidAt: Date | null;
   /** NF-e registrada no /adm (PAGO → FATURADO). */
   invoice: Invoice | null;
+  /** Código de rastreio (PRONTO_PARA_ENVIO → ENVIADO, vindo do shipping). */
+  trackingCode: string | null;
   createdAt: Date;
   version: number;
 }
@@ -105,6 +107,7 @@ export type NewOrder = Omit<
   | "paymentId"
   | "paidAt"
   | "invoice"
+  | "trackingCode"
   | "createdAt"
   | "version"
 >;
