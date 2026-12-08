@@ -1,0 +1,74 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
+import { PASSWORD, uniqueEmail } from "./accounts";
+import { seedProduct, uniqueSuffix } from "./db";
+
+export async function expectNoSeriousA11yViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  const serious = violations.filter((v) =>
+    ["serious", "critical"].includes(v.impact ?? ""),
+  );
+  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+}
+
+/** Situação do pedido na página do cliente. */
+export const orderStatus = (page: Page) =>
+  page.getByRole("main").locator(".badge");
+
+export async function addToCart(page: Page, quantity: string) {
+  const product = await seedProduct(`Pastel Voador ${uniqueSuffix()}`);
+  await page.goto(`/clientzone/produtos/${product.slug}`);
+  await page.getByLabel("Quantidade").fill(quantity);
+  await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
+  await expect(page.getByText("Adicionado ao carrinho.")).toBeVisible();
+  return product;
+}
+
+/** Endereço pelo CEP (tabela local no E2E) e número. */
+export async function fillAddress(page: Page) {
+  await page.getByLabel("CEP", { exact: true }).fill("01310-100");
+  await page.getByRole("button", { name: "Buscar CEP" }).click();
+  await expect(page.getByLabel("Rua")).toHaveValue("Avenida Paulista");
+  await expect(page.getByLabel("Bairro")).toHaveValue("Bela Vista");
+  await expect(page.getByLabel("Cidade")).toHaveValue("São Paulo");
+  await expect(page.getByLabel("UF")).toHaveValue("SP");
+  await expect(page.getByRole("radio", { name: /PAC/ })).toBeChecked();
+  await page.getByLabel("Número").fill("1000");
+}
+
+/**
+ * Compra pela tela com conta nova e Pix simulado, até o pedido ficar PAGO.
+ * Devolve o e-mail do cliente, o número e o caminho do pedido.
+ */
+export async function buyWithPix(page: Page, name = "Cliente Teste") {
+  await addToCart(page, "2");
+  await page.goto("/clientzone/checkout");
+  const email = uniqueEmail("compra");
+  await page.getByLabel("Nome").fill(name);
+  await page.getByLabel("E-mail").fill(email);
+  await page.getByLabel("Senha").fill(PASSWORD);
+  await page.getByRole("button", { name: "Criar conta e continuar" }).click();
+  await expect(page.getByText(`Comprando como ${name}`)).toBeVisible();
+  await fillAddress(page);
+  await page.getByRole("button", { name: "Finalizar compra" }).click();
+  // Cria o pedido e a cobrança Pix antes de redirecionar
+  await expect(page).toHaveURL(/\/clientzone\/conta\/pedidos\/[0-9a-f-]{36}$/, {
+    timeout: 15_000,
+  });
+  const heading = await page
+    .getByRole("heading", { name: /^Pedido #\d+$/ })
+    .textContent();
+  await page
+    .getByRole("button", { name: "Simular Pix pago (ambiente de teste)" })
+    .click();
+  await expect(orderStatus(page)).toHaveText("Pagamento confirmado", {
+    timeout: 20_000,
+  });
+  return {
+    email,
+    number: heading!.replace("Pedido ", ""),
+    path: new URL(page.url()).pathname,
+  };
+}

@@ -1,6 +1,10 @@
 import type { EventHandler } from "@/shared/events";
 import type { Mailer } from "@/shared/mail";
-import { orderStatusEmail, paymentRejectedEmail } from "../domain/templates";
+import {
+  orderShippedEmail,
+  orderStatusEmail,
+  paymentRejectedEmail,
+} from "../domain/templates";
 import type { NotificationLog } from "./ports";
 
 /** Payload de `pedido.status_alterado` v1 (módulo ordering). */
@@ -23,6 +27,18 @@ interface PagamentoRecusadoV1 {
   name: string;
   status: string;
   statusDetail: string | null;
+}
+
+/** Payload de `pedido.enviado` v1 (módulo shipping). */
+interface PedidoEnviadoV1 {
+  orderId: string;
+  orderNumber: number;
+  customerId: string;
+  email: string;
+  name: string;
+  service: string;
+  trackingCode: string;
+  trackingUrl: string;
 }
 
 interface Deps {
@@ -68,6 +84,38 @@ export function makeOrderStatusEmailHandler(
         template: `pedido_${p.to.toLowerCase()}`,
       });
       if (isNew) await deps.mailer.send({ to: p.email, ...email });
+    },
+  };
+}
+
+/** Pacote postado: o cliente recebe o código de rastreio. */
+export function makeOrderShippedEmailHandler(
+  deps: Deps,
+): EventHandler<PedidoEnviadoV1> {
+  return {
+    name: "notification.pedido_enviado",
+    eventType: "pedido.enviado",
+    async handle(event, manager) {
+      assertV1(event);
+      const p = event.payload;
+      const isNew = await deps.log.register(manager, {
+        userId: p.customerId,
+        eventId: event.id,
+        channel: "email",
+        template: "pedido_enviado",
+      });
+      if (!isNew) return;
+      await deps.mailer.send({
+        to: p.email,
+        ...orderShippedEmail({
+          name: p.name,
+          number: p.orderNumber,
+          service: p.service,
+          trackingCode: p.trackingCode,
+          trackingUrl: p.trackingUrl,
+          orderUrl: orderUrl(deps.siteUrl, p.orderId),
+        }),
+      });
     },
   };
 }

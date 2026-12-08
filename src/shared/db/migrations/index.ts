@@ -7,6 +7,10 @@ import { CreatePricing1796595907696 } from "./1796595907696-CreatePricing";
 import { CreateShipping1796596113538 } from "./1796596113538-CreateShipping";
 import { CreateCart1796596258195 } from "./1796596258195-CreateCart";
 import { CreateOrderingAndPayment1796665488683 } from "./1796665488683-CreateOrderingAndPayment";
+import { AddOrderInvoice1796731360343 } from "./1796731360343-AddOrderInvoice";
+import { AddOrderCheckoutKey1796734238325 } from "./1796734238325-AddOrderCheckoutKey";
+import { CreateProduction1796734538939 } from "./1796734538939-CreateProduction";
+import { AddExpedition1796737790104 } from "./1796737790104-AddExpedition";
 
 // Registre aqui cada migração gerada, em ordem cronológica.
 // A lista explícita funciona igual no Next.js, no worker, na CLI e nos testes.
@@ -19,4 +23,8 @@ export const migrations: MixedList<string | (new () => unknown)> = [
   CreateShipping1796596113538,
   CreateCart1796596258195,
   CreateOrderingAndPayment1796665488683,
+  AddOrderInvoice1796731360343,
+  AddOrderCheckoutKey1796734238325,
+  CreateProduction1796734538939,
+  AddExpedition1796737790104,
 ];

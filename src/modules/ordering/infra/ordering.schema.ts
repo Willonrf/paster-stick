@@ -19,8 +19,13 @@ export interface OrderRow {
   shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentId: string | null;
+  checkoutKey: string | null;
   expiresAt: Date;
   paidAt: Date | null;
+  invoiceNumber: string | null;
+  invoiceKey: string | null;
+  invoicedAt: Date | null;
+  trackingCode: string | null;
   createdAt: Date;
   updatedAt: Date;
   version: number;
@@ -78,8 +83,20 @@ export const OrderSchema = new EntitySchema<OrderRow>({
     shippingAddress: { type: "jsonb", name: "shipping_address" },
     paymentMethod: { type: "text", name: "payment_method" },
     paymentId: { type: "uuid", name: "payment_id", nullable: true },
+    // Chave do formulário do checkout: o reenvio devolve o mesmo pedido
+    checkoutKey: { type: "uuid", name: "checkout_key", nullable: true },
     expiresAt: { type: "timestamptz", name: "expires_at" },
     paidAt: { type: "timestamptz", name: "paid_at", nullable: true },
+    // NF-e registrada à mão no /adm (porta InvoiceIssuer, adapter manual)
+    invoiceNumber: { type: "text", name: "invoice_number", nullable: true },
+    invoiceKey: {
+      type: "text",
+      name: "invoice_key",
+      nullable: true,
+      unique: true,
+    },
+    invoicedAt: { type: "timestamptz", name: "invoiced_at", nullable: true },
+    trackingCode: { type: "text", name: "tracking_code", nullable: true },
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },
     updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
     // Concorrência otimista: UPDATE … WHERE version = :lida (ver repositório)
@@ -95,15 +112,26 @@ export const OrderSchema = new EntitySchema<OrderRow>({
       name: "CHK_orders_totals",
       expression: `"subtotal_cents" >= 0 AND "shipping_cents" >= 0 AND "discount_cents" BETWEEN 0 AND "subtotal_cents" AND "total_cents" = "subtotal_cents" - "discount_cents" + "shipping_cents"`,
     },
+    {
+      // Nota fiscal registrada por inteiro (número, chave e data) ou nada
+      name: "CHK_orders_invoice",
+      expression: `("invoice_number" IS NULL) = ("invoice_key" IS NULL) AND ("invoice_key" IS NULL) = ("invoiced_at" IS NULL)`,
+    },
   ],
   indices: [
     { name: "IDX_orders_customer", columns: ["customerId", "createdAt"] },
+    {
+      name: "UQ_orders_checkout_key",
+      columns: ["customerId", "checkoutKey"],
+      unique: true,
+    },
     {
       name: "IDX_orders_awaiting_payment",
       columns: ["expiresAt"],
       where: `"status" IN ('CRIADO', 'AGUARDANDO_PAGAMENTO')`,
     },
     { name: "IDX_orders_paid_at", columns: ["paidAt"] },
+    { name: "IDX_orders_status", columns: ["status", "createdAt"] },
   ],
 });
 

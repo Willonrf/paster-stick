@@ -4,8 +4,10 @@ import { OrderConflictError, OrderError } from "../domain/errors";
 import { transition, type Order } from "../domain/order";
 import type { OrderStatus } from "../domain/status";
 import {
+  PEDIDO_FATURADO,
   PEDIDO_PAGO,
   PEDIDO_STATUS_ALTERADO,
+  type PedidoFaturadoV1,
   type PedidoPagoV1,
   type PedidoStatusAlteradoV1,
 } from "../events";
@@ -25,7 +27,9 @@ export async function changeStatus(
     reason?: string | null;
     at: Date;
     /** Campos que mudam junto (ex.: paidAt e paymentId no PAGO). */
-    patch?: Partial<Pick<Order, "paidAt" | "paymentId">>;
+    patch?: Partial<
+      Pick<Order, "paidAt" | "paymentId" | "invoice" | "trackingCode">
+    >;
   },
 ): Promise<Order> {
   const { order: next, change } = transition(order, to, context);
@@ -67,6 +71,32 @@ export async function changeStatus(
       version: 1,
       aggregateId: order.id,
       payload: paid,
+    });
+  }
+  if (to === "FATURADO") {
+    if (!updated.invoice) throw new OrderError("Nota fiscal não informada.");
+    const invoiced: PedidoFaturadoV1 = {
+      orderId: order.id,
+      number: order.number,
+      customerId: order.customerId,
+      invoiceNumber: updated.invoice.number,
+      items: order.items.map((item) => ({
+        sku: item.sku,
+        productId: item.productId,
+        productName: item.productName,
+        size: item.size,
+        material: item.material,
+        quantity: item.quantity,
+        totalCents: item.totalCents,
+        artistId: item.artistId,
+        commissionBps: item.commissionBps,
+      })),
+    };
+    events.push({
+      type: PEDIDO_FATURADO,
+      version: 1,
+      aggregateId: order.id,
+      payload: invoiced,
     });
   }
   await deps.events.publish(manager, events);

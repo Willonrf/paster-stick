@@ -12,17 +12,32 @@ interface PagamentoV1 {
   amountCents: number;
 }
 
-/** A saga da compra do lado do pedido: reage aos eventos do pagamento. */
+/** Payload de `impressao.*` v1 (publicados pelo módulo production). */
+interface ImpressaoV1 {
+  orderId: string;
+  actorId: string;
+  /** Só em `impressao.concluida`: todos os itens do pedido prontos. */
+  orderCompleted?: boolean;
+}
+
+/** Payload de `pedido.enviado` v1 (publicado pelo módulo shipping). */
+interface PedidoEnviadoV1 {
+  orderId: string;
+  trackingCode: string;
+  actorId: string;
+}
+
+/** A saga da compra do lado do pedido: reage ao pagamento, à produção e ao envio. */
 export function makeOrderingHandlers(deps: {
   repository: OrderRepository;
   events: EventBus;
   now?: () => Date;
-}): EventHandler<PagamentoV1>[] {
+}): EventHandler<PagamentoV1 | ImpressaoV1>[] {
   const clock = deps.now ?? (() => new Date());
 
   async function load(
     manager: EntityManager,
-    event: { version: number; type: string; payload: PagamentoV1 },
+    event: { version: number; type: string; payload: { orderId: string } },
   ) {
     if (event.version !== 1) {
       throw new Error(`${event.type} v${event.version} não suportado`);
@@ -41,7 +56,23 @@ export function makeOrderingHandlers(deps: {
         })
       : order;
 
-  return [
+  /**
+   * FATURADO → EM_PRODUCAO quando o primeiro item vai para a impressora; nos
+   * demais status (já em produção, ou cancelado no meio), nada muda.
+   */
+  const startProduction = async (
+    manager: EntityManager,
+    order: Order,
+    actorId: string,
+  ) =>
+    order.status === "FATURADO"
+      ? changeStatus(deps, manager, order, "EM_PRODUCAO", {
+          actorId,
+          at: clock(),
+        })
+      : order;
+
+  const handlers: EventHandler<PagamentoV1>[] = [
     {
       name: "ordering.cobranca_gerada",
       eventType: "pagamento.criado",
@@ -91,4 +122,54 @@ export function makeOrderingHandlers(deps: {
       },
     },
   ];
+
+  const production: EventHandler<ImpressaoV1>[] = [
+    {
+      name: "ordering.producao_iniciada",
+      eventType: "impressao.iniciada",
+      async handle(event, manager) {
+        const order = await load(manager, event);
+        await startProduction(manager, order, event.payload.actorId);
+      },
+    },
+    {
+      name: "ordering.producao_concluida",
+      eventType: "impressao.concluida",
+      async handle(event, manager) {
+        if (!event.payload.orderCompleted) return;
+        const order = await load(manager, event);
+        // A ordem de entrega dos eventos não é garantida: passa por EM_PRODUCAO
+        const started = await startProduction(
+          manager,
+          order,
+          event.payload.actorId,
+        );
+        if (started.status !== "EM_PRODUCAO") return; // cancelado, ou já pronto
+        await changeStatus(deps, manager, started, "PRONTO_PARA_ENVIO", {
+          actorId: event.payload.actorId,
+          reason: "Todos os adesivos impressos e conferidos.",
+          at: clock(),
+        });
+      },
+    },
+  ];
+
+  const shipping: EventHandler<PedidoEnviadoV1> = {
+    name: "ordering.pedido_enviado",
+    eventType: "pedido.enviado",
+    async handle(event, manager) {
+      const order = await load(manager, event);
+      const { trackingCode, actorId } = event.payload;
+      if (order.trackingCode === trackingCode) return; // já aplicado
+      await changeStatus(deps, manager, order, "ENVIADO", {
+        actorId,
+        at: clock(),
+        patch: { trackingCode },
+      });
+    },
+  };
+
+  return [...handlers, ...production, shipping] as EventHandler<
+    PagamentoV1 | ImpressaoV1
+  >[];
 }

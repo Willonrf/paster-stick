@@ -255,8 +255,9 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                              |
 | `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente) |
 | `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)               |
+| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                           |
 | `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)      |
-| `pedido.enviado`         | shipping      | ordering, notification (com rastreio)                       |
+| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)    |
 | `pedido.cancelado`       | ordering      | payment (reembolso), payout (estorno), production           |
 | `arte.enviada`           | curation      | notification (equipe), audit                                |
 | `arte.status_alterado`   | curation      | notification (artista)                                      |
@@ -303,28 +304,42 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
                    └──► EXPIRADO      └──► REEMBOLSADO
 ```
 
-| Transição                       | Quem dispara                        | Regra                                                   |
-| ------------------------------- | ----------------------------------- | ------------------------------------------------------- |
-| CRIADO → AGUARDANDO_PAGAMENTO   | Sistema, ao gerar cobrança          | Total recalculado no servidor                           |
-| AGUARDANDO_PAGAMENTO → PAGO     | Webhook verificado                  | Idempotente pelo ID do pagamento                        |
-| AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado (worker, a cada 1 min) | Pix 30 min + 5 min de folga; também CRIADO sem cobrança |
-| PAGO → FATURADO                 | Admin (registro de NF-e)            | Só aqui o pedido vira **pedido de impressão**           |
-| FATURADO → EM_PRODUCAO          | Admin (quadro de produção)          | Cria um `print_job` por item                            |
-| EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                       | Todos os `print_jobs` concluídos                        |
-| PRONTO_PARA_ENVIO → ENVIADO     | Admin                               | Exige código de rastreio                                |
-| ENVIADO → ENTREGUE              | Admin ou webhook da transportadora  |                                                         |
-| \* → CANCELADO                  | Cliente ou admin                    | Permitido até FATURADO; se pago, dispara reembolso      |
-| PAGO/FATURADO → REEMBOLSADO     | Admin                               | Estorno via Mercado Pago, com motivo                    |
+| Transição                       | Quem dispara                               | Regra                                                   |
+| ------------------------------- | ------------------------------------------ | ------------------------------------------------------- |
+| CRIADO → AGUARDANDO_PAGAMENTO   | Sistema, ao gerar cobrança                 | Total recalculado no servidor                           |
+| AGUARDANDO_PAGAMENTO → PAGO     | Webhook verificado                         | Idempotente pelo ID do pagamento                        |
+| AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado (worker, a cada 1 min)        | Pix 30 min + 5 min de folga; também CRIADO sem cobrança |
+| PAGO → FATURADO                 | Admin (registro de NF-e)                   | Só aqui o pedido vira **pedido de impressão**           |
+| FATURADO → EM_PRODUCAO          | Equipe (quadro de produção)                | Primeiro item do pedido vai para IMPRIMINDO             |
+| EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                              | Todos os `print_jobs` concluídos                        |
+| PRONTO_PARA_ENVIO → ENVIADO     | Equipe (expedição, `pedido.enviado`)       | Exige código de rastreio                                |
+| ENVIADO → ENTREGUE              | Equipe (webhook da transportadora pós-MVP) | Confirmação na tela, com a `version` vista              |
+| \* → CANCELADO                  | Cliente ou admin                           | Permitido até FATURADO; se pago, dispara reembolso      |
+| PAGO/FATURADO → REEMBOLSADO     | Admin                                      | Estorno via Mercado Pago, com motivo                    |
 
 - Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` ficam nulos até a Sprint 6.
 - O checkout exige o carrinho sem itens indisponíveis, frete calculado e o CEP do endereço igual ao do frete. Criado o pedido, o carrinho é esvaziado e o cupom sai dele.
+- **Idempotência do checkout**: o formulário leva uma `checkoutKey` (UUID gerado ao renderizar o checkout), única por cliente em `orders` (`UQ_orders_checkout_key`, `INSERT … ON CONFLICT DO NOTHING`). Reenvio (duplo clique, duas abas, retry do navegador) devolve o pedido já criado, sem tocar no carrinho; se a criação falhar porque um envio concorrente com a mesma chave venceu, vale o pedido dele.
+- `/adm/pedidos`: ADMIN e OPERADOR_PRODUCAO leem (lista com busca por `#número`, nome ou e-mail e atalhos por status); transições só pela equipe com permissão, com confirmação na tela e a `version` que a pessoa viu (mudou no meio do caminho = recusa, sem gravar). Toda transição feita pela equipe grava o autor no histórico e em `audit_logs`.
+- NF-e (PAGO → FATURADO, só ADMIN): número + chave de acesso conferidos no adapter manual (44 dígitos, modelo 55, dígito verificador módulo 11, número igual ao da chave), uma nota por pedido. Publica `pedido.faturado` com os itens (base dos `print_jobs` e da comissão).
 - O cliente só lê os próprios pedidos e pagamentos (`getCustomerOrder`, `listOrderPayments`): pedido de outro cliente é tratado como inexistente (404).
 
 ### Produção
 
-- `print_job` só nasce do evento `pedido.faturado`.
+- `print_job` só nasce do evento `pedido.faturado` (um por item, único por pedido + posição: reentrega não duplica).
 - Etapas: `NA_FILA → IMPRIMINDO → CORTE_E_ACABAMENTO → CONFERENCIA → CONCLUIDO`; `FALHA` volta para `NA_FILA` com motivo (mede desperdício).
 - Quadro filtrável por material/tamanho (impressão em lote). Só a empresa move etapas; clientes e artistas apenas visualizam.
+- `/adm/producao` (ADMIN e OPERADOR_PRODUCAO): avança uma etapa por vez, sem pular a conferência; falha só em IMPRIMINDO, CORTE_E_ACABAMENTO ou CONFERENCIA, com motivo (3 a 300 caracteres), e conta em `failure_count`. Toda mudança vai para `print_job_history` e `audit_logs`, com a `version` vista no quadro. Concluídos ficam no quadro por 24 h.
+- Ligação com o pedido: o primeiro item que vai para IMPRIMINDO publica `impressao.iniciada` (FATURADO → EM_PRODUCAO); o último CONCLUIDO publica `impressao.concluida` com `orderCompleted` (os itens do pedido são travados com `FOR UPDATE`, então só o último vê todos concluídos) e o pedido vai a PRONTO_PARA_ENVIO. O handler aceita os eventos fora de ordem.
+
+### Expedição
+
+- Módulo `shipping`, tabela `shipments` (uma por pedido). Só pedido PRONTO_PARA_ENVIO é despachado, na página do pedido em `/adm/pedidos/[id]`.
+- **Etiqueta pelo sistema** (só ADMIN, porta `ShippingLabeler`, adapter Melhor Envio): carrinho (`/cart`, com a chave da NF-e, remetente CNPJ e destinatário CPF digitado na hora, que não é guardado) → pagamento com o saldo da carteira (`/shipment/checkout`) → geração → link de impressão. Cada passo é gravado assim que acontece; a nova tentativa consulta `GET /orders/{id}` (no sandbox o `/shipment/tracking` fica para trás: `pending` e sem rastreio com a etiqueta já paga) e continua de onde parou, **sem pagar duas vezes**. Uma trava (`locked_until`, 2 min) impede duas compras simultâneas. Carrinho vencido ou etiqueta cancelada no Melhor Envio recomeça a compra.
+- **Etiqueta comprada fora**: a equipe digita o código de rastreio (obrigatório). Com etiqueta do sistema, o código vazio usa o rastreio do Melhor Envio.
+- "Marcar como enviado" (ADMIN e OPERADOR_PRODUCAO) é um `UPDATE` condicional (dois cliques = um envio) que publica `pedido.enviado`: o pedido vai a ENVIADO com o `tracking_code` e o cliente recebe o e-mail com o rastreio (o e-mail genérico de status não sai para ENVIADO). ENTREGUE é confirmado pela equipe.
+- Remetente (nome, CNPJ, IE, contato, endereço) em `/adm/frete`, junto com o CEP de origem; sem ele a compra fica bloqueada.
+- Ambientes: sem token ou com `SHIPPING_QUOTER=tabela`, etiqueta **simulada** (R$ 12,34, rastreio `SM…BR`; proibida em produção). Token com URL do sandbox: compra no sandbox (saldo fictício). URL de produção: só compra com `VERCEL_ENV=production`; fora dele a compra é bloqueada e só o rastreio manual funciona. A confirmação na tela diz em qual dos modos a compra vai acontecer.
 
 ### Curadoria de artes
 
@@ -493,9 +508,9 @@ Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao
 Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
 
 - [ ] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
-- [ ] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
-- [ ] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
-- [ ] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
+- [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
+- [x] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
+- [x] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
 - [ ] Cancelamento e reembolso via Mercado Pago (saga de compensação)
 - [ ] `/adm/auditoria` e visualização da dead letter da fila
 - [ ] E2E: pedido percorrendo todo o ciclo no `/adm`
@@ -525,7 +540,9 @@ Objetivo: MVP em produção.
 - [ ] `/creatorzone`: vendas, extrato e repasses
 - [ ] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
-- [ ] Endurecimento: cabeçalhos de segurança, rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
+- [ ] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`, ainda ausentes no `next.config.ts`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
+- [ ] Bloqueio progressivo no login por senha, por conta (hoje só há o rate limit por janela, e só em produção; o 2FA já bloqueia sozinho)
+- [ ] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)
 - [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado
 - [ ] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine
 

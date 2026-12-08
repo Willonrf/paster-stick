@@ -6,6 +6,7 @@ import type { OrderStatus } from "./domain/status";
 export const PEDIDO_CRIADO = "pedido.criado";
 export const PEDIDO_STATUS_ALTERADO = "pedido.status_alterado";
 export const PEDIDO_PAGO = "pedido.pago";
+export const PEDIDO_FATURADO = "pedido.faturado";
 
 export interface PedidoCriadoV1 {
   orderId: string;
@@ -35,4 +36,27 @@ export interface PedidoPagoV1 {
   /** Cupom aplicado no pedido (o uso é gravado pelo pricing). */
   couponCode: string | null;
   paymentId: string;
+}
+
+/**
+ * Pago e com NF-e registrada: vira pedido de impressão (production cria um
+ * print_job por item) e gera o crédito pendente do artista (payout).
+ */
+export interface PedidoFaturadoV1 {
+  orderId: string;
+  number: number;
+  customerId: string;
+  invoiceNumber: string;
+  items: {
+    sku: string;
+    productId: string;
+    productName: string;
+    size: string;
+    material: string;
+    quantity: number;
+    /** Valor líquido do item (base da comissão). */
+    totalCents: Cents;
+    artistId: string | null;
+    commissionBps: number | null;
+  }[];
 }

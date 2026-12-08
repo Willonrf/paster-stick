@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -19,7 +19,20 @@ import {
   simulatePixPaid,
 } from "@/modules/payment";
 import { createCoupon, pricingHandlers } from "@/modules/pricing";
-import { updateShippingSettings } from "@/modules/shipping";
+import {
+  advancePrintJob,
+  failPrintJob,
+  getProductionBoard,
+  listOrderPrintJobs,
+  productionHandlers,
+} from "@/modules/production";
+import {
+  buyShippingLabel,
+  getOrderShipment,
+  markOrderShipped,
+  updateSender,
+  updateShippingSettings,
+} from "@/modules/shipping";
 import { dispatchBatch } from "@/shared/events";
 import { createMemoryMailer } from "@/shared/mail";
 import {
@@ -29,12 +42,17 @@ import {
 import {
   expireOverdueOrders,
   getCustomerOrder,
+  getOrderForAdmin,
+  listOrdersForAdmin,
+  registerInvoice,
   listCustomerOrders,
+  markOrderDelivered,
   orderingHandlers,
   placeOrder,
   topSellingProductIds,
   type ShippingAddress,
 } from ".";
+import { accessKeyCheckDigit } from "./domain/invoice";
 import { typeormOrderRepository } from "./infra/order.repository";
 
 // Fluxo da Sprint 4 pelas APIs públicas, com o gateway simulado e o worker
@@ -71,6 +89,7 @@ const handlers = () => [
   ...orderingHandlers(),
   ...paymentHandlers(),
   ...pricingHandlers(),
+  ...productionHandlers(),
 ];
 
 /** Roda o worker até a fila esvaziar; devolve as falhas. */
@@ -104,6 +123,7 @@ async function checkout(customer: CurrentUser, coupon?: string) {
     address,
     paymentMethod: "PIX",
     expectedTotalCents: totalCents,
+    checkoutKey: randomUUID(),
   });
 }
 
@@ -164,6 +184,7 @@ describe("compra com Pix", () => {
       address,
       paymentMethod: "PIX",
       expectedTotalCents: cart.pricing.price.totalCents,
+      checkoutKey: randomUUID(),
     });
     expect(order).toMatchObject({
       status: "CRIADO",
@@ -398,6 +419,7 @@ describe("regras do checkout", () => {
         address,
         paymentMethod: "PIX",
         expectedTotalCents: 0,
+        checkoutKey: randomUUID(),
       }),
     ).rejects.toThrow("carrinho está vazio");
     const { cartId, totalCents } = await readyCart(caio);
@@ -406,6 +428,7 @@ describe("regras do checkout", () => {
       cartId,
       address,
       paymentMethod: "PIX" as const,
+      checkoutKey: randomUUID(),
     };
     await expect(
       placeOrder({ ...base, expectedTotalCents: totalCents - 1 }),
@@ -424,6 +447,55 @@ describe("regras do checkout", () => {
     await expect(
       placeOrder({ ...base, customer: null as never, expectedTotalCents: 0 }),
     ).rejects.toMatchObject({ name: "AccessDeniedError" });
+  });
+});
+
+describe("idempotência do checkout", () => {
+  it("o mesmo envio repetido devolve o pedido já criado", async () => {
+    const lia = user("lia");
+    const { cartId, totalCents } = await readyCart(lia);
+    const input = {
+      customer: lia,
+      cartId,
+      address,
+      paymentMethod: "PIX" as const,
+      expectedTotalCents: totalCents,
+      checkoutKey: randomUUID(),
+    };
+    const first = await placeOrder(input);
+    // O carrinho já foi esvaziado: sem a chave, o reenvio daria "carrinho vazio"
+    expect((await placeOrder(input)).id).toBe(first.id);
+    expect(await listCustomerOrders(lia)).toHaveLength(1);
+    // Chave de outro cliente não abre o pedido dele
+    await expect(
+      placeOrder({ ...input, customer: user("outra") }),
+    ).rejects.toThrow("carrinho está vazio");
+    await expect(
+      placeOrder({ ...input, checkoutKey: "nao-e-uuid" }),
+    ).rejects.toThrow("Recarregue a página");
+  });
+
+  it("envios simultâneos com a mesma chave criam um pedido só", async () => {
+    const mel = user("mel");
+    const { cartId, totalCents } = await readyCart(mel);
+    const input = {
+      customer: mel,
+      cartId,
+      address,
+      paymentMethod: "PIX" as const,
+      expectedTotalCents: totalCents,
+      checkoutKey: randomUUID(),
+    };
+    const orders = await Promise.all(
+      Array.from({ length: 10 }, () => placeOrder(input)),
+    );
+    expect(new Set(orders.map((o) => o.id)).size).toBe(1);
+    expect(await listCustomerOrders(mel)).toHaveLength(1);
+    const events = await db.query(
+      `SELECT count(*)::int AS n FROM outbox_events WHERE type = 'pedido.criado' AND aggregate_id = $1`,
+      [orders[0].id],
+    );
+    expect(events[0].n).toBe(1);
   });
 });
 
@@ -449,11 +521,16 @@ describe("autorização (IDOR)", () => {
 });
 
 describe("expiração", () => {
+  // drain() conta falhas da fila inteira: o evento recusado de propósito no
+  // teste do valor pode voltar depois do backoff. Aqui vale o estado do pedido.
   it("expira o pedido sem pagamento e manda para a dead letter um Pix pago depois", async () => {
     const duda = user("duda");
     const order = await checkout(duda);
     await payWithPix(duda, order.id);
-    expect(await drain()).toBe(0);
+    await drain();
+    expect((await getCustomerOrder(duda, order.id))?.status).toBe(
+      "AGUARDANDO_PAGAMENTO",
+    );
     // Prazo vencido há mais que a folga
     await db.query(
       `UPDATE orders SET expires_at = now() - interval '10 minutes' WHERE id = $1`,
@@ -468,12 +545,14 @@ describe("expiração", () => {
       "AGUARDANDO_PAGAMENTO",
       "EXPIRADO",
     ]);
-    expect(await drain()).toBe(0);
+    await drain();
     expect(sentTo(duda.email)).toContain(
       `Pedido #${order.number}: pedido expirado`,
     );
     await simulatePixPaid(duda, order.id);
-    expect(await drain()).toBe(1);
+    // ≥ 1: o evento recusado de propósito no teste do valor pode ser
+    // tentado de novo aqui, depois do backoff
+    expect(await drain()).toBeGreaterThanOrEqual(1);
     const [row] = await db.query(
       `SELECT last_error FROM outbox_events WHERE type = 'pagamento.aprovado' AND processed_at IS NULL`,
     );
@@ -487,5 +566,569 @@ describe("concorrência otimista", () => {
     const stale = { ...order, status: "CANCELADO" as const };
     expect(await typeormOrderRepository.update(db.manager, order)).toBe(true);
     expect(await typeormOrderRepository.update(db.manager, stale)).toBe(false);
+  });
+});
+
+describe("operação no /adm", () => {
+  const operador = user("operador", ["OPERADOR_PRODUCAO"]);
+  /** Chave de NF-e válida (modelo 55) para o número `n`. */
+  const nfe = (n: number) => {
+    const first43 = `43261212345678000195550010${String(n).padStart(8, "0")}112345678`;
+    return { number: String(n), key: first43 + accessKeyCheckDigit(first43) };
+  };
+
+  async function paidOrder(customer: CurrentUser) {
+    const order = await checkout(customer);
+    await payWithPix(customer, order.id);
+    await simulatePixPaid(customer, order.id);
+    // Sem contar falhas: eventos recusados de propósito nos testes acima
+    // voltam a ser tentados depois do backoff
+    await drain();
+    const paid = (await getOrderForAdmin(admin, order.id))!;
+    expect(paid.status).toBe("PAGO");
+    return paid;
+  }
+
+  it("lista com busca por número, cliente e status", async () => {
+    const fabi = user("fabi");
+    const order = await paidOrder(fabi);
+    const byNumber = await listOrdersForAdmin(operador, {
+      status: null,
+      query: `#${order.number}`,
+      page: 1,
+    });
+    expect(byNumber.rows.map((r) => r.id)).toEqual([order.id]);
+    expect(byNumber.rows[0]).toMatchObject({
+      customerEmail: fabi.email,
+      quantity: 10,
+      paymentMethod: "PIX",
+    });
+    const byEmail = await listOrdersForAdmin(admin, {
+      status: "PAGO",
+      query: "FABI@",
+      page: 1,
+    });
+    expect(byEmail.total).toBe(1);
+    expect(byEmail.byStatus.PAGO).toBe(1);
+    // % e _ na busca são literais, não curingas
+    expect(
+      (await listOrdersForAdmin(admin, { status: null, query: "%", page: 1 }))
+        .total,
+    ).toBe(0);
+    const all = await listOrdersForAdmin(admin, {
+      status: null,
+      query: "",
+      page: 1,
+    });
+    expect(all.total).toBe(
+      Object.values(all.byStatus).reduce((a, b) => a + (b ?? 0), 0),
+    );
+  });
+
+  it("registra a NF-e: PAGO → FATURADO com evento, auditoria e e-mail", async () => {
+    const gabi = user("gabi");
+    const order = await paidOrder(gabi);
+    const invoice = nfe(order.number);
+    await expect(
+      registerInvoice(admin, {
+        orderId: order.id,
+        version: order.version,
+        ...invoice,
+        number: String(order.number + 1),
+      }),
+    ).rejects.toThrow("não confere com a chave");
+    await expect(
+      registerInvoice(admin, {
+        orderId: order.id,
+        version: order.version - 1,
+        ...invoice,
+      }),
+    ).rejects.toMatchObject({ name: "OrderConflictError" });
+
+    const invoiced = await registerInvoice(admin, {
+      orderId: order.id,
+      version: order.version,
+      ...invoice,
+    });
+    expect(invoiced).toMatchObject({
+      status: "FATURADO",
+      invoice: { number: invoice.number, key: invoice.key },
+    });
+    const detail = await getOrderForAdmin(operador, order.id);
+    expect(detail?.history.at(-1)).toMatchObject({
+      from: "PAGO",
+      to: "FATURADO",
+      actorId: admin.id,
+      reason: `NF-e nº ${invoice.number}`,
+    });
+    const [event] = await db.query(
+      `SELECT payload FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(event.payload).toMatchObject({
+      orderId: order.id,
+      invoiceNumber: invoice.number,
+      items: [expect.objectContaining({ sku: SKU, quantity: 10 })],
+    });
+    const [audit] = await db.query(
+      `SELECT actor_id, after FROM audit_logs WHERE action = 'ordering.nota_fiscal_registrada' AND entity_id = $1`,
+      [order.id],
+    );
+    expect(audit).toMatchObject({
+      actor_id: admin.id,
+      after: { status: "FATURADO", invoiceKey: invoice.key },
+    });
+    await drain();
+    expect(sentTo(gabi.email)).toContain(
+      `Pedido #${order.number}: nota fiscal emitida`,
+    );
+    // Não fatura duas vezes nem reaproveita a mesma nota em outro pedido
+    await expect(
+      registerInvoice(admin, {
+        orderId: order.id,
+        version: invoiced.version,
+        ...invoice,
+      }),
+    ).rejects.toThrow("Só pedidos com pagamento confirmado");
+    const other = await paidOrder(gabi);
+    await expect(
+      registerInvoice(admin, {
+        orderId: other.id,
+        version: other.version,
+        number: invoice.number,
+        key: invoice.key,
+      }),
+    ).rejects.toThrow("já está registrada em outro pedido");
+  });
+
+  it("só a equipe vê; só o ADMIN fatura", async () => {
+    const hana = user("hana");
+    const order = await paidOrder(hana);
+    const filters = { status: null, query: "", page: 1 };
+    await expect(listOrdersForAdmin(hana, filters)).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+    await expect(getOrderForAdmin(hana, order.id)).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+    const semDoisFatores = { ...admin, twoFactorEnabled: false };
+    await expect(
+      getOrderForAdmin(semDoisFatores, order.id),
+    ).rejects.toMatchObject({ reason: "two-factor" });
+    await expect(
+      registerInvoice(operador, {
+        orderId: order.id,
+        version: order.version,
+        ...nfe(order.number),
+      }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+    expect(await getOrderForAdmin(admin, "nao-e-uuid")).toBeNull();
+  });
+});
+
+describe("produção", () => {
+  const operador = user("operador-producao", ["OPERADOR_PRODUCAO"]);
+  const nfe = (n: number) => {
+    const first43 = `43261212345678000195550010${String(n).padStart(8, "0")}112345678`;
+    return { number: String(n), key: first43 + accessKeyCheckDigit(first43) };
+  };
+
+  /** Pedido pago e faturado, com os print_jobs criados pelo worker. */
+  async function invoicedOrder(customer: CurrentUser) {
+    const order = await checkout(customer);
+    await payWithPix(customer, order.id);
+    await simulatePixPaid(customer, order.id);
+    await drain();
+    const paid = (await getOrderForAdmin(admin, order.id))!;
+    await registerInvoice(admin, {
+      orderId: order.id,
+      version: paid.version,
+      ...nfe(order.number),
+    });
+    await drain();
+    return order;
+  }
+
+  const status = async (id: string) =>
+    (await getOrderForAdmin(admin, id))?.status;
+
+  it("pedido.faturado cria um trabalho por item, de forma idempotente", async () => {
+    const order = await invoicedOrder(user("ivo"));
+    const jobs = await listOrderPrintJobs(operador, order.id);
+    expect(jobs).toEqual([
+      expect.objectContaining({
+        orderNumber: order.number,
+        sku: SKU,
+        quantity: 10,
+        stage: "NA_FILA",
+        size: "8x8",
+        material: "VINIL_BRILHO",
+      }),
+    ]);
+    // Reentrega do evento (at-least-once) não duplica
+    await db.query(
+      `DELETE FROM processed_events WHERE handler = 'production.criar_impressoes'`,
+    );
+    await db.query(
+      `UPDATE outbox_events SET processed_at = NULL, available_at = now() - interval '1 minute' WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    await drain();
+    const [redelivered] = await db.query(
+      `SELECT processed_at, last_error FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(redelivered).toMatchObject({
+      processed_at: expect.any(Date),
+      last_error: null,
+    });
+    expect(await listOrderPrintJobs(operador, order.id)).toHaveLength(1);
+  });
+
+  it("percorre as etapas: EM_PRODUCAO no início, PRONTO_PARA_ENVIO na conclusão", async () => {
+    const juca = user("juca");
+    const order = await invoicedOrder(juca);
+    let [job] = await listOrderPrintJobs(operador, order.id);
+    const move = async (to: Parameters<typeof advancePrintJob>[1]["to"]) => {
+      job = await advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version,
+        to,
+      });
+      await drain();
+    };
+
+    await move("IMPRIMINDO");
+    expect(await status(order.id)).toBe("EM_PRODUCAO");
+    // Falha: volta para a fila com motivo, sem mexer no pedido
+    job = await failPrintJob(operador, {
+      jobId: job.id,
+      version: job.version,
+      reason: "Cor fora do padrão",
+    });
+    expect(job).toMatchObject({
+      stage: "NA_FILA",
+      failureCount: 1,
+      lastFailureReason: "Cor fora do padrão",
+    });
+    await expect(
+      advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version - 1,
+        to: "IMPRIMINDO",
+      }),
+    ).rejects.toThrow("movido por outra pessoa");
+    await expect(
+      advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version,
+        to: "CONFERENCIA",
+      }),
+    ).rejects.toThrow("recarregue o quadro");
+
+    await move("IMPRIMINDO");
+    await move("CORTE_E_ACABAMENTO");
+    await move("CONFERENCIA");
+    expect(await status(order.id)).toBe("EM_PRODUCAO");
+    await move("CONCLUIDO");
+    expect(await status(order.id)).toBe("PRONTO_PARA_ENVIO");
+    expect(job.completedAt).toBeInstanceOf(Date);
+
+    const history = await db.query(
+      `SELECT from_stage, to_stage, reason FROM print_job_history WHERE print_job_id = $1 ORDER BY at, id`,
+      [job.id],
+    );
+    expect(history).toContainEqual({
+      from_stage: "IMPRIMINDO",
+      to_stage: "FALHA",
+      reason: "Cor fora do padrão",
+    });
+    const audits = await db.query(
+      `SELECT action FROM audit_logs WHERE entity_id = $1`,
+      [job.id],
+    );
+    expect(audits).toHaveLength(6);
+    expect(sentTo(juca.email)).toEqual(
+      expect.arrayContaining([
+        `Pedido #${order.number}: seu pedido está em produção`,
+        `Pedido #${order.number}: pedido pronto para envio`,
+      ]),
+    );
+  });
+
+  it("quadro filtra por material e tamanho; só a equipe acessa", async () => {
+    const order = await invoicedOrder(user("kika"));
+    const filtered = await getProductionBoard(operador, {
+      material: "VINIL_BRILHO",
+      size: "8x8",
+    });
+    expect(
+      filtered.find((c) => c.stage === "NA_FILA")?.jobs.map((j) => j.orderId),
+    ).toContain(order.id);
+    const other = await getProductionBoard(admin, {
+      material: "HOLOGRAFICO",
+      size: null,
+    });
+    expect(other.flatMap((c) => c.jobs)).toEqual([]);
+
+    const [job] = await listOrderPrintJobs(admin, order.id);
+    const cliente = user("kika");
+    await expect(
+      getProductionBoard(cliente, { material: null, size: null }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+    await expect(
+      advancePrintJob(cliente, {
+        jobId: job.id,
+        version: job.version,
+        to: "IMPRIMINDO",
+      }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+    await expect(
+      failPrintJob(user("artista", ["ARTISTA"]), {
+        jobId: job.id,
+        version: job.version,
+        reason: "teste",
+      }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+  });
+});
+
+describe("expedição", () => {
+  const operador = user("operador-expedicao", ["OPERADOR_PRODUCAO"]);
+  const CPF = "529.982.247-25";
+  const nfe = (n: number) => {
+    const first43 = `43261212345678000195550020${String(n).padStart(8, "0")}112345678`;
+    return { number: String(n), key: first43 + accessKeyCheckDigit(first43) };
+  };
+
+  /** Pedido faturado e com a produção concluída: PRONTO_PARA_ENVIO. */
+  async function readyOrder(customer: CurrentUser) {
+    const order = await checkout(customer);
+    await payWithPix(customer, order.id);
+    await simulatePixPaid(customer, order.id);
+    await drain();
+    const paid = (await getOrderForAdmin(admin, order.id))!;
+    await registerInvoice(admin, {
+      orderId: order.id,
+      version: paid.version,
+      ...nfe(order.number),
+    });
+    await drain();
+    let [job] = await listOrderPrintJobs(operador, order.id);
+    for (const to of [
+      "IMPRIMINDO",
+      "CORTE_E_ACABAMENTO",
+      "CONFERENCIA",
+      "CONCLUIDO",
+    ] as const) {
+      job = await advancePrintJob(operador, {
+        jobId: job.id,
+        version: job.version,
+        to,
+      });
+      await drain();
+    }
+    return order;
+  }
+
+  const current = async (id: string) => (await getOrderForAdmin(admin, id))!;
+
+  beforeAll(async () => {
+    await updateSender(admin, {
+      name: "Paster Stick",
+      companyDocument: "11.222.333/0001-81",
+      stateRegister: null,
+      phone: "(11) 91234-5678",
+      email: "envios@exemplo.com",
+      street: "Av. Paulista",
+      number: "1000",
+      complement: null,
+      district: "Bela Vista",
+      city: "São Paulo",
+      state: "SP",
+    });
+  });
+
+  it("compra a etiqueta, envia com o rastreio e confirma a entrega", async () => {
+    const lia = user("lia");
+    const order = await readyOrder(lia);
+    const label = await buyShippingLabel(admin, {
+      orderId: order.id,
+      recipientDocument: CPF,
+      recipientPhone: "",
+    });
+    expect(label).toMatchObject({
+      provider: "simulado",
+      status: "ETIQUETA_GERADA",
+      priceCents: 1234,
+      labelUrl: expect.stringMatching(/^https:/),
+    });
+    // Repetir a compra não paga de novo
+    const again = await buyShippingLabel(admin, {
+      orderId: order.id,
+      recipientDocument: CPF,
+      recipientPhone: "",
+    });
+    expect(again.providerShipmentId).toBe(label.providerShipmentId);
+
+    // Sem digitar o código, vale o rastreio da transportadora
+    const code = await markOrderShipped(operador, {
+      orderId: order.id,
+      trackingCode: "",
+    });
+    expect(code).toMatch(/^SM\d{9}BR$/);
+    await drain();
+    const shipped = await current(order.id);
+    expect(shipped).toMatchObject({ status: "ENVIADO", trackingCode: code });
+    await expect(
+      markOrderShipped(operador, { orderId: order.id, trackingCode: code }),
+    ).rejects.toThrow("prontos para envio");
+
+    // pedido.enviado reentregue não muda nada
+    await db.query(
+      `DELETE FROM processed_events WHERE handler = 'ordering.pedido_enviado'`,
+    );
+    await db.query(
+      `UPDATE outbox_events SET processed_at = NULL, available_at = now() - interval '1 minute' WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    await drain();
+    const [redelivered] = await db.query(
+      `SELECT processed_at, last_error FROM outbox_events WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(redelivered).toMatchObject({
+      processed_at: expect.any(Date),
+      last_error: null,
+    });
+    expect((await current(order.id)).version).toBe(shipped.version);
+
+    await expect(
+      markOrderDelivered(operador, {
+        orderId: order.id,
+        version: shipped.version - 1,
+      }),
+    ).rejects.toThrow();
+    await markOrderDelivered(operador, {
+      orderId: order.id,
+      version: shipped.version,
+    });
+    await drain();
+    expect((await current(order.id)).status).toBe("ENTREGUE");
+    await expect(
+      markOrderDelivered(operador, {
+        orderId: order.id,
+        version: shipped.version + 1,
+      }),
+    ).rejects.toThrow("Só pedidos enviados");
+
+    const emails = mailer.sent.filter((m) => m.to === lia.email);
+    const shippedEmail = emails.find(
+      (m) => m.subject === `Pedido #${order.number}: pedido enviado`,
+    );
+    expect(shippedEmail?.text).toContain(`Código de rastreio: ${code}`);
+    expect(sentTo(lia.email)).toContain(
+      `Pedido #${order.number}: pedido entregue`,
+    );
+    expect(
+      sentTo(lia.email).filter((s) => s.endsWith("pedido enviado")),
+    ).toHaveLength(1);
+    const audits = await db.query(
+      `SELECT action FROM audit_logs WHERE entity_id = $1`,
+      [order.id],
+    );
+    expect(audits.map((a: { action: string }) => a.action)).toEqual(
+      expect.arrayContaining([
+        "shipping.etiqueta_comprada",
+        "shipping.pedido_enviado",
+        "ordering.entrega_confirmada",
+      ]),
+    );
+  });
+
+  it("etiqueta comprada fora: rastreio digitado e obrigatório", async () => {
+    const order = await readyOrder(user("mel"));
+    await expect(
+      markOrderShipped(operador, { orderId: order.id, trackingCode: "" }),
+    ).rejects.toThrow("Informe o código de rastreio");
+    await expect(
+      markOrderShipped(operador, { orderId: order.id, trackingCode: "123" }),
+    ).rejects.toThrow("Código de rastreio inválido");
+    // Dois cliques ao mesmo tempo: um só envio
+    const results = await Promise.allSettled([
+      markOrderShipped(operador, {
+        orderId: order.id,
+        trackingCode: "ab 123456789 br",
+      }),
+      markOrderShipped(operador, {
+        orderId: order.id,
+        trackingCode: "AB123456789BR",
+      }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    await drain();
+    expect(await current(order.id)).toMatchObject({
+      status: "ENVIADO",
+      trackingCode: "AB123456789BR",
+    });
+    expect(await getOrderShipment(operador, order.id)).toMatchObject({
+      provider: "manual",
+      status: "ENVIADA",
+      trackingCode: "AB123456789BR",
+    });
+    const events = await db.query(
+      `SELECT 1 FROM outbox_events WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(events).toHaveLength(1);
+  });
+
+  it("só pedido pronto, com CPF válido; etiqueta só pelo ADMIN", async () => {
+    const nina = user("nina");
+    const paid = await checkout(nina);
+    await expect(
+      buyShippingLabel(admin, {
+        orderId: paid.id,
+        recipientDocument: CPF,
+        recipientPhone: "",
+      }),
+    ).rejects.toThrow("prontos para envio");
+    await expect(
+      markOrderShipped(admin, { orderId: randomUUID(), trackingCode: "" }),
+    ).rejects.toThrow("Pedido não encontrado");
+
+    const order = await readyOrder(nina);
+    await expect(
+      buyShippingLabel(admin, {
+        orderId: order.id,
+        recipientDocument: "111.111.111-11",
+        recipientPhone: "",
+      }),
+    ).rejects.toThrow("CPF do destinatário inválido");
+    await expect(
+      buyShippingLabel(admin, {
+        orderId: order.id,
+        recipientDocument: CPF,
+        recipientPhone: "123",
+      }),
+    ).rejects.toThrow("Telefone do destinatário");
+    await expect(
+      buyShippingLabel(operador, {
+        orderId: order.id,
+        recipientDocument: CPF,
+        recipientPhone: "",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      markOrderShipped(nina, {
+        orderId: order.id,
+        trackingCode: "AB123456789BR",
+      }),
+    ).rejects.toThrow();
+    await expect(getOrderShipment(nina, order.id)).rejects.toThrow();
+    await expect(
+      markOrderDelivered(nina, { orderId: order.id, version: 1 }),
+    ).rejects.toThrow();
+    expect(await getOrderShipment(operador, "x")).toBeNull();
   });
 });

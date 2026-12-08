@@ -2,6 +2,7 @@ import { notificationHandlers } from "@/modules/notification";
 import { orderingHandlers } from "@/modules/ordering";
 import { paymentHandlers } from "@/modules/payment";
 import { pricingHandlers } from "@/modules/pricing";
+import { productionHandlers } from "@/modules/production";
 import type { EventHandler } from "@/shared/events";
 import { mailerFromEnv } from "@/shared/mail";
 
@@ -14,4 +15,5 @@ export const handlers: EventHandler[] = [
   ...orderingHandlers(),
   ...paymentHandlers(),
   ...pricingHandlers(),
+  ...productionHandlers(),
 ];

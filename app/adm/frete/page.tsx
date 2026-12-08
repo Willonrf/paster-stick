@@ -1,13 +1,51 @@
 import type { Metadata } from "next";
-import { formatPostalCode, getShippingSettings } from "@/modules/shipping";
+import {
+  formatPostalCode,
+  getSender,
+  getShippingSettings,
+} from "@/modules/shipping";
 import { ActionForm } from "../../_components/action-form";
 import { reaisField } from "../../_lib/money-input";
 import { updateShippingSettingsAction } from "../../_lib/pricing-actions";
+import { updateSenderAction } from "../../_lib/shipping-actions";
+
+const SENDER_FIELDS = [
+  {
+    name: "name",
+    label: "Nome ou razão social",
+    max: 100,
+    auto: "organization",
+  },
+  { name: "companyDocument", label: "CNPJ", max: 18, numeric: true },
+  {
+    name: "stateRegister",
+    label: "Inscrição estadual (vazio = isento)",
+    max: 20,
+    optional: true,
+  },
+  {
+    name: "phone",
+    label: "Telefone com DDD",
+    max: 20,
+    type: "tel",
+    auto: "tel",
+  },
+  { name: "email", label: "E-mail", max: 120, type: "email", auto: "email" },
+  { name: "street", label: "Rua", max: 120, auto: "address-line1" },
+  { name: "number", label: "Número", max: 20 },
+  { name: "complement", label: "Complemento", max: 60, optional: true },
+  { name: "district", label: "Bairro", max: 80 },
+  { name: "city", label: "Cidade", max: 80, auto: "address-level2" },
+  { name: "state", label: "UF", max: 2, auto: "address-level1" },
+] as const;
 
 export const metadata: Metadata = { title: "Frete | Paster Stick" };
 
 export default async function ShippingSettingsPage() {
-  const settings = await getShippingSettings();
+  const [settings, sender] = await Promise.all([
+    getShippingSettings(),
+    getSender(),
+  ]);
   return (
     <div className="stack">
       <h1>Frete</h1>
@@ -64,6 +102,36 @@ export default async function ShippingSettingsPage() {
               barato.
             </p>
           </div>
+        </ActionForm>
+      </section>
+      <section className="card stack narrow" aria-labelledby="sender-title">
+        <h2 id="sender-title" className="h3">
+          Remetente das etiquetas
+        </h2>
+        <p className="field-hint">
+          Dados da loja impressos na etiqueta do Melhor Envio, com o CEP de
+          origem acima. Sem eles, a compra de etiquetas fica bloqueada.
+        </p>
+        <ActionForm
+          action={updateSenderAction}
+          submitLabel="Salvar remetente"
+          variant="outline"
+        >
+          {SENDER_FIELDS.map((f) => (
+            <div className="field" key={f.name}>
+              <label htmlFor={`sender-${f.name}`}>{f.label}</label>
+              <input
+                id={`sender-${f.name}`}
+                name={f.name}
+                type={"type" in f ? f.type : "text"}
+                inputMode={"numeric" in f ? "numeric" : undefined}
+                autoComplete={"auto" in f ? f.auto : "off"}
+                maxLength={f.max}
+                required={!("optional" in f)}
+                defaultValue={sender?.[f.name] ?? ""}
+              />
+            </div>
+          ))}
         </ActionForm>
       </section>
     </div>

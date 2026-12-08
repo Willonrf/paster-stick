@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -124,6 +125,7 @@ export default async function CheckoutPage() {
             </h2>
             {user ? (
               <CheckoutForm
+                checkoutKey={randomUUID()}
                 antifraud={paymentMode() === "mercado_pago"}
                 recipient={user.name}
                 postalCode={

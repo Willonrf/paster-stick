@@ -1,4 +1,5 @@
 import { In, LessThan } from "typeorm";
+import { orderNumberQuery } from "../domain/admin-filters";
 import type { Order } from "../domain/order";
 import { AWAITING_PAYMENT, SOLD } from "../domain/status";
 import type { OrderRepository } from "../application/ports";
@@ -30,6 +31,15 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
     paymentId: row.paymentId,
     expiresAt: row.expiresAt,
     paidAt: row.paidAt,
+    invoice:
+      row.invoiceNumber && row.invoiceKey && row.invoicedAt
+        ? {
+            number: row.invoiceNumber,
+            key: row.invoiceKey,
+            issuedAt: row.invoicedAt,
+          }
+        : null,
+    trackingCode: row.trackingCode,
     createdAt: row.createdAt,
     version: row.version,
     items: items.map((i) => ({
@@ -49,19 +59,38 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
 }
 
 export const typeormOrderRepository: OrderRepository = {
-  async insert(manager, order) {
+  async insert(manager, order, checkoutKey) {
     const { items, address, ...fields } = order;
-    const { identifiers } = await manager.insert(OrderSchema, {
-      ...fields,
-      shippingAddress: address,
-      status: "CRIADO",
-    });
-    const id = identifiers[0].id as string;
+    // ON CONFLICT DO NOTHING: o índice único (cliente, chave) faz o reenvio
+    // concorrente esperar a primeira transação e não gravar nada
+    const { raw } = await manager
+      .createQueryBuilder()
+      .insert()
+      .into(OrderSchema)
+      .values({
+        ...fields,
+        shippingAddress: address,
+        status: "CRIADO",
+        checkoutKey,
+      })
+      .orIgnore()
+      .returning("id")
+      .execute();
+    if (raw.length === 0) return null;
+    const id = raw[0].id as string;
     await manager.insert(
       OrderItemSchema,
       items.map((item, position) => ({ ...item, orderId: id, position })),
     );
     return (await this.find(manager, id))!;
+  },
+
+  async findByCheckoutKey(manager, customerId, checkoutKey) {
+    const row = await manager.findOne(OrderSchema, {
+      select: { id: true },
+      where: { customerId, checkoutKey },
+    });
+    return row ? this.find(manager, row.id) : null;
   },
 
   async find(manager, id) {
@@ -82,6 +111,10 @@ export const typeormOrderRepository: OrderRepository = {
         status: order.status,
         paymentId: order.paymentId,
         paidAt: order.paidAt,
+        invoiceNumber: order.invoice?.number ?? null,
+        invoiceKey: order.invoice?.key ?? null,
+        invoicedAt: order.invoice?.issuedAt ?? null,
+        trackingCode: order.trackingCode,
         version: () => "version + 1",
       })
       .where("id = :id AND version = :version", {
@@ -140,6 +173,78 @@ export const typeormOrderRepository: OrderRepository = {
       quantity: Number(r.quantity),
       createdAt: r.created_at,
     }));
+  },
+
+  async listForAdmin(manager, filters, pageSize) {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    const number = orderNumberQuery(filters.query);
+    if (number !== null) {
+      params.push(number);
+      where.push(`o.number = $${params.length}`);
+    } else if (filters.query) {
+      params.push(`%${filters.query.replace(/[\\%_]/g, "\\$&")}%`);
+      where.push(
+        `(o.customer_name ILIKE $${params.length} OR o.customer_email ILIKE $${params.length})`,
+      );
+    }
+    // A contagem por status ignora o filtro de status (são os atalhos)
+    const base = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const counts: { status: Order["status"]; count: string }[] =
+      await manager.query(
+        `SELECT o.status, count(*) AS count FROM orders o ${base} GROUP BY o.status`,
+        params,
+      );
+    if (filters.status) {
+      params.push(filters.status);
+      where.push(`o.status = $${params.length}`);
+    }
+    const filtered = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const [{ total }]: { total: string }[] = await manager.query(
+      `SELECT count(*) AS total FROM orders o ${filtered}`,
+      params,
+    );
+    params.push(pageSize, (filters.page - 1) * pageSize);
+    const rows: {
+      id: string;
+      number: number;
+      status: Order["status"];
+      total_cents: number;
+      quantity: string;
+      created_at: Date;
+      customer_name: string;
+      customer_email: string;
+      payment_method: Order["paymentMethod"];
+    }[] = await manager.query(
+      `SELECT o.id, o.number, o.status, o.total_cents, o.created_at,
+              o.customer_name, o.customer_email, o.payment_method,
+              (SELECT sum(quantity) FROM order_items i WHERE i.order_id = o.id) AS quantity
+       FROM orders o ${filtered}
+       ORDER BY o.created_at DESC, o.number DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    return {
+      total: Number(total),
+      byStatus: Object.fromEntries(
+        counts.map((c) => [c.status, Number(c.count)]),
+      ),
+      rows: rows.map((r) => ({
+        id: r.id,
+        number: r.number,
+        status: r.status,
+        totalCents: r.total_cents,
+        quantity: Number(r.quantity),
+        createdAt: r.created_at,
+        customerName: r.customer_name,
+        customerEmail: r.customer_email,
+        paymentMethod: r.payment_method,
+      })),
+    };
+  },
+
+  async invoiceKeyInUse(manager, key) {
+    return manager.existsBy(OrderSchema, { invoiceKey: key });
   },
 
   async findExpired(manager, before) {

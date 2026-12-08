@@ -2,6 +2,7 @@ import { rejectionMessage } from "@/modules/payment";
 import type { EventHandler } from "@/shared/events";
 import type { Mailer } from "@/shared/mail";
 import {
+  makeOrderShippedEmailHandler,
   makeOrderStatusEmailHandler,
   makePaymentRejectedEmailHandler,
 } from "./application/order-emails.handler";
@@ -29,6 +30,7 @@ export function notificationHandlers({
   return [
     makeWelcomeEmailHandler(deps) as EventHandler,
     makeOrderStatusEmailHandler(deps) as EventHandler,
+    makeOrderShippedEmailHandler(deps) as EventHandler,
     makePaymentRejectedEmailHandler(deps) as EventHandler,
   ];
 }
