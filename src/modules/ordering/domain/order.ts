@@ -1,5 +1,6 @@
 import type { BasisPoints, Cents } from "@/shared/money";
 import { OrderError } from "./errors";
+import type { Invoice } from "./invoice";
 import { AWAITING_PAYMENT, canTransition, type OrderStatus } from "./status";
 
 export type PaymentMethod = "PIX" | "CARTAO";
@@ -90,13 +91,22 @@ export interface Order {
   paymentId: string | null;
   expiresAt: Date;
   paidAt: Date | null;
+  /** NF-e registrada no /adm (PAGO → FATURADO). */
+  invoice: Invoice | null;
   createdAt: Date;
   version: number;
 }
 
 export type NewOrder = Omit<
   Order,
-  "id" | "number" | "status" | "paymentId" | "paidAt" | "createdAt" | "version"
+  | "id"
+  | "number"
+  | "status"
+  | "paymentId"
+  | "paidAt"
+  | "invoice"
+  | "createdAt"
+  | "version"
 >;
 
 export interface StatusChange {

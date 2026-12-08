@@ -29,12 +29,16 @@ import {
 import {
   expireOverdueOrders,
   getCustomerOrder,
+  getOrderForAdmin,
+  listOrdersForAdmin,
+  registerInvoice,
   listCustomerOrders,
   orderingHandlers,
   placeOrder,
   topSellingProductIds,
   type ShippingAddress,
 } from ".";
+import { accessKeyCheckDigit } from "./domain/invoice";
 import { typeormOrderRepository } from "./infra/order.repository";
 
 // Fluxo da Sprint 4 pelas APIs públicas, com o gateway simulado e o worker
@@ -487,5 +491,162 @@ describe("concorrência otimista", () => {
     const stale = { ...order, status: "CANCELADO" as const };
     expect(await typeormOrderRepository.update(db.manager, order)).toBe(true);
     expect(await typeormOrderRepository.update(db.manager, stale)).toBe(false);
+  });
+});
+
+describe("operação no /adm", () => {
+  const operador = user("operador", ["OPERADOR_PRODUCAO"]);
+  /** Chave de NF-e válida (modelo 55) para o número `n`. */
+  const nfe = (n: number) => {
+    const first43 = `43261212345678000195550010${String(n).padStart(8, "0")}112345678`;
+    return { number: String(n), key: first43 + accessKeyCheckDigit(first43) };
+  };
+
+  async function paidOrder(customer: CurrentUser) {
+    const order = await checkout(customer);
+    await payWithPix(customer, order.id);
+    await simulatePixPaid(customer, order.id);
+    // Sem contar falhas: eventos recusados de propósito nos testes acima
+    // voltam a ser tentados depois do backoff
+    await drain();
+    const paid = (await getOrderForAdmin(admin, order.id))!;
+    expect(paid.status).toBe("PAGO");
+    return paid;
+  }
+
+  it("lista com busca por número, cliente e status", async () => {
+    const fabi = user("fabi");
+    const order = await paidOrder(fabi);
+    const byNumber = await listOrdersForAdmin(operador, {
+      status: null,
+      query: `#${order.number}`,
+      page: 1,
+    });
+    expect(byNumber.rows.map((r) => r.id)).toEqual([order.id]);
+    expect(byNumber.rows[0]).toMatchObject({
+      customerEmail: fabi.email,
+      quantity: 10,
+      paymentMethod: "PIX",
+    });
+    const byEmail = await listOrdersForAdmin(admin, {
+      status: "PAGO",
+      query: "FABI@",
+      page: 1,
+    });
+    expect(byEmail.total).toBe(1);
+    expect(byEmail.byStatus.PAGO).toBe(1);
+    // % e _ na busca são literais, não curingas
+    expect(
+      (await listOrdersForAdmin(admin, { status: null, query: "%", page: 1 }))
+        .total,
+    ).toBe(0);
+    const all = await listOrdersForAdmin(admin, {
+      status: null,
+      query: "",
+      page: 1,
+    });
+    expect(all.total).toBe(
+      Object.values(all.byStatus).reduce((a, b) => a + (b ?? 0), 0),
+    );
+  });
+
+  it("registra a NF-e: PAGO → FATURADO com evento, auditoria e e-mail", async () => {
+    const gabi = user("gabi");
+    const order = await paidOrder(gabi);
+    const invoice = nfe(order.number);
+    await expect(
+      registerInvoice(admin, {
+        orderId: order.id,
+        version: order.version,
+        ...invoice,
+        number: String(order.number + 1),
+      }),
+    ).rejects.toThrow("não confere com a chave");
+    await expect(
+      registerInvoice(admin, {
+        orderId: order.id,
+        version: order.version - 1,
+        ...invoice,
+      }),
+    ).rejects.toMatchObject({ name: "OrderConflictError" });
+
+    const invoiced = await registerInvoice(admin, {
+      orderId: order.id,
+      version: order.version,
+      ...invoice,
+    });
+    expect(invoiced).toMatchObject({
+      status: "FATURADO",
+      invoice: { number: invoice.number, key: invoice.key },
+    });
+    const detail = await getOrderForAdmin(operador, order.id);
+    expect(detail?.history.at(-1)).toMatchObject({
+      from: "PAGO",
+      to: "FATURADO",
+      actorId: admin.id,
+      reason: `NF-e nº ${invoice.number}`,
+    });
+    const [event] = await db.query(
+      `SELECT payload FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(event.payload).toMatchObject({
+      orderId: order.id,
+      invoiceNumber: invoice.number,
+      items: [expect.objectContaining({ sku: SKU, quantity: 10 })],
+    });
+    const [audit] = await db.query(
+      `SELECT actor_id, after FROM audit_logs WHERE action = 'ordering.nota_fiscal_registrada' AND entity_id = $1`,
+      [order.id],
+    );
+    expect(audit).toMatchObject({
+      actor_id: admin.id,
+      after: { status: "FATURADO", invoiceKey: invoice.key },
+    });
+    await drain();
+    expect(sentTo(gabi.email)).toContain(
+      `Pedido #${order.number}: nota fiscal emitida`,
+    );
+    // Não fatura duas vezes nem reaproveita a mesma nota em outro pedido
+    await expect(
+      registerInvoice(admin, {
+        orderId: order.id,
+        version: invoiced.version,
+        ...invoice,
+      }),
+    ).rejects.toThrow("Só pedidos com pagamento confirmado");
+    const other = await paidOrder(gabi);
+    await expect(
+      registerInvoice(admin, {
+        orderId: other.id,
+        version: other.version,
+        number: invoice.number,
+        key: invoice.key,
+      }),
+    ).rejects.toThrow("já está registrada em outro pedido");
+  });
+
+  it("só a equipe vê; só o ADMIN fatura", async () => {
+    const hana = user("hana");
+    const order = await paidOrder(hana);
+    const filters = { status: null, query: "", page: 1 };
+    await expect(listOrdersForAdmin(hana, filters)).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+    await expect(getOrderForAdmin(hana, order.id)).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+    const semDoisFatores = { ...admin, twoFactorEnabled: false };
+    await expect(
+      getOrderForAdmin(semDoisFatores, order.id),
+    ).rejects.toMatchObject({ reason: "two-factor" });
+    await expect(
+      registerInvoice(operador, {
+        orderId: order.id,
+        version: order.version,
+        ...nfe(order.number),
+      }),
+    ).rejects.toMatchObject({ name: "AccessDeniedError" });
+    expect(await getOrderForAdmin(admin, "nao-e-uuid")).toBeNull();
   });
 });

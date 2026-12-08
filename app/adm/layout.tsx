@@ -4,7 +4,10 @@ import { guardArea } from "../_lib/guard";
 
 export default async function AdminLayout({ children }: LayoutProps<"/adm">) {
   const user = await guardArea("adm", "/adm");
-  const links: NavLink[] = [{ href: "/adm", label: "Painel" }];
+  const links: NavLink[] = [
+    { href: "/adm", label: "Painel" },
+    { href: "/adm/pedidos", label: "Pedidos", prefix: true },
+  ];
   if (user.roles.includes("ADMIN")) {
     links.push(
       { href: "/adm/catalogo", label: "Catálogo", prefix: true },

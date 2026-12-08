@@ -318,6 +318,8 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 
 - Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` ficam nulos até a Sprint 6.
 - O checkout exige o carrinho sem itens indisponíveis, frete calculado e o CEP do endereço igual ao do frete. Criado o pedido, o carrinho é esvaziado e o cupom sai dele.
+- `/adm/pedidos`: ADMIN e OPERADOR_PRODUCAO leem (lista com busca por `#número`, nome ou e-mail e atalhos por status); transições só pela equipe com permissão, com confirmação na tela e a `version` que a pessoa viu (mudou no meio do caminho = recusa, sem gravar). Toda transição feita pela equipe grava o autor no histórico e em `audit_logs`.
+- NF-e (PAGO → FATURADO, só ADMIN): número + chave de acesso conferidos no adapter manual (44 dígitos, modelo 55, dígito verificador módulo 11, número igual ao da chave), uma nota por pedido. Publica `pedido.faturado` com os itens (base dos `print_jobs` e da comissão).
 - O cliente só lê os próprios pedidos e pagamentos (`getCustomerOrder`, `listOrderPayments`): pedido de outro cliente é tratado como inexistente (404).
 
 ### Produção
@@ -493,7 +495,7 @@ Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao
 Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
 
 - [ ] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
-- [ ] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
+- [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
 - [ ] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
 - [ ] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
 - [ ] Cancelamento e reembolso via Mercado Pago (saga de compensação)

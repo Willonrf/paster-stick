@@ -1,45 +1,12 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { PASSWORD, signUp, uniqueEmail } from "./support/accounts";
+import { configureShipping, emailsSentTo } from "./support/db";
 import {
-  configureShipping,
-  emailsSentTo,
-  seedProduct,
-  uniqueSuffix,
-} from "./support/db";
-
-async function expectNoSeriousA11yViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  const serious = violations.filter((v) =>
-    ["serious", "critical"].includes(v.impact ?? ""),
-  );
-  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
-}
-
-const status = (page: Page) => page.getByRole("main").locator(".badge");
-
-async function addToCart(page: Page, quantity: string) {
-  const product = await seedProduct(`Pastel Voador ${uniqueSuffix()}`);
-  await page.goto(`/clientzone/produtos/${product.slug}`);
-  await page.getByLabel("Quantidade").fill(quantity);
-  await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
-  await expect(page.getByText("Adicionado ao carrinho.")).toBeVisible();
-  return product;
-}
-
-/** Endereço pelo CEP (tabela local no E2E) e número. */
-async function fillAddress(page: Page) {
-  await page.getByLabel("CEP", { exact: true }).fill("01310-100");
-  await page.getByRole("button", { name: "Buscar CEP" }).click();
-  await expect(page.getByLabel("Rua")).toHaveValue("Avenida Paulista");
-  await expect(page.getByLabel("Bairro")).toHaveValue("Bela Vista");
-  await expect(page.getByLabel("Cidade")).toHaveValue("São Paulo");
-  await expect(page.getByLabel("UF")).toHaveValue("SP");
-  await expect(page.getByRole("radio", { name: /PAC/ })).toBeChecked();
-  await page.getByLabel("Número").fill("1000");
-}
+  addToCart,
+  expectNoSeriousA11yViolations,
+  fillAddress,
+  orderStatus as status,
+} from "./support/shop";
 
 test.beforeAll(configureShipping);
 

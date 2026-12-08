@@ -1,9 +1,13 @@
 import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
+import { recordAuditLog } from "@/modules/audit";
 import { outboxEventBus, type EventHandler } from "@/shared/events";
+import { makeOrderAdmin } from "./application/admin";
 import { makeOrderingHandlers } from "./application/handlers";
 import { makeOrdering, type PlaceOrderInput } from "./application/orders";
+import type { AdminOrderFilters } from "./domain/admin-filters";
 import { cartAdapter } from "./infra/adapters";
+import { manualInvoiceIssuer } from "./infra/manual-invoice-issuer";
 import { typeormOrderRepository } from "./infra/order.repository";
 
 export { orderingSchemas } from "./infra/ordering.schema";
@@ -26,14 +30,27 @@ export {
   type TimelineStep,
 } from "./domain/status";
 export {
+  ADMIN_PAGE_SIZE,
+  adminOrderSearchParams,
+  parseAdminOrderFilters,
+  type AdminOrderFilters,
+} from "./domain/admin-filters";
+export { formatAccessKey, type Invoice } from "./domain/invoice";
+export {
   PEDIDO_CRIADO,
+  PEDIDO_FATURADO,
   PEDIDO_PAGO,
   PEDIDO_STATUS_ALTERADO,
   type PedidoCriadoV1,
+  type PedidoFaturadoV1,
   type PedidoPagoV1,
   type PedidoStatusAlteradoV1,
 } from "./events";
-export type { OrderSummary } from "./application/ports";
+export type {
+  AdminOrderPage,
+  AdminOrderRow,
+  OrderSummary,
+} from "./application/ports";
 export type { PlaceOrderInput } from "./application/orders";
 
 const deps = {
@@ -57,6 +74,32 @@ export const listCustomerOrders = (user: CurrentUser) =>
 /** Pedido do cliente com linha do tempo; null se for de outro cliente. */
 export const getCustomerOrder = (user: CurrentUser, id: string) =>
   ordering.getForCustomer(user, id);
+
+const admin = makeOrderAdmin({
+  ...deps,
+  invoiceIssuer: manualInvoiceIssuer,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+// ---------- /adm/pedidos (equipe) ----------
+
+/** Lista paginada com filtros e contagem por status (ADMIN ou OPERADOR_PRODUCAO). */
+export const listOrdersForAdmin = (
+  actor: CurrentUser,
+  filters: AdminOrderFilters,
+) => admin.list(actor, filters);
+
+/** Pedido com histórico completo para a equipe; null se não existe. */
+export const getOrderForAdmin = (actor: CurrentUser, id: string) =>
+  admin.get(actor, id);
+
+/** Registra a NF-e (adapter manual) e leva o pedido a FATURADO. Só ADMIN. */
+export const registerInvoice = (
+  actor: CurrentUser,
+  input: { orderId: string; version: number; number: string; key: string },
+) => admin.registerInvoice(actor, input);
 
 /** Leitura síncrona para o módulo payment (valor, dono e prazo do pedido). */
 export const getOrderForPayment = (id: string) => ordering.forPayment(id);
