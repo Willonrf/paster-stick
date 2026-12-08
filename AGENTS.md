@@ -517,13 +517,13 @@ Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao
 
 Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
 
-- [ ] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
+- [x] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
 - [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
 - [x] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
 - [x] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
 - [x] Cancelamento e reembolso via Mercado Pago (saga de compensação)
 - [x] `/adm/auditoria` e visualização da dead letter da fila
-- [ ] E2E: pedido percorrendo todo o ciclo no `/adm`
+- [x] E2E: pedido percorrendo todo o ciclo no `/adm`
 
 Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notificação ao cliente em cada uma.
 

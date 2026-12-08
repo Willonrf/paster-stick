@@ -55,6 +55,10 @@ test("equipe leva o pedido pago da nota fiscal à entrega", async ({
   ).toBeVisible();
   await expectNoSeriousA11yViolations(staff);
 
+  // Outra aba com o pedido aberto antes do faturamento (versão antiga)
+  const staleTab = await staff.context().newPage();
+  await staleTab.goto(staff.url());
+
   // Número que não confere com a chave: a regra explica, nada muda
   await staff.getByLabel("Número da NF-e").fill(String(number + 1));
   await staff.getByLabel("Chave de acesso").fill(accessKey(number));
@@ -86,6 +90,21 @@ test("equipe leva o pedido pago da nota fiscal à entrega", async ({
   await expect(
     staff.getByRole("listitem").filter({ hasText: "Você" }),
   ).toContainText(`NF-e nº ${number}`);
+
+  // A aba antiga tenta faturar de novo: recusa sem gravar nada
+  await staleTab.getByLabel("Número da NF-e").fill(String(number));
+  await staleTab.getByLabel("Chave de acesso").fill(accessKey(number));
+  await staleTab
+    .getByRole("button", { name: "Registrar NF-e e faturar" })
+    .click();
+  await staleTab
+    .getByRole("dialog", { name: /Faturar o pedido/ })
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+  await expect(staleTab.getByRole("main").getByRole("alert")).toContainText(
+    "alterado por outra pessoa",
+  );
+  await staleTab.close();
 
   // O cliente vê a etapa e recebe o e-mail
   await customer.goto(order.path);
@@ -206,7 +225,85 @@ test("equipe leva o pedido pago da nota fiscal à entrega", async ({
     .getByRole("button", { name: "Confirmar" })
     .click();
   await expect(staff.locator(".status")).toHaveText("Entregue");
+
+  // Um e-mail ao cliente em cada etapa do ciclo
   await expect
     .poll(() => emailsSentTo(order.email), { timeout: 15_000 })
-    .toEqual(expect.arrayContaining(["pedido_enviado", "pedido_entregue"]));
+    .toEqual(
+      expect.arrayContaining([
+        "pedido_pago",
+        "pedido_faturado",
+        "pedido_em_producao",
+        "pedido_pronto_para_envio",
+        "pedido_enviado",
+        "pedido_entregue",
+      ]),
+    );
+
+  // O cliente vê cada etapa com a data
+  await customer.goto(order.path);
+  await expect(orderStatus(customer)).toHaveText("Entregue");
+  const timeline = customer.locator("ol.timeline");
+  for (const step of [
+    "Pagamento confirmado",
+    "Nota fiscal emitida",
+    "Em produção",
+    "Pronto para envio",
+    "Enviado",
+    "Entregue",
+  ]) {
+    await expect(
+      timeline.getByRole("listitem").filter({ hasText: step }),
+    ).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+  }
+  await expect(timeline.locator('[aria-current="step"]')).toHaveText(
+    /^Entregue/,
+  );
+
+  // Na lista, o atalho por situação acha o pedido entregue
+  await staff.getByRole("link", { name: "Pedidos", exact: true }).click();
+  await staff.getByRole("link", { name: /^Entregue \d+$/ }).click();
+  await expect(staff).toHaveURL(/status=ENTREGUE/);
+  await expect(
+    staff.getByRole("row", { name: new RegExp(`${order.number}(?!\\d)`) }),
+  ).toContainText("Entregue");
+
+  // A auditoria guarda quem fez cada passo da equipe neste pedido
+  const orderId = order.path.split("/").at(-1)!;
+  await staff.goto(`/adm/auditoria?busca=${orderId}`);
+  const audited = staff.getByRole("row").filter({ hasText: "Ari Admin" });
+  for (const action of [
+    "nota fiscal registrada",
+    "etiqueta comprada",
+    "pedido enviado",
+    "entrega confirmada",
+  ]) {
+    await expect(audited.filter({ hasText: action })).toHaveCount(1);
+  }
+});
+
+test("operador de produção acompanha os pedidos, mas não fatura", async ({
+  page,
+  browser,
+}) => {
+  const customer = await (await browser.newContext()).newPage();
+  const order = await buyWithPix(customer, "Rui Aguardando");
+
+  await signUpStaff(page, "Ola Operadora", ["OPERADOR_PRODUCAO"]);
+  await expect(page.getByRole("link", { name: "Catálogo" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Pedidos" }).click();
+  await page.getByRole("link", { name: /^Pagamento confirmado \d+$/ }).click();
+  await expect(page).toHaveURL(/status=PAGO/);
+  await page.getByLabel("Buscar").fill(order.number);
+  await page.getByRole("button", { name: "Buscar" }).click();
+  await page.getByRole("link", { name: order.number }).click();
+
+  await expect(page.locator(".status")).toHaveText("Pagamento confirmado");
+  await expect(
+    page.getByText("Aguardando a nota fiscal, registrada pelo administrador."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Registrar NF-e e faturar" }),
+  ).toHaveCount(0);
+  await expectNoSeriousA11yViolations(page);
 });
