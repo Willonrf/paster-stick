@@ -1366,6 +1366,76 @@ details > summary {
   font-weight: 700;
   font-size: 2rem;
 }
+/* Artistas Parceiros (loja) */
+.artist-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 40rem) {
+  .artist-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 64rem) {
+  .artist-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.artist-card {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.artist-card-body {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.artist-card-name {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.artist-card-bio {
+  margin: 0;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.artist-profile {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+@media (min-width: 40rem) {
+  .artist-profile {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 1.5rem;
+  }
+}
+.artist-profile h1 {
+  margin: 0;
+}
+.artist-bio {
+  max-width: 65ch;
+  white-space: pre-line;
+}
+.artist-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.product-artist {
+  margin: 0;
+}
 .creator-grid {
   display: grid;
   gap: 1rem;

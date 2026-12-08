@@ -229,6 +229,32 @@ test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", asyn
   await expect
     .poll(() => emailsSentTo(email), { timeout: 15_000 })
     .toContain("arte_publicada");
+
+  // Artistas Parceiros: do produto para a página do artista
+  await page.getByRole("link", { name: "Rui Aquarela" }).click();
+  await expect(page).toHaveURL(/\/clientzone\/artistas\/rui-aquarela/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Rui Aquarela",
+  );
+  await expect(
+    page.getByRole("list", { name: "Adesivos de Rui Aquarela" }),
+  ).toContainText(title);
+  await expectNoSeriousA11yViolations(page);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  const artistUrl = page.url();
+  await page.getByRole("link", { name: "Artistas Parceiros" }).click();
+  await expect(page).toHaveURL("/clientzone/artistas");
+  const card = page.getByRole("listitem").filter({ hasText: "Rui Aquarela" });
+  await expect(card.first()).toContainText("1 adesivo");
+  await expectNoSeriousA11yViolations(page);
+  expect(new URL(artistUrl).pathname).toMatch(/^\/clientzone\/artistas\//);
+  expect((await page.goto("/clientzone/artistas/ninguem-aqui"))?.status()).toBe(
+    404,
+  );
 });
 
 test("curadoria rejeita com motivo e é só do ADMIN", async ({

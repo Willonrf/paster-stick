@@ -6,12 +6,18 @@ import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   catalogHandlers,
+  getArtistProducts,
   getProductByArtwork,
+  listArtistsInStore,
   getProductForAdmin,
   publishProduct,
   unpublishProduct,
 } from "@/modules/catalog";
-import { completeArtistOnboarding } from "@/modules/creator";
+import {
+  completeArtistOnboarding,
+  getPublicArtistBySlug,
+  getPublicArtists,
+} from "@/modules/creator";
 import { notificationHandlers } from "@/modules/notification";
 import { dispatchBatch } from "@/shared/events";
 import { createMemoryMailer } from "@/shared/mail";
@@ -532,6 +538,41 @@ describe("curadoria no /adm", () => {
     await publishProduct(admin, draft.id);
     expect(await drain()).toBe(0);
     expect((await getArtworkForReview(admin, id))!.status).toBe("PUBLICADA");
+
+    // Artistas Parceiros: perfil público + produtos à venda
+    expect(await listArtistsInStore()).toContainEqual({
+      artistId: artist.id,
+      products: 1,
+    });
+    expect((await getArtistProducts(artist.id)).map((p) => p.slug)).toEqual([
+      "cacto-na-loja",
+    ]);
+    const [profile] = await getPublicArtists([artist.id]);
+    expect(profile).toEqual({
+      userId: artist.id,
+      slug: "artista-upload",
+      displayName: "Artista Upload",
+      bio: null,
+      avatarUrl: null,
+      socialLinks: {},
+    });
+    expect(await getPublicArtistBySlug("artista-upload")).toEqual(profile);
+    expect(await getPublicArtistBySlug("Nada/../x")).toBeNull();
+    expect(await getPublicArtists([])).toEqual([]);
+    // Suspenso sai da loja (perfil), sem apagar nada
+    await db.query(
+      `UPDATE artist_profiles SET status = 'SUSPENSO' WHERE user_id = $1`,
+      [artist.id],
+    );
+    try {
+      expect(await getPublicArtists([artist.id])).toEqual([]);
+      expect(await getPublicArtistBySlug("artista-upload")).toBeNull();
+    } finally {
+      await db.query(
+        `UPDATE artist_profiles SET status = 'ATIVO' WHERE user_id = $1`,
+        [artist.id],
+      );
+    }
   });
 
   it("pede ajustes, o artista reenvia e a curadoria rejeita com motivo", async () => {

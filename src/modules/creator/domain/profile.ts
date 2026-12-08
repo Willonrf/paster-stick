@@ -27,6 +27,15 @@ export interface ArtistProfile {
   status: ArtistStatus;
 }
 
+/**
+ * Perfil que a loja mostra (Artistas Parceiros): sem documento, chave Pix
+ * nem comissão. Só artistas ATIVOS aparecem.
+ */
+export type PublicArtist = Pick<
+  ArtistProfile,
+  "userId" | "slug" | "displayName" | "bio" | "avatarUrl" | "socialLinks"
+>;
+
 /** Comissão padrão (N2): 20% do valor líquido do item, em basis points. */
 export const DEFAULT_COMMISSION_BPS = 2000;
 

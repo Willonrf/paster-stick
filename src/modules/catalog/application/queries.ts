@@ -112,6 +112,23 @@ export function makeCatalogQueries(deps: {
       };
     },
 
+    /** Produtos à venda de um artista (página "Artistas Parceiros"). */
+    async byArtist(
+      manager: EntityManager,
+      artistId: string,
+    ): Promise<ProductSummary[]> {
+      const ctx = await context(manager);
+      const rows = await repository.listPublished(manager, {
+        artistId,
+        limit: 200,
+      });
+      return rows.map(withBadges(ctx));
+    },
+
+    /** Artistas com produto à venda e quantos produtos cada um tem. */
+    artistsInStore: (manager: EntityManager) =>
+      repository.artistsInStore(manager),
+
     /** Variantes pelo SKU, com preço atual (carrinho). */
     variantsBySku: (manager: EntityManager, skus: readonly string[]) =>
       repository.findVariantsBySku(manager, [...new Set(skus)]),

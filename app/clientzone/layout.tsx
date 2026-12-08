@@ -13,6 +13,7 @@ export default async function StoreLayout({
   const links: NavLink[] = [
     { href: "/clientzone", label: "Loja" },
     { href: "/clientzone/produtos", label: "Adesivos", prefix: true },
+    { href: "/clientzone/artistas", label: "Artistas", prefix: true },
   ];
   links.push({
     href: "/clientzone/carrinho",

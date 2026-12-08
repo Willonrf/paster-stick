@@ -16,6 +16,8 @@ export interface ProductSummaryRow {
   /** Menor preço entre as variantes ativas (que atendem aos filtros, na busca). */
   priceFromCents: number;
   publishedAt: Date | null;
+  /** Artista dono da arte; null = produto da casa. */
+  artistId: string | null;
 }
 
 export interface ProductDetailRow extends ProductSummaryRow {
@@ -62,6 +64,7 @@ export interface ArtworkProductRow {
 export interface ListOptions {
   featured?: boolean;
   ids?: readonly string[];
+  artistId?: string;
   limit: number;
 }
 
@@ -112,6 +115,10 @@ export interface CatalogRepository {
     manager: EntityManager,
     skus: readonly string[],
   ): Promise<PurchasableVariant[]>;
+  /** Artistas com produto à venda, publicação mais recente primeiro. */
+  artistsInStore(
+    manager: EntityManager,
+  ): Promise<{ artistId: string; products: number }[]>;
   findByArtwork(
     manager: EntityManager,
     artworkId: string,

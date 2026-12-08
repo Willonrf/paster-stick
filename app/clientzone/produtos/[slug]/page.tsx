@@ -7,6 +7,7 @@ import {
   getProduct as loadProduct,
   variantDimensions,
 } from "@/modules/catalog";
+import { getPublicArtists } from "@/modules/creator";
 import { formatBRL } from "@/shared/money";
 import { Badges, ProductArt } from "../../../_components/product-card";
 import { lastPostalCode } from "../../../_lib/cart";
@@ -41,6 +42,9 @@ export default async function ProductPage({
 }: PageProps<"/clientzone/produtos/[slug]">) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
+  const [artist] = product.artistId
+    ? await getPublicArtists([product.artistId])
+    : [];
 
   const prices = product.variants.map((v) => v.priceCents);
   // Dados estruturados para buscadores (schema.org/Product)
@@ -93,6 +97,14 @@ export default async function ProductPage({
         </nav>
         <Badges badges={product.badges} />
         <h1>{product.name}</h1>
+        {artist && (
+          <p className="product-artist">
+            Arte de{" "}
+            <Link href={`/clientzone/artistas/${artist.slug}`}>
+              {artist.displayName}
+            </Link>
+          </p>
+        )}
         <p className="product-price-lg">
           <span className="product-meta">a partir de </span>
           {formatBRL(product.priceFromCents)}

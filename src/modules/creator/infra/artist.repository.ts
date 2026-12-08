@@ -11,6 +11,37 @@ function toArtist(row: ArtistProfileRow): StoredArtist {
 }
 
 export const typeormArtistRepository: ArtistRepository = {
+  async listPublic(manager, by) {
+    const query = manager
+      .getRepository(ArtistProfileSchema)
+      .createQueryBuilder("a")
+      .select([
+        "a.userId",
+        "a.slug",
+        "a.displayName",
+        "a.bio",
+        "a.avatarUrl",
+        "a.socialLinks",
+      ])
+      .where("a.status = 'ATIVO'")
+      .orderBy("a.displayName", "ASC");
+    if ("slug" in by) {
+      query.andWhere("a.slug = :slug", { slug: by.slug });
+    } else {
+      if (by.userIds.length === 0) return [];
+      query.andWhere("a.userId IN (:...ids)", { ids: by.userIds });
+    }
+    const rows = await query.getMany();
+    return rows.map((r) => ({
+      userId: r.userId,
+      slug: r.slug,
+      displayName: r.displayName,
+      bio: r.bio,
+      avatarUrl: r.avatarUrl,
+      socialLinks: r.socialLinks,
+    }));
+  },
+
   async commissions(manager, userIds) {
     if (userIds.length === 0) return new Map();
     const rows: { user_id: string; commission_bps: number }[] =

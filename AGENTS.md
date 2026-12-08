@@ -407,6 +407,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - CPF/CNPJ e chave Pix ficam em `document_enc` e `pix_key_enc` (`src/shared/crypto.ts`: AES-256-GCM com `DATA_ENCRYPTION_KEY`, dado associado `artist_profiles:<id>:<coluna>`, então o cifrado copiado para outra linha não abre). A tela e a auditoria só mostram o valor mascarado (`•••.•••.247-25`). Trocar os dados de repasse pede os dois de novo e o aceite do termo.
 - Termo de parceria versionado em `creator/domain/terms.ts` (`PARTNERSHIP_TERMS_VERSION`): mudou o texto, nova versão, e a `/creatorzone` pede o aceite de novo. Cadastro e troca de repasse vão para `audit_logs` (`creator.cadastro_concluido`, `creator.dados_repasse_alterados`).
 - Perfil público (`/creatorzone/perfil`): nome, bio (até 1000), foto (`https://` ou caminho do site até o `FileStorage`), Instagram e TikTok (só o usuário) e site (`https://`).
+- **Artistas Parceiros** (`/clientzone/artistas` e `/clientzone/artistas/[slug]`, públicas): só artistas ATIVOS com ao menos um produto à venda, publicação mais recente primeiro (`listArtistsInStore` do catalog + `getPublicArtists` do creator, compostos em `app/_lib/partner-artists.ts`). A página do artista mostra foto (ou inicial), nome, bio, redes e os adesivos à venda; o perfil público nunca traz documento, chave Pix ou comissão. Artista SUSPENSO sai das páginas (404). O produto mostra "Arte de <artista>" com link, e a vitrine tem a seção "Artistas Parceiros".
 - CNPJ alfanumérico (Receita, desde julho de 2026) aceito em `src/shared/documents.ts`, também no remetente das etiquetas.
 
 ### Conta e identidade
@@ -566,7 +567,7 @@ Objetivo: artista envia arte e a vê publicada.
 - [x] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
 - [x] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
 - [x] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
-- [ ] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
+- [x] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
 - [ ] E2E: submissão → curadoria → publicação
 
 Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele após aprovação.

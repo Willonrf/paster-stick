@@ -25,6 +25,7 @@ interface SummarySqlRow {
   category_name: string | null;
   price_from: number;
   published_at: Date | null;
+  artist_id: string | null;
 }
 
 interface VariantSqlRow {
@@ -43,6 +44,7 @@ const toSummary = (row: SummarySqlRow): ProductSummaryRow => ({
   categoryName: row.category_name,
   priceFromCents: row.price_from,
   publishedAt: row.published_at,
+  artistId: row.artist_id,
 });
 
 const toVariant = (row: VariantSqlRow): Variant => ({
@@ -57,7 +59,7 @@ const VARIANT_COLUMNS = "size, material, sku, price_cents, active";
 
 /** Produto publicado com as variantes ativas; o preço é o menor entre elas. */
 const SUMMARY_FROM = `
-  SELECT p.id, p.slug, p.name, p.image_url, p.published_at,
+  SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.artist_id,
     c.name AS category_name, MIN(v.price_cents)::int AS price_from
   FROM products p
   JOIN product_variants v ON v.product_id = p.id AND v.active
@@ -175,15 +177,20 @@ export const typeormCatalogRepository: CatalogRepository = {
         : `SELECT id, name, slug FROM categories ORDER BY name ASC`,
     ),
 
-  async listPublished(manager, { featured, ids, limit }) {
+  async listPublished(manager, { featured, ids, artistId, limit }) {
     const params: unknown[] = [limit];
     const where = ["p.status = 'PUBLICADO'"];
     if (featured) where.push("p.featured");
+    if (artistId) {
+      params.push(artistId);
+      where.push(`p.artist_id = $${params.length}`);
+    }
     let order = "published_at DESC, name ASC";
     if (ids) {
       params.push(ids);
-      where.push("p.id = ANY($2::uuid[])");
-      order = "array_position($2::uuid[], id)";
+      const at = `$${params.length}::uuid[]`;
+      where.push(`p.id = ANY(${at})`);
+      order = `array_position(${at}, id)`;
     }
     const rows: SummarySqlRow[] = await manager.query(
       `SELECT * FROM (${SUMMARY_FROM}
@@ -240,7 +247,7 @@ export const typeormCatalogRepository: CatalogRepository = {
       category_slug: string | null;
     })[] = await manager.query(
       `SELECT * FROM (
-         SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.description, p.format,
+         SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.artist_id, p.description, p.format,
            c.name AS category_name, c.slug AS category_slug,
            MIN(v.price_cents)::int AS price_from
          FROM products p
@@ -263,6 +270,19 @@ export const typeormCatalogRepository: CatalogRepository = {
       categorySlug: row.category_slug,
       variants: sortVariants(variants.map(toVariant)),
     };
+  },
+
+  async artistsInStore(manager) {
+    const rows: { artist_id: string; products: number }[] = await manager.query(
+      `SELECT p.artist_id, COUNT(*)::int AS products
+         FROM products p
+         WHERE p.status = 'PUBLICADO' AND p.artist_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM product_variants v
+                       WHERE v.product_id = p.id AND v.active)
+         GROUP BY p.artist_id
+         ORDER BY MAX(p.published_at) DESC`,
+    );
+    return rows.map((r) => ({ artistId: r.artist_id, products: r.products }));
   },
 
   async findByArtwork(manager, artworkId) {

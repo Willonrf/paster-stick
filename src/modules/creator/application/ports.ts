@@ -1,5 +1,5 @@
 import type { EntityManager } from "typeorm";
-import type { ArtistProfile } from "../domain/profile";
+import type { ArtistProfile, PublicArtist } from "../domain/profile";
 
 /** Perfil como gravado: documento e chave Pix cifrados. */
 export interface StoredArtist extends ArtistProfile {
@@ -30,6 +30,11 @@ export interface ArtistRepository {
     lock?: boolean,
   ): Promise<StoredArtist | null>;
   slugTaken(manager: EntityManager, slug: string): Promise<boolean>;
+  /** Perfis públicos ATIVOS, pelas contas ou pelo slug. */
+  listPublic(
+    manager: EntityManager,
+    by: { userIds: readonly string[] } | { slug: string },
+  ): Promise<PublicArtist[]>;
   /** Comissão (basis points) de cada conta com perfil de artista. */
   commissions(
     manager: EntityManager,

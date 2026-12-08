@@ -116,6 +116,14 @@ export const getCatalogSettings = async () => queries.settings(await read());
 export const getVariantsBySku = async (skus: readonly string[]) =>
   queries.variantsBySku(await read(), skus);
 
+/** Produtos à venda de um artista, com selos. */
+export const getArtistProducts = async (artistId: string) =>
+  queries.byArtist(await read(), artistId);
+
+/** Artistas com produto à venda (mais recente primeiro) e a contagem. */
+export const listArtistsInStore = async () =>
+  queries.artistsInStore(await read());
+
 /** Produto criado da arte (qualquer status), ou null: curadoria e "Minhas artes". */
 export const getProductByArtwork = async (artworkId: string) =>
   typeormCatalogRepository.findByArtwork(await read(), artworkId);

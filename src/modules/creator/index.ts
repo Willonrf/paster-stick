@@ -18,7 +18,11 @@ export {
   type PixKeyType,
 } from "./domain/payout";
 export { PARTNERSHIP_TERMS, PARTNERSHIP_TERMS_VERSION } from "./domain/terms";
-export type { ArtistProfile, PublicProfileInput } from "./domain/profile";
+export type {
+  ArtistProfile,
+  PublicArtist,
+  PublicProfileInput,
+} from "./domain/profile";
 export type { MyArtistProfile, OnboardInput } from "./application/creator";
 
 const creator = makeCreator({
@@ -40,6 +44,22 @@ export async function getArtistCommissions(userIds: readonly string[]) {
   return new Map(
     userIds.map((id) => [id, found.get(id) ?? DEFAULT_COMMISSION_BPS]),
   );
+}
+
+// ---------- Artistas Parceiros (loja, público) ----------
+
+/** Perfis públicos dos artistas ATIVOS destas contas, por nome. */
+export async function getPublicArtists(userIds: readonly string[]) {
+  const manager = (await getDataSource()).manager;
+  return typeormArtistRepository.listPublic(manager, { userIds });
+}
+
+/** Perfil público pelo slug (artista ATIVO), ou null. */
+export async function getPublicArtistBySlug(slug: string) {
+  if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  const manager = (await getDataSource()).manager;
+  const [artist] = await typeormArtistRepository.listPublic(manager, { slug });
+  return artist ?? null;
 }
 
 /** Perfil do artista logado (repasse mascarado); null = cadastro pendente. */
