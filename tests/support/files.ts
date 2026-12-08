@@ -1,0 +1,20 @@
+const text = (s: string) => new TextEncoder().encode(s);
+
+/** PNG mínimo com IHDR de largura × altura (sem os dados da imagem). */
+export function pngHeader(width: number, height: number, totalBytes = 33) {
+  const bytes = new Uint8Array(Math.max(33, totalBytes));
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(8, 13);
+  bytes.set(text("IHDR"), 12);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
+export const svgFile = (attrs = 'viewBox="0 0 100 100"') =>
+  text(
+    `<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" ${attrs}></svg>`,
+  );
+
+export const pdfFile = () => text("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n");

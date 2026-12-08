@@ -11,3 +11,6 @@ coverage
 # Playwright
 playwright-report
 test-results
+
+# Armazenamento local de arquivos (dev e E2E)
+.storage

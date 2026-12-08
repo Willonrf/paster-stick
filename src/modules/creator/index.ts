@@ -30,6 +30,10 @@ const creator = makeCreator({
 /** Perfil do artista logado (repasse mascarado); null = cadastro pendente. */
 export const getMyArtistProfile = (actor: CurrentUser) => creator.mine(actor);
 
+/** Cadastro feito, termo atual e perfil ativo: pode enviar artes. */
+export const canSubmitArtwork = (actor: CurrentUser) =>
+  creator.canSubmit(actor);
+
 /** Cadastro do artista ou troca dos dados de repasse, com aceite do termo. */
 export const completeArtistOnboarding = (
   actor: CurrentUser,

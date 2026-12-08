@@ -22,7 +22,8 @@
     "test:e2e": "playwright test",
     "worker": "node --env-file-if-exists=.env --import tsx worker/index.ts",
     "auth:schema": "node --env-file-if-exists=.env --import tsx scripts/auth-schema.ts",
-    "identity:grant": "node --env-file-if-exists=.env --import tsx scripts/grant-roles.ts"
+    "identity:grant": "node --env-file-if-exists=.env --import tsx scripts/grant-roles.ts",
+    "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

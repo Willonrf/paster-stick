@@ -8,6 +8,7 @@ import {
 } from "../../../tests/support/database";
 import {
   PARTNERSHIP_TERMS_VERSION,
+  canSubmitArtwork,
   completeArtistOnboarding,
   getMyArtistProfile,
   updateArtistProfile,
@@ -117,6 +118,25 @@ describe("cadastro do artista", () => {
     );
     expect(log.before).toMatchObject({ pixKey: "a•••@exemplo.com" });
     expect(log.after).toMatchObject({ pixKey: "(11) •••••-5678" });
+  });
+
+  it("só envia artes com cadastro feito, termo atual e perfil ativo", async () => {
+    const user = artist();
+    expect(await canSubmitArtwork(user)).toBe(false);
+    await completeArtistOnboarding(user, onboarding);
+    expect(await canSubmitArtwork(user)).toBe(true);
+    await db.query(
+      `UPDATE artist_profiles SET terms_version = '2000-01' WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(await canSubmitArtwork(user)).toBe(false);
+    expect((await getMyArtistProfile(user))?.termsCurrent).toBe(false);
+    await completeArtistOnboarding(user, onboarding);
+    await db.query(
+      `UPDATE artist_profiles SET status = 'SUSPENSO' WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(await canSubmitArtwork(user)).toBe(false);
   });
 
   it("dá slugs diferentes para nomes iguais", async () => {

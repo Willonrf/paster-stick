@@ -106,6 +106,7 @@ jobs:
       MAIL_TRANSPORT: console
       SHIPPING_QUOTER: tabela
       PAYMENT_GATEWAY: simulado
+      FILE_STORAGE: local
     steps:
       - uses: actions/checkout@v7
         with:

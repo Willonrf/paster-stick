@@ -91,6 +91,7 @@ Aplicação:
 - `npm run worker`: processo consumidor da fila de eventos e do job de expiração de pedidos (rode junto com o `npm run dev` para os e-mails saírem e os pedidos pagos serem confirmados). `WORKER_HEALTH_PORT` (ou `PORT`, no Render) liga um `GET /health` (o Playwright sobe o worker na porta 3099)
 - `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
+- `npm run storage:check`: envia, lê e apaga um arquivo pequeno no R2 configurado no `.env` (confere credenciais e assinatura)
 
 No Codespaces, o navegador em `localhost:3000` passa por um encaminhamento que muda o `x-forwarded-host`: suba com `TRUSTED_ORIGINS=http://localhost:3000,https://<codespace>-3000.app.github.dev npm run dev`, senão as Server Actions são recusadas por proteção CSRF.
 
@@ -198,7 +199,7 @@ tests/e2e/                      # Playwright
 | `PaymentGateway` | Mercado Pago      | Webhook assinado, idempotência por `payment_id` |
 | `ShippingQuoter` | Melhor Envio      | Cotação no produto/carrinho; etiqueta no `/adm` |
 | `Mailer`         | Resend / SES      | Só chamado por handlers de eventos              |
-| `FileStorage`    | S3/R2             | Upload direto do navegador com URL assinada     |
+| `FileStorage`    | Cloudflare R2     | Upload direto do navegador com URL assinada     |
 | `InvoiceIssuer`  | Manual (registro) | Integração automática pós-MVP                   |
 
 Toda porta tem um **fake em memória** usado nos testes.
@@ -382,6 +383,15 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Em `pedido.faturado`, cada item com artista gera `CREDITO_PENDENTE`; após o prazo de arrependimento/entrega vira `DISPONIVEL`; cancelamento/reembolso gera `ESTORNO`; pagamento gera `REPASSE`.
 - O extrato é um **ledger somente de inserção**: saldo é derivado, nunca editado. Repasse ≤ saldo disponível.
 
+### Arquivos (`FileStorage`)
+
+- Porta em `src/shared/storage` (usada por mais de um módulo). Adapter **R2** pela API S3 (path-style, região `auto`) via `fetch`, sem SDK: a assinatura SigV4 por query string está em `sigv4.ts`, conferida com o exemplo oficial da AWS. O servidor também fala com o R2 por URL assinada curta (HEAD, leitura parcial, DELETE).
+- Upload **direto do navegador**: o servidor assina um `PUT` (10 min) com `content-type` e `content-length` na assinatura, então o arquivo não passa pelo nosso servidor e não pode ter outro tamanho ou tipo. O R2 não aceita upload por POST com política, por isso o tamanho vai na assinatura. Download e prévia por `GET` assinado (5 min); com nome, vira anexo.
+- Depois do upload, o arquivo é conferido **pelo conteúdo** (64 KB iniciais): `detectFileKind` (PNG, PDF, SVG pelos magic bytes) e `pngInfo` (dimensões do IHDR). Recusado, é apagado.
+- Arte (módulo `curation`): PNG, PDF ou SVG, até 50 MB; PNG com pelo menos **1465 px** no lado maior (12 cm + 2 × 2 mm de sangria em 300 dpi; PDF e SVG são vetoriais). Chave `artes/<userId>/<uuid>.<ext>`: só o dono confirma. Só envia quem tem o cadastro de artista completo (`canSubmitArtwork`).
+- Sem `R2_ACCOUNT_ID` fora de produção (ou com `FILE_STORAGE=local`, usado no E2E e recusado com `VERCEL_ENV=production`), os arquivos ficam em disco (`LOCAL_STORAGE_DIR`, padrão `.storage`) e o navegador usa `/api/storage/<chave>` com URL assinada por HMAC, no mesmo formato do R2. Em produção o R2 é obrigatório.
+- R2: bucket privado; token com Object Read & Write só nele; CORS do bucket com `AllowedOrigins` = domínio do site, `AllowedMethods` = `PUT`, `GET` e `AllowedHeaders` = `content-type`. Variáveis `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
+
 ### Cadastro do artista (módulo `creator`)
 
 - O papel `ARTISTA` é concedido pela equipe (`identity:grant` por enquanto; `/adm/artistas` na Sprint 7). Com ele a pessoa entra na `/creatorzone`, mas só envia artes depois do **cadastro** (`/creatorzone/cadastro`): nome artístico, CPF ou CNPJ, chave Pix (CPF, CNPJ, e-mail, celular ou aleatória, normalizada como o Banco Central registra) e aceite do termo de parceria.
@@ -414,7 +424,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Zod em toda entrada; preço sempre calculado no servidor; CSRF nativo das Server Actions; cabeçalhos CSP, HSTS e `X-Content-Type-Options`; rate limit em login, cadastro, cupom e webhooks.
 - Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; bloqueio progressivo após falhas de login.
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (cliente não vê pedido de outro).
-- Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação.
+- Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação (R2; no armazenamento local de dev, com `Content-Security-Policy: sandbox`).
 - Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco (`DATA_ENCRYPTION_KEY`, ver [Cadastro do artista](#cadastro-do-artista-módulo-creator)).
 - Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
 - Toda ação administrativa gravada em `audit_logs` (imutável), consultada em `/adm/auditoria` (só ADMIN): mais recentes primeiro, 50 por página, filtro por área (prefixo da ação) e busca pelo id do registro ou trecho da ação; mostra autor (nome e e-mail, "Sistema" sem autor) e o antes/depois.
@@ -543,7 +553,7 @@ Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notifi
 Objetivo: artista envia arte e a vê publicada.
 
 - [x] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
-- [ ] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
+- [x] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
 - [ ] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
 - [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
 - [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
@@ -598,7 +608,7 @@ Toda tarefa, em qualquer sprint:
 
 A cada implementação que crie ou altere telas, meça as Web Vitals com o Chrome DevTools MCP antes de abrir o PR.
 
-1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela PAYMENT_GATEWAY=simulado npx next start -p 3001` (com `npm run worker` ao lado para telas que dependem da fila, como o pedido pago).
+1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela PAYMENT_GATEWAY=simulado FILE_STORAGE=local npx next start -p 3001` (com `npm run worker` ao lado para telas que dependem da fila, como o pedido pago).
 2. Abra a tela em contexto isolado e emule celular: viewport `412x915x2.625,mobile,touch`, rede **Slow 4G** e CPU **4x**.
 3. Rode `performance_start_trace` com cache limpo para ver LCP, CLS e os insights (causas de deslocamento, fases do LCP).
 4. Para cada tela, recarregue com `ignoreCache` e rode `evaluate_script` com `sourcePath: scripts/web-vitals.js` (TTFB, FCP, LCP, CLS e o elemento do LCP).

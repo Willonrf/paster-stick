@@ -88,6 +88,18 @@ export function makeCreator(deps: {
   };
 
   return {
+    /**
+     * Pode enviar artes? Cadastro feito, termo na versão atual e perfil
+     * ativo. Não decifra nada (uso de outros módulos).
+     */
+    async canSubmit(actor: CurrentUser): Promise<boolean> {
+      authorize(actor, "creatorzone");
+      const artist = await repository.findByUser(await read(), actor.id);
+      return (
+        artist !== null && artist.status === "ATIVO" && hasCurrentTerms(artist)
+      );
+    },
+
     /** Perfil do artista logado; null = ainda não fez o cadastro. */
     async mine(actor: CurrentUser): Promise<MyArtistProfile | null> {
       authorize(actor, "creatorzone");

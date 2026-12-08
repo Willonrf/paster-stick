@@ -1,0 +1,104 @@
+import { randomUUID } from "node:crypto";
+import { authorize, type CurrentUser } from "@/modules/identity";
+import { detectFileKind, pngInfo, type FileStorage } from "@/shared/storage";
+import {
+  ARTWORK_KINDS,
+  checkDeclaredFile,
+  checkUploadedFile,
+  kindOfType,
+  type ArtworkKind,
+} from "../domain/artwork-file";
+import { CurationError } from "../domain/errors";
+
+/** Bytes lidos do começo do arquivo para conferir tipo e dimensões. */
+const HEAD_BYTES = 64 * 1024;
+
+export interface ArtworkUpload {
+  key: string;
+  kind: ArtworkKind;
+  size: number;
+  width: number | null;
+  height: number | null;
+}
+
+/** Pasta de cada artista: ninguém confirma o arquivo de outra pessoa. */
+const folderOf = (userId: string) => `artes/${userId}/`;
+
+export function makeArtworkUploads(deps: {
+  storage: () => FileStorage;
+  canSubmit: (actor: CurrentUser) => Promise<boolean>;
+}) {
+  const ready = async (actor: CurrentUser) => {
+    authorize(actor, "creatorzone");
+    if (!(await deps.canSubmit(actor))) {
+      throw new CurationError(
+        "Complete o cadastro e aceite o termo de parceria antes de enviar artes.",
+      );
+    }
+  };
+
+  return {
+    /**
+     * URL assinada para o navegador mandar o arquivo direto ao storage
+     * (o arquivo não passa pelo nosso servidor). Vale 10 minutos.
+     */
+    async request(
+      actor: CurrentUser,
+      input: { contentType: string; size: number },
+    ) {
+      await ready(actor);
+      const kind = checkDeclaredFile(input);
+      const key = `${folderOf(actor.id)}${randomUUID()}.${ARTWORK_KINDS[kind].extension}`;
+      const target = await deps.storage().uploadUrl({
+        key,
+        contentType: ARTWORK_KINDS[kind].type,
+        size: input.size,
+        expiresInSeconds: 600,
+      });
+      return { key, ...target };
+    },
+
+    /**
+     * Confere o arquivo já enviado pelo conteúdo (tipo real, tamanho,
+     * resolução). Arquivo recusado é apagado do storage.
+     */
+    async inspect(actor: CurrentUser, key: string): Promise<ArtworkUpload> {
+      await ready(actor);
+      const folder = folderOf(actor.id);
+      const name = key.slice(folder.length);
+      if (
+        !key.startsWith(folder) ||
+        !/^[0-9a-f-]{36}\.(png|pdf|svg)$/.test(name)
+      ) {
+        throw new CurationError("Arquivo não encontrado.");
+      }
+      const storage = deps.storage();
+      const stored = await storage.head(key);
+      if (!stored) {
+        throw new CurationError(
+          "O envio do arquivo não terminou. Tente de novo.",
+        );
+      }
+      const declared = kindOfType(stored.contentType ?? "");
+      try {
+        if (!declared)
+          throw new CurationError("Envie a arte em PNG, PDF ou SVG.");
+        const head = await storage.read(key, {
+          start: 0,
+          end: Math.min(stored.size, HEAD_BYTES) - 1,
+        });
+        const detected = detectFileKind(head);
+        const size = checkUploadedFile({
+          declared,
+          detected: detected as ArtworkKind | null,
+          size: stored.size,
+          png: detected === "PNG" ? pngInfo(head) : null,
+        });
+        return { key, kind: declared, size: stored.size, ...size };
+      } catch (error) {
+        if (error instanceof CurationError) await storage.delete(key);
+        throw error;
+      }
+    },
+  };
+}
