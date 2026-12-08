@@ -55,4 +55,5 @@ export const lazyGateway: PaymentGateway = {
   createCard: (input) => currentGateway().createCard(input),
   getPayment: (id) => currentGateway().getPayment(id),
   cancel: (payment) => currentGateway().cancel(payment),
+  refund: (payment) => currentGateway().refund(payment),
 };

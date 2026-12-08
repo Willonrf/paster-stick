@@ -10,6 +10,8 @@ interface PagamentoV1 {
   paymentId: string;
   orderId: string;
   amountCents: number;
+  /** REEMBOLSADO ou ESTORNADO (chargeback) em `pagamento.reembolsado`. */
+  status?: string;
 }
 
 /** Payload de `impressao.*` v1 (publicados pelo módulo production). */
@@ -87,6 +89,8 @@ export function makeOrderingHandlers(deps: {
         const order = await load(manager, event);
         const { paymentId } = event.payload;
         if (order.paymentId === paymentId) return; // já aplicado
+        // Pago enquanto o cliente cancelava: o payment reembolsa sozinho
+        if (order.status === "CANCELADO") return;
         // O valor vem do pedido, mas o pago é conferido (defesa em profundidade)
         if (event.payload.amountCents !== order.totalCents) {
           throw new OrderError(
@@ -154,6 +158,41 @@ export function makeOrderingHandlers(deps: {
     },
   ];
 
+  /**
+   * Pagamento devolvido. Se fomos nós (cancelamento), o pedido já está
+   * CANCELADO e nada muda. Reembolso feito fora (painel do Mercado Pago) ou
+   * chargeback leva PAGO/FATURADO a REEMBOLSADO. Depois da impressão não há
+   * transição: vai para a dead letter para a equipe decidir.
+   */
+  const refunded: EventHandler<PagamentoV1> = {
+    name: "ordering.pagamento_reembolsado",
+    eventType: "pagamento.reembolsado",
+    async handle(event, manager) {
+      const order = await load(manager, event);
+      if (order.status === "CANCELADO" || order.status === "REEMBOLSADO") {
+        return;
+      }
+      if (order.paymentId !== event.payload.paymentId) {
+        throw new OrderError(
+          `Pagamento ${event.payload.paymentId} devolvido não é o que pagou o pedido #${order.number}: confira no Mercado Pago.`,
+        );
+      }
+      if (order.status !== "PAGO" && order.status !== "FATURADO") {
+        throw new OrderError(
+          `Pagamento do pedido #${order.number} devolvido no Mercado Pago com o pedido em ${order.status}: confira a produção e o envio.`,
+        );
+      }
+      await changeStatus(deps, manager, order, "REEMBOLSADO", {
+        actorId: null,
+        reason:
+          event.payload.status === "ESTORNADO"
+            ? "Contestação (chargeback) no cartão."
+            : "Reembolso registrado no Mercado Pago.",
+        at: clock(),
+      });
+    },
+  };
+
   const shipping: EventHandler<PedidoEnviadoV1> = {
     name: "ordering.pedido_enviado",
     eventType: "pedido.enviado",
@@ -169,7 +208,7 @@ export function makeOrderingHandlers(deps: {
     },
   };
 
-  return [...handlers, ...production, shipping] as EventHandler<
+  return [...handlers, refunded, ...production, shipping] as EventHandler<
     PagamentoV1 | ImpressaoV1
   >[];
 }

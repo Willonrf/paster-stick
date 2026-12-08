@@ -9,6 +9,7 @@ import {
   isSize,
 } from "@/modules/catalog";
 import {
+  CANCELLABLE,
   ORDER_STATUS_LABELS,
   formatOrderNumber,
   getCustomerOrder,
@@ -27,6 +28,7 @@ import {
   trackingUrl,
 } from "@/modules/shipping";
 import { formatBRL } from "@/shared/money";
+import { ConfirmForm } from "../../../../_components/confirm-form";
 import { DeviceIdField } from "../../../../_components/device-id";
 import { InlineAction } from "../../../../_components/inline-action";
 import { PriceSummary } from "../../../../_components/price-summary";
@@ -35,6 +37,7 @@ import {
   simulatePixAction,
 } from "../../../../_lib/payment-actions";
 import { guardArea } from "../../../../_lib/guard";
+import { cancelMyOrderAction } from "../../../../_lib/order-actions";
 import {
   AutoRefresh,
   CardPayment,
@@ -86,6 +89,11 @@ export default async function OrderPage({
   const simulated = paymentMode() === "simulado";
   const confirming = !!approved && order.status !== "PAGO" && payable;
   const { address } = order;
+  const refunds = payments.filter(
+    (p) => p.status === "REEMBOLSADO" || p.status === "ESTORNADO",
+  );
+  // O caso de uso ainda confere a impressão (FATURADO pode já estar na impressora)
+  const cancellable = CANCELLABLE.includes(order.status);
 
   return (
     <div className="stack">
@@ -226,6 +234,13 @@ export default async function OrderPage({
               <p className="product-meta">{order.history.at(-1)!.reason}</p>
             )}
           </section>
+          {order.status === "CANCELADO" && (approved || refunds.length > 0) && (
+            <p className="alert" role="status">
+              {refunds.length > 0
+                ? `Reembolso de ${formatBRL(refunds[0].amountCents)} feito pelo mesmo meio de pagamento. No Pix o valor volta na hora; no cartão, aparece em até duas faturas.`
+                : "Reembolso em andamento pelo mesmo meio de pagamento. Avisamos por e-mail."}
+            </p>
+          )}
           <section className="card stack" aria-labelledby="delivery">
             <h2 id="delivery" className="h3">
               Entrega
@@ -295,6 +310,22 @@ export default async function OrderPage({
           />
           {order.couponCode && (
             <p className="product-meta">Cupom {order.couponCode} aplicado.</p>
+          )}
+          {cancellable && (
+            <ConfirmForm
+              action={cancelMyOrderAction}
+              fields={{ orderId: order.id, version: String(order.version) }}
+              submitLabel="Cancelar pedido"
+              confirmTitle={`Cancelar o pedido ${formatOrderNumber(order.number)}?`}
+              confirmText={
+                <p>
+                  {order.paymentId
+                    ? `Devolvemos ${formatBRL(order.totalCents)} pelo mesmo meio de pagamento.`
+                    : "O pedido é encerrado e o Pix em aberto deixa de valer."}{" "}
+                  Depois de cancelado, não é possível reativar.
+                </p>
+              }
+            />
           )}
         </aside>
       </div>

@@ -34,6 +34,14 @@ export interface PrintJobRepository {
     doneSince: Date,
   ): Promise<PrintJob[]>;
   listByOrder(manager: EntityManager, orderId: string): Promise<PrintJob[]>;
+  /** Algum item já saiu da fila ou falhou (a impressão começou)? */
+  hasStarted(manager: EntityManager, orderId: string): Promise<boolean>;
+  /** Marca como cancelados os itens ainda não concluídos; devolve os afetados. */
+  cancelOrder(
+    manager: EntityManager,
+    orderId: string,
+    at: Date,
+  ): Promise<PrintJob[]>;
 }
 
 export type RecordAuditLog = (

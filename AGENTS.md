@@ -228,10 +228,10 @@ Toda porta tem um **fake em memória** usado nos testes.
 - **Qualidade da integração** (nota no painel do Mercado Pago, mínimo 73): toda cobrança leva nome e sobrenome, endereço do comprador e de entrega (`payer`, `shipment`), itens (`items`, com o frete como item e o desconto como item negativo: a soma precisa fechar o total, senão os itens não vão; o SKU vai em `external_code`, cortado em 30 caracteres, limite da API), a data de cadastro do cliente (`additional_info` com a chave plana `"payer.registration_date"`: a API de Orders recusa o objeto aninhado), `statement_descriptor` no cartão e o **Device ID** no header `X-meli-session-id`. O Device ID vem do `security.js` do Mercado Pago (`window.MP_DEVICE_SESSION_ID`), carregado só com o gateway real no checkout e na página do pedido; o SDK do Brick sozinho não o gera. CPF e telefone ainda não são pedidos no checkout (o CPF chega só no cartão, pelo Brick). O antifraude pode recusar até o Pix (`high_risk`, HTTP 402): o pagamento fica RECUSADO e a página do pedido explica e deixa gerar de novo ou pagar com cartão.
 - Valor sempre recalculado no servidor a partir do pedido; o cliente envia apenas `variantId` e quantidade. No checkout o cliente envia também o total que viu: se o servidor calcular outro, o pedido não é criado e o resumo é atualizado.
 - **Webhook** (`/api/webhooks/payment`, configurado no painel com o evento **Order**; o evento Pagamentos legado é ignorado com 200): validar o header `x-signature` (HMAC-SHA256 com a chave secreta do painel sobre `id`, `x-request-id` e `ts`), rejeitar `ts` antigo (replay), **consultar a order na API** antes de mudar status (a API é a fonte da verdade, não o corpo do webhook), processar de forma idempotente por `provider_payment_id`, responder 200 rápido e deixar o resto para eventos.
-- Mapeamento (status da order): `processed` → `pagamento.aprovado`; `failed`/`canceled`/`expired` → `pagamento.recusado`; `refunded`/`charged_back` → reembolso registrado (status no `payments`; a compensação no pedido chega com o cancelamento da Sprint 5). Todo pagamento novo publica `pagamento.criado`.
+- Mapeamento (status da order): `processed` → `pagamento.aprovado`; `failed`/`canceled`/`expired` → `pagamento.recusado`; `refunded`/`charged_back` → `pagamento.reembolsado` (só de um pagamento APROVADO). Todo pagamento novo publica `pagamento.criado`.
 - Aprovado um pagamento, o handler `payment.cancelar_pendentes` cancela no Mercado Pago (`POST /v1/orders/{id}/cancel`; 409 = já cancelada, vale a consulta) as outras cobranças pendentes do pedido, para o Pix gerado antes do cartão não ser pago em dobro.
 - Pagamento aprovado para pedido que não aceita mais (expirado, ou segundo pagamento do mesmo pedido) ou com valor diferente do total do pedido falha no handler do `ordering` e fica na **dead letter** para a equipe reembolsar.
-- Reembolso pela API de refunds, sempre com motivo registrado.
+- **Reembolso** (só pela saga do cancelamento, ver [Cancelamento e reembolso](#cancelamento-e-reembolso)): `POST /v1/orders/{id}/refund` sem corpo (total), `X-Idempotency-Key: refund-<order>`. A resposta traz só um resumo e o 409 (`order_already_refunded`, reembolso em andamento) não traz a order: nos dois casos vale a consulta `GET /v1/orders/{id}` (gravado no sandbox, `fixtures/order-refund-201.json` e `order-card-refunded.json`). O motivo fica no histórico do pedido.
 - Sem `MP_ACCESS_TOKEN` (desenvolvimento) ou com `PAYMENT_GATEWAY=simulado` (E2E), o gateway é o **simulado** em memória do processo Next.js: Pix com botão "Simular Pix pago" e cartão de teste (aprovado/recusado) na página do pedido. Em produção o token é obrigatório, e `PAYMENT_GATEWAY=simulado` com `VERCEL_ENV=production` derruba a aplicação (o "Simular Pix pago" daria pedido de graça). Variáveis: `MP_ACCESS_TOKEN`, `NEXT_PUBLIC_MP_PUBLIC_KEY`, `MP_WEBHOOK_SECRET`.
 - **Sandbox**: credenciais de produção (ativadas) da conta **vendedora de teste**; cartões de teste do Mercado Pago (Visa `4235 6477 2802 5682`, titular `APRO` aprova, `OTHE` recusa, `FUND` sem saldo). O Pix do sandbox gera QR Code; a confirmação dele é coberta pelo gateway simulado. No Codespaces, deixe a porta 3000 pública e aponte o webhook para `https://<codespace>-3000.app.github.dev/api/webhooks/payment`.
 
@@ -245,23 +245,24 @@ Toda porta tem um **fake em memória** usado nos testes.
 
 Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Eventos são **versionados**: mudar payload exige nova versão, sem quebrar a anterior.
 
-| Evento                   | Publicado por | Consumidores                                                |
-| ------------------------ | ------------- | ----------------------------------------------------------- |
-| `usuario.cadastrado`     | identity      | notification                                                |
-| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)     |
-| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                           |
-| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)    |
-| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                    |
-| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                              |
-| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente) |
-| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)               |
-| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                           |
-| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)      |
-| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)    |
-| `pedido.cancelado`       | ordering      | payment (reembolso), payout (estorno), production           |
-| `arte.enviada`           | curation      | notification (equipe), audit                                |
-| `arte.status_alterado`   | curation      | notification (artista)                                      |
-| `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                          |
+| Evento                   | Publicado por | Consumidores                                                                                         |
+| ------------------------ | ------------- | ---------------------------------------------------------------------------------------------------- |
+| `usuario.cadastrado`     | identity      | notification                                                                                         |
+| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                              |
+| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                    |
+| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                             |
+| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                                                             |
+| `pagamento.reembolsado`  | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                   |
+| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                                                                       |
+| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente)                                          |
+| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)                                                        |
+| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                                                                    |
+| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                               |
+| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                             |
+| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7) |
+| `arte.enviada`           | curation      | notification (equipe), audit                                                                         |
+| `arte.status_alterado`   | curation      | notification (artista)                                                                               |
+| `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                                                                   |
 
 O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão). A cobrança é criada **na hora**, pela Server Action (`placeOrder` e depois `payWithPix`/`payWithCard`, APIs públicas): o QR Code e a resposta do cartão não podem esperar o worker. O pagamento publica `pagamento.criado`, e o pedido vira AGUARDANDO_PAGAMENTO pelo evento. O e-mail de "pagamento confirmado" sai do `pedido.status_alterado` (não do `pedido.pago`), para não duplicar.
 
@@ -314,8 +315,8 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 | EM_PRODUCAO → PRONTO_PARA_ENVIO | Sistema/Admin                              | Todos os `print_jobs` concluídos                        |
 | PRONTO_PARA_ENVIO → ENVIADO     | Equipe (expedição, `pedido.enviado`)       | Exige código de rastreio                                |
 | ENVIADO → ENTREGUE              | Equipe (webhook da transportadora pós-MVP) | Confirmação na tela, com a `version` vista              |
-| \* → CANCELADO                  | Cliente ou admin                           | Permitido até FATURADO; se pago, dispara reembolso      |
-| PAGO/FATURADO → REEMBOLSADO     | Admin                                      | Estorno via Mercado Pago, com motivo                    |
+| \* → CANCELADO                  | Cliente ou equipe                          | Até FATURADO e sem item impresso; se pago, reembolsa    |
+| PAGO/FATURADO → REEMBOLSADO     | Sistema (`pagamento.reembolsado`)          | Reembolso feito fora (painel) ou chargeback             |
 
 - Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` ficam nulos até a Sprint 6.
 - O checkout exige o carrinho sem itens indisponíveis, frete calculado e o CEP do endereço igual ao do frete. Criado o pedido, o carrinho é esvaziado e o cupom sai dele.
@@ -323,6 +324,15 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 - `/adm/pedidos`: ADMIN e OPERADOR_PRODUCAO leem (lista com busca por `#número`, nome ou e-mail e atalhos por status); transições só pela equipe com permissão, com confirmação na tela e a `version` que a pessoa viu (mudou no meio do caminho = recusa, sem gravar). Toda transição feita pela equipe grava o autor no histórico e em `audit_logs`.
 - NF-e (PAGO → FATURADO, só ADMIN): número + chave de acesso conferidos no adapter manual (44 dígitos, modelo 55, dígito verificador módulo 11, número igual ao da chave), uma nota por pedido. Publica `pedido.faturado` com os itens (base dos `print_jobs` e da comissão).
 - O cliente só lê os próprios pedidos e pagamentos (`getCustomerOrder`, `listOrderPayments`): pedido de outro cliente é tratado como inexistente (404).
+
+### Cancelamento e reembolso
+
+- N10: cancelamento livre enquanto o pedido está em CRIADO, AGUARDANDO_PAGAMENTO, PAGO ou FATURADO **e** nenhum item saiu da fila de impressão (`hasPrintingStarted` do `production`: etapa diferente de NA_FILA ou falha registrada). Depois disso, só por defeito (atendimento, pós-MVP).
+- Cliente: botão "Cancelar pedido" na página do pedido (só o próprio pedido; o motivo é "Cancelado pelo cliente."). Equipe (ADMIN e OPERADOR_PRODUCAO): em `/adm/pedidos/[id]`, com motivo de 3 a 300 caracteres e auditoria (`ordering.pedido_cancelado`). Os dois com confirmação e a `version` vista.
+- O caso de uso grava CANCELADO e publica `pedido.cancelado` na mesma transação; a saga compensa: `payment.compensar_cancelamento` reembolsa o pagamento aprovado e cancela as cobranças abertas (idempotente: só age no que está APROVADO ou PENDENTE); `production.cancelar_impressoes` marca `canceled_at` nos itens não concluídos (saem do quadro e não se movem mais; histórico com `CANCELADO`); `pricing.libera_uso_cupom` marca `released_at` no uso do cupom (upsert: vale mesmo se chegar antes do `pedido.pago`), que deixa de contar nos limites.
+- Pix pago enquanto o cliente cancelava: o `pagamento.aprovado` encontra o pedido CANCELADO, o `ordering` ignora e o `payment.cancelar_pendentes` reembolsa sozinho.
+- O pedido cancelado fica CANCELADO (o reembolso aparece nos pagamentos). REEMBOLSADO é só para devolução feita fora do sistema (painel do Mercado Pago ou chargeback) com o pedido em PAGO/FATURADO; depois da impressão, vai para a dead letter para a equipe decidir.
+- Pedido FATURADO cancelado: a NF-e precisa ser cancelada na Sefaz (até 24 h) ou ter nota de devolução; a confirmação na tela avisa. O estorno da comissão chega com o `payout` (Sprint 7).
 
 ### Produção
 
@@ -511,7 +521,7 @@ Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
 - [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
 - [x] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
 - [x] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
-- [ ] Cancelamento e reembolso via Mercado Pago (saga de compensação)
+- [x] Cancelamento e reembolso via Mercado Pago (saga de compensação)
 - [ ] `/adm/auditoria` e visualização da dead letter da fila
 - [ ] E2E: pedido percorrendo todo o ciclo no `/adm`
 

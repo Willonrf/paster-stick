@@ -4,7 +4,11 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
-import { markOrderDelivered, registerInvoice } from "@/modules/ordering";
+import {
+  cancelOrderByStaff,
+  markOrderDelivered,
+  registerInvoice,
+} from "@/modules/ordering";
 import type { ActionState } from "../_components/action-form";
 
 /** Campos comuns a toda transição: o pedido e a versão que a equipe viu. */
@@ -80,5 +84,31 @@ export async function markDeliveredAction(
   return transitionAction(form, async (user, fields) => {
     const order = await markOrderDelivered(user, fields);
     return `Pedido #${order.number} entregue. O cliente recebe um e-mail.`;
+  });
+}
+
+const cancelFields = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Informe o motivo do cancelamento.")
+    .max(300, "Motivo muito longo (até 300 caracteres)."),
+});
+
+/** Cancela até a impressão começar; o reembolso sai pela saga (worker). */
+export async function cancelOrderAction(
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const cancel = cancelFields.safeParse(Object.fromEntries(form));
+  if (!cancel.success) return { error: cancel.error.issues[0].message };
+  return transitionAction(form, async (user, fields) => {
+    const order = await cancelOrderByStaff(user, {
+      ...fields,
+      reason: cancel.data.reason,
+    });
+    return order.paymentId
+      ? `Pedido #${order.number} cancelado. O reembolso é pedido ao Mercado Pago em instantes.`
+      : `Pedido #${order.number} cancelado.`;
   });
 }

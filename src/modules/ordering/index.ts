@@ -6,7 +6,8 @@ import { makeOrderAdmin } from "./application/admin";
 import { makeOrderingHandlers } from "./application/handlers";
 import { makeOrdering, type PlaceOrderInput } from "./application/orders";
 import type { AdminOrderFilters } from "./domain/admin-filters";
-import { cartAdapter } from "./infra/adapters";
+import { makeCancellation } from "./application/cancellation";
+import { cartAdapter, printingAdapter } from "./infra/adapters";
 import { manualInvoiceIssuer } from "./infra/manual-invoice-issuer";
 import { typeormOrderRepository } from "./infra/order.repository";
 
@@ -24,6 +25,7 @@ export {
   type Uf,
 } from "./domain/order";
 export {
+  CANCELLABLE,
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   type OrderStatus,
@@ -37,10 +39,12 @@ export {
 } from "./domain/admin-filters";
 export { formatAccessKey, type Invoice } from "./domain/invoice";
 export {
+  PEDIDO_CANCELADO,
   PEDIDO_CRIADO,
   PEDIDO_FATURADO,
   PEDIDO_PAGO,
   PEDIDO_STATUS_ALTERADO,
+  type PedidoCanceladoV1,
   type PedidoCriadoV1,
   type PedidoFaturadoV1,
   type PedidoPagoV1,
@@ -82,6 +86,26 @@ const admin = makeOrderAdmin({
   read: async () => (await getDataSource()).manager,
   write: async (run) => (await getDataSource()).transaction(run),
 });
+
+const cancellation = makeCancellation({
+  ...deps,
+  printing: printingAdapter,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/** O cliente cancela o próprio pedido até a impressão começar (N10). */
+export const cancelOrderByCustomer = (
+  user: CurrentUser,
+  input: { orderId: string; version: number },
+) => cancellation.byCustomer(user, input);
+
+/** A equipe cancela com motivo, até a impressão começar; auditado. */
+export const cancelOrderByStaff = (
+  actor: CurrentUser,
+  input: { orderId: string; version: number; reason: string },
+) => cancellation.byStaff(actor, input);
 
 // ---------- /adm/pedidos (equipe) ----------
 

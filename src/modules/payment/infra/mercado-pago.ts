@@ -203,6 +203,8 @@ export function createMercadoPagoGateway(options: {
       deviceId?: string | null;
       /** 409 (ex.: order já cancelada): responde com outra consulta. */
       onConflict?: () => Promise<GatewayPayment>;
+      /** Resposta de sucesso que não é a order inteira: consulta depois. */
+      onSuccess?: () => Promise<GatewayPayment>;
     },
   ): Promise<GatewayPayment> {
     const response = await doFetch(`${baseUrl}${path}`, {
@@ -220,7 +222,10 @@ export function createMercadoPagoGateway(options: {
       body: init.body && JSON.stringify(init.body),
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     });
-    if (response.ok) return toGatewayPayment(await response.json());
+    if (response.ok) {
+      if (init.onSuccess) return init.onSuccess();
+      return toGatewayPayment(await response.json());
+    }
     if (response.status === 409 && init.onConflict) return init.onConflict();
     const detail = await response.text().catch(() => "");
     // Cartão recusado: 402 com a order (status failed) em `data`
@@ -310,6 +315,20 @@ export function createMercadoPagoGateway(options: {
       });
     },
     getPayment,
+    // Total (sem `transactions`). A resposta traz só um resumo (id, status e
+    // transactions.refunds), e o 409 (order_already_refunded ou reembolso em
+    // andamento) não traz a order: nos dois casos vale a consulta, a API é a
+    // fonte da verdade. Gravado no sandbox em 08/12/2026 (fixtures/order-refund-*).
+    refund: ({ providerPaymentId: id }) => {
+      if (!ORDER_ID.test(id))
+        throw new Error(`Id de pagamento inválido: ${id}`);
+      return call(`/v1/orders/${id}/refund`, {
+        method: "POST",
+        idempotencyKey: `refund-${id}`,
+        onSuccess: () => getPayment(id),
+        onConflict: () => getPayment(id),
+      });
+    },
     // Já cancelada (409 order_already_canceled) ou paga nesse meio-tempo: vale a consulta
     cancel: ({ providerPaymentId: id }) => {
       if (!ORDER_ID.test(id))

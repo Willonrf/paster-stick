@@ -110,6 +110,14 @@ function setup(options: {
         statusDetail: "canceled_transaction",
       }),
     ),
+    refund: vi.fn(async (p: Pick<Payment, "providerPaymentId" | "method">) =>
+      gatewayPayment({
+        providerPaymentId: p.providerPaymentId,
+        method: p.method,
+        status: "REEMBOLSADO",
+        statusDetail: "refunded",
+      }),
+    ),
   } satisfies PaymentGateway;
   const repository = {
     lockOrInsert: vi.fn(async (_m: EntityManager, p: Omit<Payment, "id">) => ({
@@ -208,10 +216,23 @@ describe("cancelOtherPending", () => {
   });
 
   it("sem pendentes não chama o gateway", async () => {
-    const { payments, gateway, find } = setup({ payments: [] });
+    const { payments, gateway } = setup({ payments: [] });
     expect(await payments.cancelOtherPending(ORDER_ID, "cartao")).toBe(0);
     expect(gateway.cancel).not.toHaveBeenCalled();
-    expect(find).not.toHaveBeenCalled();
+  });
+
+  it("pago depois de o cliente cancelar: reembolsa o aprovado", async () => {
+    const pix = stored({
+      id: "pix",
+      status: "APROVADO",
+      providerPaymentId: "ORDTSTPIX",
+    });
+    const { payments, gateway } = setup({
+      payments: [pix],
+      foundOrder: { ...order, status: "CANCELADO" },
+    });
+    expect(await payments.cancelOtherPending(ORDER_ID, "pix")).toBe(0);
+    expect(gateway.refund).toHaveBeenCalledExactlyOnceWith(pix);
   });
 
   it("pedido que sumiu não cancela nada", async () => {
@@ -227,7 +248,10 @@ describe("cancelOtherPending", () => {
 describe("handler payment.cancelar_pendentes", () => {
   it("chama o cancelamento com o pedido e o pagamento aprovados", async () => {
     const cancelOtherPending = vi.fn(async () => 1);
-    const [handler] = makePaymentHandlers({ cancelOtherPending });
+    const [handler] = makePaymentHandlers({
+      cancelOtherPending,
+      compensateCanceledOrder: vi.fn(),
+    });
     const event = {
       id: "evento",
       type: "pagamento.aprovado",
@@ -241,5 +265,95 @@ describe("handler payment.cancelar_pendentes", () => {
     await expect(
       handler.handle({ ...event, version: 2 }, {} as EntityManager),
     ).rejects.toThrow("v2 não suportado");
+  });
+});
+
+describe("compensateCanceledOrder (saga do cancelamento)", () => {
+  it("reembolsa o aprovado e cancela o pendente; ignora o resto", async () => {
+    const approved = stored({
+      id: "cartao",
+      method: "CARTAO",
+      status: "APROVADO",
+      providerPaymentId: "ORDTSTCARTAO",
+    });
+    const pix = stored({ id: "pix", providerPaymentId: "ORDTSTPIX" });
+    const done = [
+      stored({ id: "recusado", status: "RECUSADO" }),
+      stored({ id: "devolvido", status: "REEMBOLSADO" }),
+    ];
+    const { payments, gateway, repository } = setup({
+      payments: [approved, pix, ...done],
+    });
+
+    expect(await payments.compensateCanceledOrder(ORDER_ID)).toEqual({
+      refunded: 1,
+      canceled: 1,
+    });
+    expect(gateway.refund).toHaveBeenCalledExactlyOnceWith(approved);
+    expect(gateway.cancel).toHaveBeenCalledExactlyOnceWith(pix);
+    expect(repository.updateStatus).toHaveBeenCalledWith(
+      expect.anything(),
+      "pagamento-1",
+      expect.objectContaining({ status: "REEMBOLSADO" }),
+    );
+  });
+
+  it("nada em aberto: não chama o gateway", async () => {
+    const { payments, gateway } = setup({
+      payments: [stored({ status: "CANCELADO" })],
+    });
+    expect(await payments.compensateCanceledOrder(ORDER_ID)).toEqual({
+      refunded: 0,
+      canceled: 0,
+    });
+    expect(gateway.refund).not.toHaveBeenCalled();
+    expect(gateway.cancel).not.toHaveBeenCalled();
+  });
+
+  it("pedido que sumiu é erro (vai para a dead letter)", async () => {
+    const { payments } = setup({
+      payments: [stored({ status: "APROVADO" })],
+      foundOrder: null,
+    });
+    await expect(payments.compensateCanceledOrder(ORDER_ID)).rejects.toThrow(
+      "não existe",
+    );
+  });
+});
+
+describe("handler payment.compensar_cancelamento", () => {
+  it("compensa o pedido cancelado", async () => {
+    const compensateCanceledOrder = vi.fn(async () => ({}));
+    const handler = makePaymentHandlers({
+      cancelOtherPending: vi.fn(),
+      compensateCanceledOrder,
+    }).find((h) => h.eventType === "pedido.cancelado")!;
+    const event = {
+      id: "evento",
+      type: "pedido.cancelado",
+      version: 1,
+      occurredAt: NOW,
+      aggregateId: ORDER_ID,
+      payload: { orderId: ORDER_ID },
+    } as unknown as Parameters<typeof handler.handle>[0];
+    await handler.handle(event, {} as EntityManager);
+    expect(compensateCanceledOrder).toHaveBeenCalledWith(ORDER_ID);
+    await expect(
+      handler.handle({ ...event, version: 2 }, {} as EntityManager),
+    ).rejects.toThrow("v2 não suportado");
+  });
+});
+
+describe("listForStaff", () => {
+  it("só a equipe lista; id inválido devolve vazio", async () => {
+    const { payments } = setup({ payments: [stored({})] });
+    const staff = {
+      ...user,
+      roles: ["OPERADOR_PRODUCAO" as const],
+      twoFactorEnabled: true,
+    };
+    expect(await payments.listForStaff(staff, ORDER_ID)).toHaveLength(1);
+    expect(await payments.listForStaff(staff, "x")).toEqual([]);
+    await expect(payments.listForStaff(user, ORDER_ID)).rejects.toThrow();
   });
 });

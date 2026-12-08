@@ -28,6 +28,7 @@ export interface CouponRedemptionRow {
   customerId: string;
   orderId: string;
   redeemedAt: Date;
+  releasedAt: Date | null;
 }
 
 export const QuantityTierSchema = new EntitySchema<TierRow>({
@@ -91,6 +92,8 @@ export const CouponRedemptionSchema = new EntitySchema<CouponRedemptionRow>({
     customerId: { type: "text", name: "customer_id" },
     orderId: { type: "uuid", name: "order_id", unique: true },
     redeemedAt: { type: "timestamptz", name: "redeemed_at", createDate: true },
+    // Pedido cancelado: o uso deixa de contar nos limites (a linha fica)
+    releasedAt: { type: "timestamptz", name: "released_at", nullable: true },
   },
   relations: {
     coupon: {

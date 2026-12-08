@@ -8,11 +8,16 @@ import {
   isSize,
 } from "@/modules/catalog";
 import {
+  CANCELLABLE,
   ORDER_STATUS_LABELS,
   formatAccessKey,
   formatOrderNumber,
   getOrderForAdmin,
 } from "@/modules/ordering";
+import {
+  PAYMENT_STATUS_LABELS,
+  listOrderPaymentsForStaff,
+} from "@/modules/payment";
 import { STAGE_LABELS, listOrderPrintJobs } from "@/modules/production";
 import {
   SERVICE_LABELS,
@@ -28,6 +33,7 @@ import { ConfirmForm } from "../../../_components/confirm-form";
 import { PriceSummary } from "../../../_components/price-summary";
 import { guardArea } from "../../../_lib/guard";
 import {
+  cancelOrderAction,
   markDeliveredAction,
   registerInvoiceAction,
 } from "../../../_lib/order-admin-actions";
@@ -61,10 +67,17 @@ export default async function AdminOrderPage({
   const user = await guardArea("adm", `/adm/pedidos/${id}`);
   const order = await getOrderForAdmin(user, id);
   if (!order) notFound();
-  const [printJobs, shipment] = await Promise.all([
+  const [printJobs, shipment, payments] = await Promise.all([
     listOrderPrintJobs(user, order.id),
     getOrderShipment(user, order.id),
+    listOrderPaymentsForStaff(user, order.id),
   ]);
+  // N10: cancelamento livre até o primeiro item sair da fila de impressão
+  const printingStarted = printJobs.some(
+    (job) => job.stage !== "NA_FILA" || job.failureCount > 0,
+  );
+  const cancellable = CANCELLABLE.includes(order.status) && !printingStarted;
+  const paid = order.paymentId !== null;
   const labelMode = currentLabelMode();
   const labelReady = shipment?.status === "ETIQUETA_GERADA";
   // Só conta como compra começada se o Melhor Envio já tem o envio
@@ -352,6 +365,75 @@ export default async function AdminOrderPage({
               fica pronto para envio quando todos os itens forem conferidos.
             </p>
           )}
+          {payments.length > 0 && (
+            <section className="card stack" aria-labelledby="payments">
+              <h2 id="payments" className="h3">
+                Pagamentos
+              </h2>
+              <ul className="history">
+                {payments.map((payment) => (
+                  <li key={payment.id}>
+                    <strong>
+                      {PAYMENT_LABELS[payment.method]} ·{" "}
+                      {formatBRL(payment.amountCents)}
+                    </strong>{" "}
+                    · {PAYMENT_STATUS_LABELS[payment.status]}
+                    <br />
+                    <span className="product-meta">
+                      {dateTime.format(payment.createdAt)} · Mercado Pago{" "}
+                      {payment.providerPaymentId}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {cancellable && (
+            <section className="card stack" aria-labelledby="cancel">
+              <h2 id="cancel" className="h3">
+                Cancelar pedido
+              </h2>
+              <ConfirmForm
+                action={cancelOrderAction}
+                fields={fields}
+                submitLabel="Cancelar pedido"
+                confirmTitle={`Cancelar o pedido ${formatOrderNumber(order.number)}?`}
+                confirmText={
+                  <>
+                    <p>
+                      {paid
+                        ? `O pagamento de ${formatBRL(order.totalCents)} é devolvido pelo Mercado Pago, pelo mesmo meio.`
+                        : "Cobranças em aberto (Pix) são canceladas no Mercado Pago."}{" "}
+                      O cliente recebe um e-mail com o motivo. Essa etapa não
+                      pode ser desfeita.
+                    </p>
+                    {order.status === "FATURADO" && (
+                      <p>
+                        A NF-e já foi emitida: cancele-a também na Sefaz (até 24
+                        h após a emissão) ou emita a nota de devolução.
+                      </p>
+                    )}
+                  </>
+                }
+              >
+                <div className="field">
+                  <label htmlFor="reason">Motivo do cancelamento</label>
+                  <textarea
+                    id="reason"
+                    name="reason"
+                    required
+                    minLength={3}
+                    maxLength={300}
+                    rows={2}
+                    aria-describedby="reason-hint"
+                  />
+                  <p className="field-hint" id="reason-hint">
+                    Vai no e-mail ao cliente e no histórico do pedido.
+                  </p>
+                </div>
+              </ConfirmForm>
+            </section>
+          )}
           {printJobs.length > 0 && (
             <section className="card stack" aria-labelledby="print">
               <h2 id="print" className="h3">
@@ -363,7 +445,10 @@ export default async function AdminOrderPage({
                     <strong>
                       {job.quantity} × {job.productName}
                     </strong>{" "}
-                    · {STAGE_LABELS[job.stage]}
+                    ·{" "}
+                    {job.canceledAt
+                      ? "Cancelado (fora do quadro)"
+                      : STAGE_LABELS[job.stage]}
                     {job.failureCount > 0 && (
                       <>
                         <br />

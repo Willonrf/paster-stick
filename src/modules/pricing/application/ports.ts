@@ -23,6 +23,12 @@ export interface PricingRepository {
     manager: EntityManager,
     redemption: { couponId: string; customerId: string; orderId: string },
   ): Promise<boolean>;
+  /** Pedido cancelado: o uso não conta mais (cria a linha já liberada se faltar). */
+  releaseRedemption(
+    manager: EntityManager,
+    redemption: { couponId: string; customerId: string; orderId: string },
+    at: Date,
+  ): Promise<void>;
   couponUsage(
     manager: EntityManager,
     couponId: string,

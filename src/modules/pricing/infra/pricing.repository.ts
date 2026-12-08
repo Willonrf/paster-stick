@@ -1,3 +1,4 @@
+import { IsNull } from "typeorm";
 import type { PricingRepository } from "../application/ports";
 import type { Coupon } from "../domain/coupon";
 import {
@@ -84,13 +85,26 @@ export const typeormPricingRepository: PricingRepository = {
     return result.raw.length > 0;
   },
 
+  async releaseRedemption(manager, redemption, at) {
+    // Upsert: o cancelamento pode ser entregue antes do pedido.pago; a linha
+    // nasce liberada e o registro do uso (orIgnore) não a reativa
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(CouponRedemptionSchema)
+      .values({ ...redemption, releasedAt: at })
+      .orUpdate(["released_at"], ["order_id"])
+      .execute();
+  },
+
   async couponUsage(manager, couponId, customerId) {
-    const total = await manager.countBy(CouponRedemptionSchema, { couponId });
+    const active = { couponId, releasedAt: IsNull() };
+    const total = await manager.countBy(CouponRedemptionSchema, active);
     const byCustomer =
       customerId === null
         ? null
         : await manager.countBy(CouponRedemptionSchema, {
-            couponId,
+            ...active,
             customerId,
           });
     return { total, byCustomer };

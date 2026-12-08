@@ -39,13 +39,15 @@ export interface PrintJob {
   lastFailureReason: string | null;
   createdAt: Date;
   completedAt: Date | null;
+  /** Pedido cancelado antes da impressão: sai do quadro e não se move mais. */
+  canceledAt: Date | null;
   version: number;
 }
 
 /** Linha do histórico; FALHA aparece só aqui (o trabalho volta para a fila). */
 export interface StageChange {
   from: Stage | "FALHA" | null;
-  to: Stage | "FALHA";
+  to: Stage | "FALHA" | "CANCELADO";
   actorId: string | null;
   reason: string | null;
   at: Date;
@@ -63,6 +65,11 @@ export function advance(
   to: Stage,
   context: { actorId: string; at: Date },
 ): { job: PrintJob; changes: StageChange[] } {
+  if (job.canceledAt) {
+    throw new ProductionError(
+      "Pedido cancelado: este item saiu da produção. Recarregue o quadro.",
+    );
+  }
   if (nextStage(job.stage) !== to) {
     throw new ProductionError(
       `O item já está em "${STAGE_LABELS[job.stage]}": recarregue o quadro.`,
@@ -102,6 +109,11 @@ export function fail(
   reason: string,
   context: { actorId: string; at: Date },
 ): { job: PrintJob; changes: StageChange[] } {
+  if (job.canceledAt) {
+    throw new ProductionError(
+      "Pedido cancelado: este item saiu da produção. Recarregue o quadro.",
+    );
+  }
   const trimmed = reason.trim();
   if (trimmed.length < 3) {
     throw new ProductionError("Descreva o motivo da falha.");

@@ -94,6 +94,16 @@ export interface PaymentGateway {
       "providerPaymentId" | "orderId" | "method" | "amountCents"
     >,
   ): Promise<GatewayPayment>;
+  /**
+   * Reembolso total de uma cobrança aprovada (idempotente por cobrança: repetir
+   * devolve o estado atual). Leva os dados locais pelo mesmo motivo do cancel.
+   */
+  refund(
+    payment: Pick<
+      Payment,
+      "providerPaymentId" | "orderId" | "method" | "amountCents"
+    >,
+  ): Promise<GatewayPayment>;
 }
 
 /** Pedido visto pelo pagamento (API pública do módulo ordering). */

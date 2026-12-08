@@ -105,6 +105,12 @@ export type RecordAuditLog = (
   },
 ) => Promise<void>;
 
+/** Produção (API pública do módulo production): o cancelamento confere a impressão. */
+export interface PrintingPort {
+  /** Algum item do pedido já saiu da fila (ou falhou e voltou)? */
+  hasStarted(orderId: string): Promise<boolean>;
+}
+
 /** Carrinho do cliente (API pública do módulo cart), lido no checkout. */
 export interface CartPort {
   view(owner: CartOwner): Promise<CheckoutCart>;

@@ -59,7 +59,17 @@ export const failPrintJob = (
   input: MoveInput & { reason: string },
 ) => production.fail(actor, input);
 
-/** Handler de `pedido.faturado` (cria os print_jobs), registrado no worker. */
+/**
+ * A impressão do pedido começou (algum item saiu da fila ou falhou)? Leitura
+ * síncrona para o cancelamento (N10: livre só até entrar em impressão).
+ */
+export const hasPrintingStarted = async (orderId: string) =>
+  typeormPrintJobRepository.hasStarted(
+    (await getDataSource()).manager,
+    orderId,
+  );
+
+/** Handlers de `pedido.faturado` (cria os print_jobs) e `pedido.cancelado`. */
 export const productionHandlers = (): EventHandler[] =>
   makeProductionHandlers({
     repository: typeormPrintJobRepository,

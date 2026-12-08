@@ -1,0 +1,81 @@
+{
+  "id": "ORDTST01M9B6RW8EMBPJVVK2ZF7GPF53",
+  "type": "online",
+  "processing_mode": "automatic",
+  "external_reference": "7997bb04-bb4b-4987-9905-c07017338bc5",
+  "description": "Pedido #9999 Paster Stick (teste de reembolso)",
+  "total_amount": "19.94",
+  "total_paid_amount": "19.94",
+  "country_code": "BRA",
+  "user_id": "1234567890",
+  "status": "refunded",
+  "status_detail": "refunded",
+  "capture_mode": "automatic_async",
+  "currency": "BRL",
+  "created_date": "2026-12-08T16:11:17.15Z",
+  "last_updated_date": "2026-12-08T16:11:20.665Z",
+  "integration_data": {
+    "application_id": "1234567890"
+  },
+  "config": {
+    "online": {
+      "transaction_security": {
+        "validation": "never"
+      }
+    }
+  },
+  "transactions": {
+    "payments": [
+      {
+        "id": "PAY01M9B6RW8X1DZD0V9JWFR0WZ0Z",
+        "amount": "19.94",
+        "paid_amount": "19.94",
+        "reference_id": "000itkqre2",
+        "refunded_amount": "19.94",
+        "status": "refunded",
+        "status_detail": "refunded",
+        "authorization_code": "301299",
+        "payment_method": {
+          "id": "visa",
+          "type": "credit_card",
+          "token": "aa9cfdee85d742a68c19e15e1cb0f0cf",
+          "statement_descriptor": "PASTERSTICK",
+          "installments": 1,
+          "installment_amount": "19.94",
+          "transaction_security": {
+            "validation": "never"
+          }
+        },
+        "card_network_reference": {
+          "network_transaction_id": "1TVD90"
+        }
+      }
+    ],
+    "refunds": [
+      {
+        "id": "REF01M9B6RXZ55HFMJBXX595CN67J",
+        "transaction_id": "PAY01M9B6RW8X1DZD0V9JWFR0WZ0Z",
+        "reference_id": "01M9B6RY342M7N5GCPVTEKXFTQ",
+        "amount": "19.94",
+        "status": "processed"
+      }
+    ]
+  },
+  "items": [
+    {
+      "category_id": "others",
+      "type": "physical",
+      "title": "Pastel Voador",
+      "description": "Adesivo 8 × 8 cm · Vinil brilho",
+      "unit_price": "10.00",
+      "external_code": "PS-PASTEL-8x8-VB",
+      "quantity": 1
+    },
+    {
+      "title": "Frete SEDEX",
+      "unit_price": "9.94",
+      "external_code": "FRETE",
+      "quantity": 1
+    }
+  ]
+}

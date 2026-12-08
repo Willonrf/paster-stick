@@ -12,6 +12,16 @@ export const PAYMENT_STATUSES = [
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+/** Como a equipe e o cliente leem o status do pagamento. */
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDENTE: "Pendente",
+  APROVADO: "Aprovado",
+  RECUSADO: "Recusado",
+  CANCELADO: "Cancelado",
+  REEMBOLSADO: "Reembolsado",
+  ESTORNADO: "Estornado (contestação)",
+};
+
 /** Parcelas aceitas no cartão (regra configurável no /adm numa próxima sprint). */
 export const MAX_INSTALLMENTS = 3;
 
@@ -68,17 +78,29 @@ export interface Payment {
 export const PAGAMENTO_CRIADO = "pagamento.criado";
 export const PAGAMENTO_APROVADO = "pagamento.aprovado";
 export const PAGAMENTO_RECUSADO = "pagamento.recusado";
+/** Pagamento aprovado devolvido: reembolso nosso, pelo painel ou chargeback. */
+export const PAGAMENTO_REEMBOLSADO = "pagamento.reembolsado";
 
 /**
  * Evento a publicar quando o status muda (nada se não mudou: webhooks repetidos
- * são idempotentes). Reembolso e chargeback ficam registrados no pagamento; a
- * compensação no pedido chega com o cancelamento (Sprint 5).
+ * são idempotentes). Reembolso ou chargeback de um pagamento aprovado publica
+ * `pagamento.reembolsado` (o pedido decide se vira REEMBOLSADO).
  */
 export function statusEvent(
   previous: PaymentStatus | null,
   next: PaymentStatus,
-): typeof PAGAMENTO_APROVADO | typeof PAGAMENTO_RECUSADO | null {
+):
+  | typeof PAGAMENTO_APROVADO
+  | typeof PAGAMENTO_RECUSADO
+  | typeof PAGAMENTO_REEMBOLSADO
+  | null {
   if (previous === next) return null;
+  if (
+    (next === "REEMBOLSADO" || next === "ESTORNADO") &&
+    previous === "APROVADO"
+  ) {
+    return PAGAMENTO_REEMBOLSADO;
+  }
   if (next === "APROVADO") return PAGAMENTO_APROVADO;
   if (
     (next === "RECUSADO" || next === "CANCELADO") &&

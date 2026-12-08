@@ -6,9 +6,13 @@ export {
   PAGAMENTO_APROVADO,
   PAGAMENTO_CRIADO,
   PAGAMENTO_RECUSADO,
+  PAGAMENTO_REEMBOLSADO,
 } from "./domain/payment";
 
-/** Payload de `pagamento.criado`, `pagamento.aprovado` e `pagamento.recusado` v1. */
+/**
+ * Payload v1 de `pagamento.criado`, `pagamento.aprovado`, `pagamento.recusado`
+ * e `pagamento.reembolsado` (status REEMBOLSADO ou ESTORNADO, o chargeback).
+ */
 export interface PagamentoV1 {
   paymentId: string;
   orderId: string;
