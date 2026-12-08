@@ -27,4 +27,26 @@ describe("registro de entidades", () => {
     },
     30_000,
   );
+
+  // Em ESM (como no bundle do Next.js) um ciclo não devolve `undefined`: ler
+  // a exportação de outro módulo durante a carga lança ReferenceError. Por
+  // isso as APIs de outros módulos são passadas embrulhadas em função.
+  it.each(modules)(
+    "carrega @/modules/%s primeiro em ESM, sem ler exportação antes da hora",
+    (name) => {
+      const output = execFileSync(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `await import("@/modules/${name}"); console.log("ok");`,
+        ],
+        { encoding: "utf8", env: { ...process.env, NODE_ENV: "test" } },
+      );
+      expect(output.trim()).toBe("ok");
+    },
+    30_000,
+  );
 });

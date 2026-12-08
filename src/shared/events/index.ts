@@ -4,6 +4,7 @@ export {
   type DispatchOptions,
   type DispatchResult,
 } from "./dispatcher";
+export { deadLetters, type DeadLetter } from "./dead-letter";
 export { outboxEventBus } from "./outbox";
 export { OutboxEventSchema, ProcessedEventSchema } from "./outbox.schema";
 export type { DomainEvent, EventBus, EventHandler, NewEvent } from "./types";

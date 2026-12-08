@@ -6,6 +6,11 @@ export interface UserRolesRepository {
   findIdByEmail(manager: EntityManager, email: string): Promise<string | null>;
   /** Data de cadastro (users.created_at), ou null se o usuário não existe. */
   findCreatedAt(manager: EntityManager, userId: string): Promise<Date | null>;
+  /** Nome e e-mail por id (ids inexistentes ficam de fora). */
+  findNames(
+    manager: EntityManager,
+    userIds: string[],
+  ): Promise<Map<string, { name: string; email: string }>>;
   setRoles(
     manager: EntityManager,
     userId: string,

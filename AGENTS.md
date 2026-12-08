@@ -239,7 +239,7 @@ Toda porta tem um **fake em memória** usado nos testes.
 
 1. O caso de uso altera o agregado **e** insere o evento em `outbox_events` na **mesma transação**.
 2. O worker lê eventos pendentes com `SKIP LOCKED` (vários workers sem duplicar), entrega aos handlers e marca `processed_at`.
-3. Falha → retry com backoff exponencial; após N tentativas vai para **dead letter**, visível no `/adm`.
+3. Falha → retry com backoff exponencial; após N tentativas (10) vai para **dead letter**, em `/adm/fila` (só ADMIN): **reprocessar** (volta à fila com as tentativas zeradas; handlers já concluídos não repetem, por `processed_events`) ou **encerrar sem reprocessar** com o que foi feito (ganha `processed_at`; ex.: reembolso feito no painel). As duas ações são auditadas (`fila.evento_reprocessado`, `fila.evento_descartado`).
 4. Entrega é _at-least-once_: todo handler é **idempotente** (`processed_events` com chave `event_id + handler`).
 5. Interface `EventBus` em `src/shared/events`, para trocar por RabbitMQ/SQS/Kafka sem mexer no domínio.
 
@@ -291,7 +291,7 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - Frete: porta `ShippingQuoter` no módulo `shipping`. Pacote = envelope de 20 × 16 cm; altura 2 cm + 1 cm a cada 100 adesivos; peso 40 g + 3 g por adesivo; seguro = valor dos itens. Serviços: PAC (id 1) e SEDEX (id 2) do Melhor Envio (`POST /api/v2/me/shipment/calculate`, preço `custom_price`, prazo `custom_delivery_range.max`).
 - Frete grátis: a partir de um valor configurável no `/adm/frete` (itens já com desconto), zera o serviço mais barato. Sem CEP de origem configurado a loja não cota frete.
 - Sem `MELHOR_ENVIO_TOKEN` (desenvolvimento) ou com `SHIPPING_QUOTER=tabela` (E2E e medições), a cotação usa uma tabela local por distância entre regiões do CEP. Em produção o token é obrigatório.
-- Os adapters entre módulos chamam a API pública embrulhada em função (`(x) => fn(x)`), não por referência: os módulos se carregam em ciclo pelo registro de entidades.
+- Os adapters entre módulos chamam a API pública embrulhada em função (`(x) => fn(x)`), não por referência: os módulos se carregam em ciclo (registro de entidades; `audit` ↔ `identity`), e em ESM (bundle do Next.js) ler a exportação de um módulo ainda carregando lança `ReferenceError`. Vale também para o `recordAuditLog`. `src/shared/db/entities.test.ts` carrega cada módulo primeiro em CommonJS e em ESM.
 
 ### Ciclo de vida do pedido
 
@@ -406,7 +406,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação.
 - Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco.
 - Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
-- Toda ação administrativa gravada em `audit_logs` (imutável).
+- Toda ação administrativa gravada em `audit_logs` (imutável), consultada em `/adm/auditoria` (só ADMIN): mais recentes primeiro, 50 por página, filtro por área (prefixo da ação) e busca pelo id do registro ou trecho da ação; mostra autor (nome e e-mail, "Sistema" sem autor) e o antes/depois.
 - LGPD: consentimento de marketing separado, exportação e exclusão de dados pela conta, políticas de privacidade e cookies.
 - CDC e Decreto 7.962/2013: CNPJ e endereço no rodapé, resumo do pedido antes da confirmação, confirmação imediata, canal de atendimento, direito de arrependimento.
 - Segredos apenas em variáveis de ambiente; `.env*` nunca commitado (manter `.env.example` atualizado); `npm audit` e Dependabot no CI.
@@ -517,13 +517,13 @@ Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao
 
 Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
 
-- [ ] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
+- [x] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
 - [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
 - [x] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
 - [x] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
 - [x] Cancelamento e reembolso via Mercado Pago (saga de compensação)
-- [ ] `/adm/auditoria` e visualização da dead letter da fila
-- [ ] E2E: pedido percorrendo todo o ciclo no `/adm`
+- [x] `/adm/auditoria` e visualização da dead letter da fila
+- [x] E2E: pedido percorrendo todo o ciclo no `/adm`
 
 Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notificação ao cliente em cada uma.
 

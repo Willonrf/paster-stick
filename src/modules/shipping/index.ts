@@ -42,7 +42,7 @@ export type { LabelMode } from "./infra/labeler-from-env";
 const shipping = makeShipping({
   quoter: lazyQuoter(),
   settings: typeormShippingSettings,
-  recordAuditLog,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
 });
 
 const read = async () => (await getDataSource()).manager;
@@ -88,7 +88,7 @@ const expedition = makeExpedition({
   senders: typeormSenderRepository,
   settings: typeormShippingSettings,
   events: outboxEventBus,
-  recordAuditLog,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
   read,
   write: async (run) => (await getDataSource()).transaction(run),
 });

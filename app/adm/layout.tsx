@@ -14,6 +14,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/adm">) {
       { href: "/adm/catalogo", label: "Catálogo", prefix: true },
       { href: "/adm/descontos", label: "Descontos" },
       { href: "/adm/frete", label: "Frete" },
+      { href: "/adm/auditoria", label: "Auditoria" },
+      { href: "/adm/fila", label: "Fila" },
     );
   }
   return (
