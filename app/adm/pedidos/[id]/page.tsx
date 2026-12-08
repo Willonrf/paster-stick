@@ -67,6 +67,8 @@ export default async function AdminOrderPage({
   ]);
   const labelMode = currentLabelMode();
   const labelReady = shipment?.status === "ETIQUETA_GERADA";
+  // Só conta como compra começada se o Melhor Envio já tem o envio
+  const labelStarted = Boolean(shipment?.providerShipmentId);
   const service = isService(order.shippingService)
     ? SERVICE_LABELS[order.shippingService]
     : order.shippingService;
@@ -192,7 +194,7 @@ export default async function AdminOrderPage({
                   action={buyLabelAction}
                   fields={{ orderId: order.id }}
                   submitLabel={
-                    shipment
+                    labelStarted
                       ? "Concluir compra da etiqueta"
                       : "Comprar etiqueta"
                   }
@@ -207,7 +209,7 @@ export default async function AdminOrderPage({
                     </>
                   }
                 >
-                  {shipment && (
+                  {labelStarted && (
                     <p className="alert" role="status">
                       A compra anterior não terminou. Tentar de novo continua de
                       onde parou, sem pagar duas vezes.
@@ -245,14 +247,14 @@ export default async function AdminOrderPage({
                   </div>
                 </ConfirmForm>
               ) : (
-                shipment && (
+                labelStarted && (
                   <p>
                     A compra da etiqueta não terminou; o administrador precisa
                     concluí-la.
                   </p>
                 )
               )}
-              {(!shipment || labelReady) && (
+              {(!labelStarted || labelReady) && (
                 <ConfirmForm
                   action={markShippedAction}
                   fields={{ orderId: order.id }}

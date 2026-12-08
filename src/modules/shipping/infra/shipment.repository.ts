@@ -65,9 +65,16 @@ export const typeormShipmentRepository: ShipmentRepository = {
     const result = await manager
       .createQueryBuilder()
       .update(ShipmentSchema)
-      .set({ status: "ENVIADA", ...shipped })
+      .set({
+        status: "ENVIADA",
+        ...shipped,
+        provider: () =>
+          "CASE WHEN provider_shipment_id IS NULL THEN 'manual' ELSE provider END",
+      })
       .where(
-        "order_id = :orderId AND status <> 'ENVIADA' AND (provider = 'manual' OR status = 'ETIQUETA_GERADA')",
+        `order_id = :orderId AND status <> 'ENVIADA'
+         AND (status = 'ETIQUETA_GERADA' OR provider_shipment_id IS NULL)
+         AND (locked_until IS NULL OR locked_until < now())`,
         { orderId },
       )
       .execute();

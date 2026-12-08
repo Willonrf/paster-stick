@@ -118,8 +118,17 @@ function setup(
     async update(_, __, patch) {
       Object.assign(row!, patch);
     },
-    async ship() {
-      return false;
+    // Mesma condição do UPDATE do repositório
+    async ship(_, __, shipped) {
+      const r = row!;
+      const allowed =
+        r.status !== "ENVIADA" &&
+        !r.locked &&
+        (r.status === "ETIQUETA_GERADA" || r.providerShipmentId === null);
+      if (!allowed) return false;
+      if (r.providerShipmentId === null) r.provider = "manual";
+      Object.assign(r, { status: "ENVIADA", ...shipped });
+      return true;
     },
   };
   const manager = {} as EntityManager;
@@ -200,6 +209,23 @@ describe("buyLabel", () => {
     ).rejects.toThrow("compra da etiqueta não terminou");
     t.row()!.provider = "manual";
     await expect(t.buy()).rejects.toThrow("etiqueta própria");
+  });
+
+  it("carrinho recusado não trava: segue com etiqueta comprada fora", async () => {
+    const t = setup({ failOn: "addToCart" });
+    await expect(t.buy()).rejects.toThrow("falha em addToCart");
+    expect(t.row()).toMatchObject({ providerShipmentId: null, locked: false });
+    await expect(
+      t.expedition.markShipped(admin, {
+        orderId: ORDER_ID,
+        trackingCode: "AB123456789BR",
+      }),
+    ).resolves.toBe("AB123456789BR");
+    expect(t.row()).toMatchObject({
+      provider: "manual",
+      status: "ENVIADA",
+      trackingCode: "AB123456789BR",
+    });
   });
 
   it("rastreio ainda não informado pela transportadora", async () => {

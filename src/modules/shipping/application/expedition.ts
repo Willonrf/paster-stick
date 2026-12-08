@@ -276,15 +276,18 @@ export function makeExpedition(deps: ExpeditionDeps) {
       if (existing?.status === "ENVIADA") {
         throw new ShippingError("Este pedido já foi marcado como enviado.");
       }
-      if (existing && existing.status !== "ETIQUETA_GERADA") {
+      // Compra recusada antes do carrinho não deixa nada no Melhor Envio:
+      // a equipe pode seguir com uma etiqueta comprada fora
+      const started = Boolean(existing?.providerShipmentId);
+      if (started && existing!.status !== "ETIQUETA_GERADA") {
         throw new ShippingError(
           "A compra da etiqueta não terminou. Conclua a compra antes de enviar.",
         );
       }
       let raw = input.trackingCode.trim();
-      if (!raw && existing?.providerShipmentId) {
+      if (!raw && started) {
         raw =
-          (await labeler.status(existing.providerShipmentId)).trackingCode ??
+          (await labeler.status(existing!.providerShipmentId!)).trackingCode ??
           "";
         if (!raw) {
           throw new ShippingError(
@@ -312,7 +315,9 @@ export function makeExpedition(deps: ExpeditionDeps) {
             shippedAt: at,
           }))
         ) {
-          throw new ShippingError("Este pedido já foi marcado como enviado.");
+          throw new ShippingError(
+            "O envio mudou enquanto você confirmava (já enviado ou etiqueta sendo comprada). Recarregue a página.",
+          );
         }
         const payload: PedidoEnviadoV1 = {
           orderId: order.id,
@@ -333,7 +338,10 @@ export function makeExpedition(deps: ExpeditionDeps) {
           action: "shipping.pedido_enviado",
           entityType: "order",
           entityId: order.id,
-          after: { trackingCode, provider: existing?.provider ?? "manual" },
+          after: {
+            trackingCode,
+            provider: started ? existing!.provider : "manual",
+          },
         });
       });
       return trackingCode;

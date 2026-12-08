@@ -128,8 +128,9 @@ export interface ShipmentRepository {
   claim(manager: EntityManager, orderId: string, until: Date): Promise<boolean>;
   release(manager: EntityManager, orderId: string): Promise<void>;
   /**
-   * ENVIADA com o rastreio, só se a etiqueta estiver pronta (ou for manual)
-   * e o envio ainda não tiver sido marcado. false = outra ação marcou antes.
+   * ENVIADA com o rastreio, só se a etiqueta estiver pronta ou nada tiver
+   * sido comprado (vira manual), sem compra em andamento e ainda não
+   * marcado. false = outra ação mudou o envio antes.
    */
   ship(
     manager: EntityManager,

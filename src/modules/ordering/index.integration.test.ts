@@ -521,11 +521,16 @@ describe("autorização (IDOR)", () => {
 });
 
 describe("expiração", () => {
+  // drain() conta falhas da fila inteira: o evento recusado de propósito no
+  // teste do valor pode voltar depois do backoff. Aqui vale o estado do pedido.
   it("expira o pedido sem pagamento e manda para a dead letter um Pix pago depois", async () => {
     const duda = user("duda");
     const order = await checkout(duda);
     await payWithPix(duda, order.id);
-    expect(await drain()).toBe(0);
+    await drain();
+    expect((await getCustomerOrder(duda, order.id))?.status).toBe(
+      "AGUARDANDO_PAGAMENTO",
+    );
     // Prazo vencido há mais que a folga
     await db.query(
       `UPDATE orders SET expires_at = now() - interval '10 minutes' WHERE id = $1`,
@@ -540,7 +545,7 @@ describe("expiração", () => {
       "AGUARDANDO_PAGAMENTO",
       "EXPIRADO",
     ]);
-    expect(await drain()).toBe(0);
+    await drain();
     expect(sentTo(duda.email)).toContain(
       `Pedido #${order.number}: pedido expirado`,
     );
@@ -765,10 +770,18 @@ describe("produção", () => {
       `DELETE FROM processed_events WHERE handler = 'production.criar_impressoes'`,
     );
     await db.query(
-      `UPDATE outbox_events SET processed_at = NULL WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      `UPDATE outbox_events SET processed_at = NULL, available_at = now() WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
       [order.id],
     );
     await drain();
+    const [redelivered] = await db.query(
+      `SELECT processed_at, last_error FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(redelivered).toMatchObject({
+      processed_at: expect.any(Date),
+      last_error: null,
+    });
     expect(await listOrderPrintJobs(operador, order.id)).toHaveLength(1);
   });
 
@@ -976,10 +989,18 @@ describe("expedição", () => {
       `DELETE FROM processed_events WHERE handler = 'ordering.pedido_enviado'`,
     );
     await db.query(
-      `UPDATE outbox_events SET processed_at = NULL WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
+      `UPDATE outbox_events SET processed_at = NULL, available_at = now() WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
       [order.id],
     );
-    expect(await drain()).toBe(0);
+    await drain();
+    const [redelivered] = await db.query(
+      `SELECT processed_at, last_error FROM outbox_events WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(redelivered).toMatchObject({
+      processed_at: expect.any(Date),
+      last_error: null,
+    });
     expect((await current(order.id)).version).toBe(shipped.version);
 
     await expect(

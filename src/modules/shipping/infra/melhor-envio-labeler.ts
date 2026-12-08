@@ -37,10 +37,11 @@ const cartResponse = z.object({
   id: z.string().min(36),
   price: z.union([z.number(), z.string()]),
 });
-const trackingResponse = z.record(
-  z.string(),
-  z.object({ status: z.string(), tracking: z.string().nullable().optional() }),
-);
+/** GET /orders/{id}: no sandbox, /shipment/tracking ficou para trás (pending sem rastreio). */
+const orderResponse = z.object({
+  status: z.string(),
+  tracking: z.string().nullable().optional(),
+});
 const printResponse = z.object({ url: z.url() });
 
 const party = (p: LabelParty) => ({
@@ -77,9 +78,9 @@ function validationMessages(body: unknown): string[] {
 
 /**
  * Compra de etiquetas pela API v2 do Melhor Envio: carrinho → checkout
- * (saldo da carteira) → geração → impressão; o rastreio vem de /shipment/tracking.
- * Escopos do token: cart-write, shipping-checkout, shipping-generate,
- * shipping-print, shipping-tracking (além do shipping-calculate da cotação).
+ * (saldo da carteira) → geração → impressão; situação e rastreio vêm de
+ * GET /orders/{id}. Escopos do token: cart-write, shipping-checkout,
+ * shipping-generate, shipping-print, orders-read (além do shipping-calculate).
  */
 export function createMelhorEnvioLabeler(options: {
   token: string;
@@ -91,16 +92,16 @@ export function createMelhorEnvioLabeler(options: {
   const baseUrl = (options.baseUrl ?? MELHOR_ENVIO_SANDBOX).replace(/\/$/, "");
   const doFetch = options.fetch ?? fetch;
 
-  async function call(path: string, body: unknown) {
+  async function call(path: string, body?: unknown) {
     const response = await doFetch(`${baseUrl}/api/v2/me${path}`, {
-      method: "POST",
+      method: body === undefined ? "GET" : "POST",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
         Authorization: `Bearer ${options.token}`,
         "User-Agent": options.userAgent,
       },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     });
     const json = await response.json().catch(() => null);
@@ -167,9 +168,9 @@ export function createMelhorEnvioLabeler(options: {
     },
 
     async status(id) {
-      const result = await call("/shipment/tracking", { orders: [id] });
-      if (!result.ok) fail("rastreio", result);
-      const entry = trackingResponse.parse(result.json)[id];
+      const result = await call(`/orders/${encodeURIComponent(id)}`);
+      if (!result.ok) fail("consulta do envio", result);
+      const entry = orderResponse.parse(result.json);
       const status = entry && STATUS[entry.status];
       if (!status) {
         throw new Error(

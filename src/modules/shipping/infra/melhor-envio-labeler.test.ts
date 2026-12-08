@@ -47,7 +47,11 @@ const request: LabelRequest = {
 function fakeFetch(routes: Record<string, { status?: number; body: unknown }>) {
   const calls: { url: string; init: RequestInit; body: unknown }[] = [];
   const fn = (async (url: string, init: RequestInit) => {
-    calls.push({ url, init, body: JSON.parse(String(init.body)) });
+    calls.push({
+      url,
+      init,
+      body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
+    });
     const path = url.replace(/^.*\/api\/v2\/me/, "");
     const route = routes[path];
     if (!route) throw new Error(`rota inesperada ${path}`);
@@ -140,25 +144,50 @@ describe("createMelhorEnvioLabeler", () => {
     );
   });
 
-  it("traduz a situação e o rastreio do envio", async () => {
-    const { me } = labeler({
-      "/shipment/tracking": {
-        body: { [ID]: { id: ID, status: "posted", tracking: "ME23002OWZ7BR" } },
+  it("lê situação e rastreio em GET /orders/{id}", async () => {
+    // Resposta do sandbox logo após a compra (o /shipment/tracking ainda dizia pending)
+    const { me, calls } = labeler({
+      [`/orders/${ID}`]: {
+        body: {
+          id: ID,
+          protocol: "ORD-202612319542",
+          status: "released",
+          price: 18.4,
+          tracking: "QJ49920538BR",
+        },
       },
     });
     expect(await me.status(ID)).toEqual({
-      status: "postada",
-      trackingCode: "ME23002OWZ7BR",
+      status: "paga",
+      trackingCode: "QJ49920538BR",
     });
+    expect(calls[0].init.method).toBe("GET");
+    expect(calls[0].body).toBeUndefined();
   });
 
-  it("situação desconhecida é erro", async () => {
+  it("traduz as situações; desconhecida é erro", async () => {
+    const answer = (status: string) =>
+      labeler({ [`/orders/${ID}`]: { body: { status, tracking: null } } }).me;
+    expect(await answer("pending").status(ID)).toEqual({
+      status: "no_carrinho",
+      trackingCode: null,
+    });
+    expect((await answer("generated").status(ID)).status).toBe("gerada");
+    expect((await answer("delivered").status(ID)).status).toBe("postada");
+    expect((await answer("expired").status(ID)).status).toBe("cancelada");
+    await expect(answer("estranha").status(ID)).rejects.toThrow("desconhecida");
+  });
+
+  it("envio inexistente na consulta é falha", async () => {
     const { me } = labeler({
-      "/shipment/tracking": {
-        body: { [ID]: { status: "estranha", tracking: null } },
+      [`/orders/${ID}`]: {
+        status: 404,
+        body: { message: "No query results for model [App\\Order]." },
       },
     });
-    await expect(me.status(ID)).rejects.toThrow("desconhecida");
+    await expect(me.status(ID)).rejects.toThrow(
+      "respondeu 404 em consulta do envio",
+    );
   });
 
   it("paga, gera e imprime a etiqueta", async () => {
