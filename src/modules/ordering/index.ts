@@ -47,6 +47,7 @@ export {
   type PedidoCanceladoV1,
   type PedidoCriadoV1,
   type PedidoFaturadoV1,
+  type PedidoFaturadoV2,
   type PedidoPagoV1,
   type PedidoStatusAlteradoV1,
 } from "./events";

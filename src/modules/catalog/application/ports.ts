@@ -4,6 +4,7 @@ import type { Product } from "../domain/product";
 import type { SearchFilters } from "../domain/search";
 import type { CatalogSettings } from "../domain/settings";
 import type { Variant } from "../domain/variant";
+import type { StickerFormat } from "@/shared/sticker-format";
 
 /** Produto como aparece em listas (vitrine, busca). */
 export interface ProductSummaryRow {
@@ -19,6 +20,7 @@ export interface ProductSummaryRow {
 
 export interface ProductDetailRow extends ProductSummaryRow {
   description: string;
+  format: StickerFormat;
   categorySlug: string | null;
   variants: Variant[];
 }
@@ -30,6 +32,7 @@ export interface PurchasableVariant {
   slug: string;
   name: string;
   imageUrl: string | null;
+  format: StickerFormat;
   size: Variant["size"];
   material: Variant["material"];
   priceCents: number;

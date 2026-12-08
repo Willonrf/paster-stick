@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   ARTWORK_MAX_BYTES,
-  MIN_LONG_SIDE_PX,
   checkDeclaredFile,
   checkUploadedFile,
-  pixelsFor,
 } from "./artwork-file";
 
-describe("arquivo da arte", () => {
-  it("300 dpi: 12 cm + 2 × 2 mm de sangria = 1465 px; 9 cm + sangria = 1111 px", () => {
-    expect(MIN_LONG_SIDE_PX).toBe(1465);
-    expect(pixelsFor(90 + 4)).toBe(1111);
-    expect(pixelsFor(124)).toBe(1465);
-  });
+const png = (width: number, height: number) => ({
+  declared: "PNG" as const,
+  detected: "PNG" as const,
+  size: 10,
+  dimensions: { width, height },
+});
 
+describe("arquivo da arte", () => {
   it("antes do upload: só PNG, PDF e SVG, até 50 MB", () => {
     expect(checkDeclaredFile({ contentType: "image/png", size: 10 })).toBe(
       "PNG",
@@ -38,48 +37,95 @@ describe("arquivo da arte", () => {
     ).toThrow("vazio");
   });
 
-  it("depois do upload: o conteúdo manda, não a extensão", () => {
-    expect(
-      checkUploadedFile({ declared: "SVG", detected: "SVG", size: 10 }),
-    ).toEqual({ width: null, height: null });
+  it("o conteúdo manda, não a extensão", () => {
     expect(() =>
-      checkUploadedFile({ declared: "PNG", detected: "PDF", size: 10 }),
+      checkUploadedFile({
+        format: "QUADRADO",
+        declared: "PNG",
+        detected: "PDF",
+        size: 10,
+        dimensions: null,
+      }),
     ).toThrow("O arquivo é PDF, mas foi enviado como PNG");
     expect(() =>
-      checkUploadedFile({ declared: "PNG", detected: null, size: 10 }),
+      checkUploadedFile({
+        format: "QUADRADO",
+        declared: "PNG",
+        detected: null,
+        size: 10,
+        dimensions: null,
+      }),
     ).toThrow("não é PNG, PDF nem SVG");
   });
 
-  it("PNG precisa da resolução para 12 cm em 300 dpi", () => {
+  it("PNG: proporção do formato com sangria e 300 dpi no maior tamanho", () => {
+    expect(
+      checkUploadedFile({ format: "QUADRADO", ...png(1465, 1465) }),
+    ).toEqual({ width: 1465, height: 1465 });
+    expect(
+      checkUploadedFile({ format: "RETANGULAR_RETRATO", ...png(1111, 1465) }),
+    ).toEqual({ width: 1111, height: 1465 });
+    expect(
+      checkUploadedFile({ format: "RETANGULAR_PAISAGEM", ...png(2930, 2222) }),
+    ).toEqual({ width: 2930, height: 2222 });
+    expect(() =>
+      checkUploadedFile({ format: "QUADRADO", ...png(1000, 1000) }),
+    ).toThrow("Resolução baixa: 1000 × 1000 px");
+    expect(() =>
+      checkUploadedFile({ format: "RETANGULAR_RETRATO", ...png(1465, 1465) }),
+    ).toThrow(
+      "proporção do formato Retangular (retrato): ela precisa medir 94 × 124 mm",
+    );
+    expect(() =>
+      checkUploadedFile({ format: "RETANGULAR_PAISAGEM", ...png(1111, 1465) }),
+    ).toThrow("ex.: 1465 × 1111 px");
+  });
+
+  it("PDF e SVG: só a proporção (vetoriais)", () => {
     expect(
       checkUploadedFile({
-        declared: "PNG",
-        detected: "PNG",
+        format: "REDONDO",
+        declared: "SVG",
+        detected: "SVG",
         size: 10,
-        png: { width: 1110, height: 1465 },
+        dimensions: { width: 124, height: 124 },
       }),
-    ).toEqual({ width: 1110, height: 1465 });
+    ).toEqual({ width: null, height: null });
+    // 94 × 124 mm em pontos: 266,5 × 351,5
+    expect(
+      checkUploadedFile({
+        format: "RETANGULAR_RETRATO",
+        declared: "PDF",
+        detected: "PDF",
+        size: 10,
+        dimensions: { width: 266.5, height: 351.5 },
+      }),
+    ).toEqual({ width: null, height: null });
     expect(() =>
       checkUploadedFile({
-        declared: "PNG",
-        detected: "PNG",
+        format: "QUADRADO",
+        declared: "SVG",
+        detected: "SVG",
         size: 10,
-        png: { width: 1464, height: 1000 },
+        dimensions: { width: 300, height: 400 },
       }),
-    ).toThrow("Resolução baixa: 1464 × 1000 px");
+    ).toThrow("proporção do formato Quadrado");
     expect(() =>
       checkUploadedFile({
-        declared: "PNG",
-        detected: "PNG",
+        format: "QUADRADO",
+        declared: "PDF",
+        detected: "PDF",
         size: 10,
-        png: null,
+        dimensions: null,
       }),
-    ).toThrow("dimensões");
+    ).toThrow("tamanho da página do PDF");
     expect(() =>
       checkUploadedFile({
+        format: "QUADRADO",
         declared: "SVG",
         detected: "SVG",
         size: ARTWORK_MAX_BYTES + 1,
+        dimensions: { width: 1, height: 1 },
       }),
     ).toThrow("50 MB");
   });

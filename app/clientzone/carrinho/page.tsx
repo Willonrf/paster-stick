@@ -2,12 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCart } from "@/modules/cart";
 import {
-  MATERIAL_LABELS,
-  SIZE_LABELS,
   formatLeadTime,
   getCatalogSettings,
-  isMaterial,
-  isSize,
+  describeVariant,
 } from "@/modules/catalog";
 import { formatPostalCode } from "@/modules/shipping";
 import { formatBRL, formatPercent } from "@/shared/money";
@@ -25,12 +22,6 @@ export const metadata: Metadata = {
   title: "Carrinho | Paster Stick",
   robots: { index: false },
 };
-
-const variantLabel = (size: string, material: string) =>
-  [
-    isSize(size) ? SIZE_LABELS[size] : size,
-    isMaterial(material) ? MATERIAL_LABELS[material] : material,
-  ].join(" · ");
 
 export default async function CartPage() {
   const [cart, settings, savedPostalCode] = await Promise.all([
@@ -89,7 +80,7 @@ export default async function CartPage() {
                     <strong>{item.name}</strong>
                   </Link>
                   <p className="product-meta">
-                    {variantLabel(item.size, item.material)}
+                    {describeVariant(item)}
                     <br />
                     {formatBRL(item.priceCents)} cada
                   </p>
@@ -117,8 +108,7 @@ export default async function CartPage() {
                     <div className="cart-item-body">
                       <strong>{item.name}</strong>
                       <p className="product-meta">
-                        {variantLabel(item.size, item.material)} ·{" "}
-                        {item.quantity} un.
+                        {describeVariant(item)} · {item.quantity} un.
                       </p>
                       <QuantityForm
                         sku={item.sku}

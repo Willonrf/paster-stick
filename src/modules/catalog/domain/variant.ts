@@ -1,7 +1,15 @@
 import { assertCents, type Cents } from "@/shared/money";
+import {
+  dimensionsLabel,
+  isStickerFormat,
+  type StickerFormat,
+} from "@/shared/sticker-format";
 import { CatalogError } from "./errors";
 
-/** Tamanhos do catálogo inicial (N6). */
+/**
+ * Tamanhos do catálogo inicial (N6), pelo lado maior. O código ("8x8") é o
+ * do SKU e não muda; as medidas reais dependem do formato do produto.
+ */
 export const SIZES = ["5x5", "8x8", "12x12"] as const;
 export type Size = (typeof SIZES)[number];
 
@@ -13,11 +21,43 @@ export const MATERIALS = [
 ] as const;
 export type Material = (typeof MATERIALS)[number];
 
-export const SIZE_LABELS: Record<Size, string> = {
-  "5x5": "5 × 5 cm",
-  "8x8": "8 × 8 cm",
-  "12x12": "12 × 12 cm",
+/** Lado maior, em milímetros. */
+export const SIZE_MM: Record<Size, number> = {
+  "5x5": 50,
+  "8x8": 80,
+  "12x12": 120,
 };
+
+/** Tamanho sem formato (filtros, tabela de preços): o lado maior. */
+export const SIZE_LABELS: Record<Size, string> = {
+  "5x5": "5 cm",
+  "8x8": "8 cm",
+  "12x12": "12 cm",
+};
+
+/** Medidas reais da variante: "6 × 8 cm", "⌀ 12 cm"… */
+export const variantDimensions = (format: StickerFormat, size: Size) =>
+  dimensionsLabel(format, SIZE_MM[size]);
+
+/**
+ * Variante gravada fora do catálogo (carrinho, pedido, produção), com texto
+ * livre: "6 × 8 cm · Vinil fosco". Valor desconhecido aparece como veio.
+ */
+export function describeVariant(variant: {
+  format: string;
+  size: string;
+  material: string;
+}): string {
+  const size = isSize(variant.size)
+    ? isStickerFormat(variant.format)
+      ? variantDimensions(variant.format, variant.size)
+      : SIZE_LABELS[variant.size]
+    : variant.size;
+  const material = isMaterial(variant.material)
+    ? MATERIAL_LABELS[variant.material]
+    : variant.material;
+  return `${size} · ${material}`;
+}
 
 export const MATERIAL_LABELS: Record<Material, string> = {
   VINIL_FOSCO: "Vinil fosco",

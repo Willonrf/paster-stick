@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pngHeader } from "../../../tests/support/files";
-import { detectFileKind, pngInfo } from "./inspect";
+import { detectFileKind, pdfPageSize, pngInfo, svgSize } from "./inspect";
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -42,5 +42,39 @@ describe("dimensões do PNG", () => {
     broken.set(text("IDAT"), 12);
     expect(pngInfo(broken)).toBeNull();
     expect(pngInfo(pngHeader(0, 10))).toBeNull();
+  });
+});
+
+describe("tamanho de SVG e PDF", () => {
+  it("SVG pelo viewBox ou por width/height", () => {
+    expect(svgSize(text('<svg xmlns="x" viewBox="0 0 94 124">'))).toEqual({
+      width: 94,
+      height: 124,
+    });
+    expect(svgSize(text("<svg viewBox='-5,-5 100.5,100.5'>"))).toEqual({
+      width: 100.5,
+      height: 100.5,
+    });
+    expect(svgSize(text('<svg width="124mm" height="94mm">'))).toEqual({
+      width: 124,
+      height: 94,
+    });
+    expect(svgSize(text("<svg>"))).toBeNull();
+    expect(svgSize(text('<svg viewBox="0 0 0 10">'))).toBeNull();
+  });
+
+  it("PDF pelo primeiro MediaBox", () => {
+    expect(
+      pdfPageSize(
+        text(
+          "%PDF-1.7\n3 0 obj\n<< /Type /Page /MediaBox [0 0 351.5 351.5] >>",
+        ),
+      ),
+    ).toEqual({ width: 351.5, height: 351.5 });
+    expect(pdfPageSize(text("<< /MediaBox [ 10 20 276.5 371.5 ] >>"))).toEqual({
+      width: 266.5,
+      height: 351.5,
+    });
+    expect(pdfPageSize(text("%PDF-1.7\nsem página"))).toBeNull();
   });
 });

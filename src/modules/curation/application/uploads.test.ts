@@ -53,45 +53,62 @@ describe("upload da arte", () => {
 
   it("aceita PNG com resolução, PDF e SVG conferidos pelo conteúdo", async () => {
     const png = await upload(pngHeader(1465, 1465, 2000), "image/png");
-    expect(await uploads.inspect(artist, png)).toEqual({
+    expect(await uploads.inspect(artist, png, "QUADRADO")).toEqual({
       key: png,
       kind: "PNG",
       size: 2000,
       width: 1465,
       height: 1465,
     });
-    const pdf = await upload(pdfFile(), "application/pdf");
-    expect(await uploads.inspect(artist, pdf)).toMatchObject({
+    const pdf = await upload(pdfFile("[0 0 351.5 351.5]"), "application/pdf");
+    expect(await uploads.inspect(artist, pdf, "QUADRADO")).toMatchObject({
       kind: "PDF",
       width: null,
     });
     const svg = await upload(svgFile('viewBox="0 0 124 124"'), "image/svg+xml");
-    expect((await uploads.inspect(artist, svg)).kind).toBe("SVG");
+    expect((await uploads.inspect(artist, svg, "QUADRADO")).kind).toBe("SVG");
   });
 
   it("recusa e apaga arquivo de outro tipo ou com resolução baixa", async () => {
     const fake = await upload(pdfFile(), "image/png");
-    await expect(uploads.inspect(artist, fake)).rejects.toThrow(
+    await expect(uploads.inspect(artist, fake, "QUADRADO")).rejects.toThrow(
       "O arquivo é PDF, mas foi enviado como PNG",
     );
     expect(await storage.head(fake)).toBeNull();
 
-    const small = await upload(pngHeader(800, 600), "image/png");
-    await expect(uploads.inspect(artist, small)).rejects.toThrow(
-      "Resolução baixa: 800 × 600 px",
+    const small = await upload(pngHeader(800, 800), "image/png");
+    await expect(uploads.inspect(artist, small, "QUADRADO")).rejects.toThrow(
+      "Resolução baixa: 800 × 800 px",
     );
     expect(await storage.head(small)).toBeNull();
+
+    const wide = await upload(
+      svgFile('viewBox="0 0 400 300"'),
+      "image/svg+xml",
+    );
+    await expect(uploads.inspect(artist, wide, "QUADRADO")).rejects.toThrow(
+      "proporção do formato Quadrado",
+    );
+    expect(await storage.head(wide)).toBeNull();
   });
 
   it("não confirma arquivo de outra pessoa nem envio que não terminou", async () => {
     await expect(
-      uploads.inspect(artist, `artes/${randomUUID()}/${randomUUID()}.png`),
+      uploads.inspect(
+        artist,
+        `artes/${randomUUID()}/${randomUUID()}.png`,
+        "QUADRADO",
+      ),
     ).rejects.toThrow("Arquivo não encontrado");
     await expect(
-      uploads.inspect(artist, `artes/${artist.id}/../x.png`),
+      uploads.inspect(artist, `artes/${artist.id}/../x.png`, "QUADRADO"),
     ).rejects.toThrow("Arquivo não encontrado");
     await expect(
-      uploads.inspect(artist, `artes/${artist.id}/${randomUUID()}.png`),
+      uploads.inspect(
+        artist,
+        `artes/${artist.id}/${randomUUID()}.png`,
+        "QUADRADO",
+      ),
     ).rejects.toThrow("não terminou");
   });
 

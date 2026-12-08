@@ -62,6 +62,11 @@ export interface PedidoFaturadoV1 {
   }[];
 }
 
+/** v2: cada item leva o formato do produto (N6), para a produção cortar certo. */
+export interface PedidoFaturadoV2 extends Omit<PedidoFaturadoV1, "items"> {
+  items: (PedidoFaturadoV1["items"][number] & { format: string })[];
+}
+
 /**
  * Pedido cancelado (cliente ou equipe): começa a saga de compensação.
  * payment reembolsa o que foi pago e cancela cobranças abertas; production

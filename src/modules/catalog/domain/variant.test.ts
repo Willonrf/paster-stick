@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   MATERIALS,
   SIZES,
+  describeVariant,
   priceFrom,
   skuFor,
   sortVariants,
   type Variant,
+  variantDimensions,
 } from "./variant";
 
 const variant = (over: Partial<Variant>): Variant => ({
@@ -51,5 +53,34 @@ describe("variantes", () => {
         expect(keys).toEqual([...keys].sort((a, b) => a - b));
       }),
     );
+  });
+});
+
+describe("medidas por formato (N6)", () => {
+  it("o tamanho é o lado maior; o formato dá as medidas reais", () => {
+    expect(variantDimensions("QUADRADO", "8x8")).toBe("8 × 8 cm");
+    expect(variantDimensions("RETANGULAR_RETRATO", "5x5")).toBe("3,75 × 5 cm");
+    expect(variantDimensions("RETANGULAR_PAISAGEM", "12x12")).toBe("12 × 9 cm");
+    expect(variantDimensions("REDONDO", "12x12")).toBe("⌀ 12 cm");
+  });
+
+  it("variante gravada fora do catálogo: valor desconhecido aparece como veio", () => {
+    expect(
+      describeVariant({
+        format: "RETANGULAR_RETRATO",
+        size: "8x8",
+        material: "HOLOGRAFICO",
+      }),
+    ).toBe("6 × 8 cm · Holográfico");
+    expect(
+      describeVariant({ format: "OVAL", size: "8x8", material: "PAPEL" }),
+    ).toBe("8 cm · PAPEL");
+    expect(
+      describeVariant({
+        format: "REDONDO",
+        size: "20x20",
+        material: "VINIL_FOSCO",
+      }),
+    ).toBe("20x20 · Vinil fosco");
   });
 });

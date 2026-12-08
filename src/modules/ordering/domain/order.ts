@@ -58,6 +58,8 @@ export interface OrderItem {
   sku: string;
   productId: string;
   productName: string;
+  /** Formato do produto (N6) na compra; com o tamanho, as medidas reais. */
+  format: string;
   size: string;
   material: string;
   unitPriceCents: Cents;

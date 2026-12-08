@@ -27,6 +27,7 @@ const snapshot = (product: Product) => ({
   featured: product.featured,
   categoryId: product.categoryId,
   imageUrl: product.imageUrl,
+  format: product.format,
   variants: product.variants.map((v) => ({
     sku: v.sku,
     priceCents: v.priceCents,
@@ -91,6 +92,7 @@ export function makeCatalogAdmin({ repository, recordAuditLog, now }: Deps) {
           description: "",
           categoryId: null,
           imageUrl: null,
+          format: "QUADRADO",
           featured: false,
           status: "RASCUNHO",
           publishedAt: null,

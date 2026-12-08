@@ -4,12 +4,9 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { getCart } from "@/modules/cart";
 import {
-  MATERIAL_LABELS,
-  SIZE_LABELS,
   formatLeadTime,
   getCatalogSettings,
-  isMaterial,
-  isSize,
+  describeVariant,
 } from "@/modules/catalog";
 import { getCurrentUser } from "@/modules/identity";
 import { paymentMode } from "@/modules/payment";
@@ -27,12 +24,6 @@ export const metadata: Metadata = {
 };
 
 const NEXT = "/clientzone/checkout";
-
-const variantLabel = (size: string, material: string) =>
-  [
-    isSize(size) ? SIZE_LABELS[size] : size,
-    isMaterial(material) ? MATERIAL_LABELS[material] : material,
-  ].join(" · ");
 
 /** Checkout em uma página: conta (criada aqui mesmo), entrega e pagamento. */
 export default async function CheckoutPage() {
@@ -166,9 +157,7 @@ export default async function CheckoutPage() {
                 <span>
                   {item.quantity} × <strong>{item.name}</strong>
                   <br />
-                  <span className="product-meta">
-                    {variantLabel(item.size, item.material)}
-                  </span>
+                  <span className="product-meta">{describeVariant(item)}</span>
                 </span>
                 <span>{formatBRL(item.lineTotalCents)}</span>
               </li>

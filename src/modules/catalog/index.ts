@@ -38,12 +38,21 @@ export {
   MATERIAL_LABELS,
   SIZES,
   SIZE_LABELS,
+  SIZE_MM,
   isMaterial,
   isSize,
   type Material,
   type Size,
   type Variant,
+  describeVariant,
+  variantDimensions,
 } from "./domain/variant";
+export {
+  FORMATS,
+  FORMAT_LABELS,
+  isStickerFormat,
+  type StickerFormat,
+} from "@/shared/sticker-format";
 export type { AdminProductRow, PurchasableVariant } from "./application/ports";
 export type {
   ProductDetail,

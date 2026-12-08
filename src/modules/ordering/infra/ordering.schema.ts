@@ -38,6 +38,7 @@ export interface OrderItemRow {
   sku: string;
   productId: string;
   productName: string;
+  format: string;
   size: string;
   material: string;
   unitPriceCents: number;
@@ -146,6 +147,8 @@ export const OrderItemSchema = new EntitySchema<OrderItemRow>({
     sku: { type: "text" },
     productId: { type: "uuid", name: "product_id" },
     productName: { type: "text", name: "product_name" },
+    // Pedidos anteriores ao formato (N6) eram todos quadrados
+    format: { type: "text", default: "QUADRADO" },
     size: { type: "text" },
     material: { type: "text" },
     unitPriceCents: cents("unit_price_cents"),

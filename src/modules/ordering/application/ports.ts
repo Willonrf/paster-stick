@@ -127,6 +127,7 @@ export interface CheckoutCart {
     sku: string;
     productId: string;
     name: string;
+    format: string;
     size: string;
     material: string;
     priceCents: Cents;

@@ -15,6 +15,7 @@ const input = (overrides: Partial<ProductInput> = {}): ProductInput => ({
   description: " Um gato no espaço. ",
   categoryId: null,
   imageUrl: null,
+  format: "QUADRADO",
   featured: false,
   variants: [
     { size: "8x8", material: "HOLOGRAFICO", priceCents: 1490, active: true },
@@ -30,6 +31,7 @@ const draft: Product = {
   description: "",
   categoryId: null,
   imageUrl: null,
+  format: "QUADRADO",
   featured: false,
   status: "RASCUNHO",
   publishedAt: null,

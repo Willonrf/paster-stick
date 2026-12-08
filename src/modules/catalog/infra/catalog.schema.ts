@@ -1,6 +1,7 @@
 import { EntitySchema } from "typeorm";
 import type { Material, Size } from "../domain/variant";
 import type { ProductStatus } from "../domain/product";
+import { FORMATS, type StickerFormat } from "@/shared/sticker-format";
 
 export interface CategoryRow {
   id: string;
@@ -16,6 +17,7 @@ export interface ProductRow {
   description: string;
   categoryId: string | null;
   imageUrl: string | null;
+  format: StickerFormat;
   featured: boolean;
   status: ProductStatus;
   publishedAt: Date | null;
@@ -62,6 +64,8 @@ export const ProductSchema = new EntitySchema<ProductRow>({
     description: { type: "text", default: "" },
     categoryId: { type: "uuid", name: "category_id", nullable: true },
     imageUrl: { type: "text", name: "image_url", nullable: true },
+    // Formato (N6): os produtos anteriores são todos quadrados
+    format: { type: "text", default: "QUADRADO" },
     featured: { type: "boolean", default: false },
     status: { type: "text", default: "RASCUNHO" },
     publishedAt: { type: "timestamptz", name: "published_at", nullable: true },
@@ -81,6 +85,10 @@ export const ProductSchema = new EntitySchema<ProductRow>({
     {
       name: "CHK_products_status",
       expression: `"status" IN ('RASCUNHO', 'PUBLICADO', 'DESPUBLICADO')`,
+    },
+    {
+      name: "CHK_products_format",
+      expression: `"format" IN (${FORMATS.map((f) => `'${f}'`).join(", ")})`,
     },
   ],
   indices: [

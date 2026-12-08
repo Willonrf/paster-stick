@@ -86,6 +86,7 @@ export function makeOrdering(deps: OrderingDeps & { cart: CartPort }) {
           sku: item.sku,
           productId: item.productId,
           productName: item.name,
+          format: item.format,
           size: item.size,
           material: item.material,
           unitPriceCents: item.priceCents,

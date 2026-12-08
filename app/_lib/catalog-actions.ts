@@ -8,6 +8,7 @@ import {
   MATERIALS,
   MATERIAL_LABELS,
   SIZES,
+  FORMATS,
   SIZE_LABELS,
   createCategory,
   createProduct,
@@ -54,6 +55,7 @@ const productFields = z.object({
   description: z.string().trim().max(2000),
   categoryId: z.union([z.literal(""), z.uuid()]),
   imageUrl: z.string().trim().max(500),
+  format: z.enum(FORMATS, { error: "Escolha o formato do adesivo." }),
   featured: z.literal("on").optional(),
 });
 
@@ -88,6 +90,7 @@ function parseProductForm(form: FormData): ProductInput | string {
     description: base.data.description,
     categoryId: base.data.categoryId || null,
     imageUrl: base.data.imageUrl || null,
+    format: base.data.format,
     featured: base.data.featured === "on",
     variants,
   };

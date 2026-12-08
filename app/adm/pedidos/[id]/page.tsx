@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  MATERIAL_LABELS,
-  SIZE_LABELS,
-  isMaterial,
-  isSize,
-} from "@/modules/catalog";
+import { describeVariant } from "@/modules/catalog";
 import {
   CANCELLABLE,
   ORDER_STATUS_LABELS,
@@ -530,10 +525,7 @@ export default async function AdminOrderPage({
                   {item.quantity} × <strong>{item.productName}</strong>
                   <br />
                   <span className="product-meta">
-                    {isSize(item.size) ? SIZE_LABELS[item.size] : item.size} ·{" "}
-                    {isMaterial(item.material)
-                      ? MATERIAL_LABELS[item.material]
-                      : item.material}
+                    {describeVariant(item)}
                     <br />
                     {item.sku}
                   </span>

@@ -1,3 +1,11 @@
+import {
+  BLEED_MM,
+  FORMAT_LABELS,
+  PRINT_DPI,
+  masterArtwork,
+  matchesFormat,
+  type StickerFormat,
+} from "@/shared/sticker-format";
 import { CurationError } from "./errors";
 
 /** Formatos aceitos para a arte, com o tipo MIME declarado no envio. */
@@ -10,17 +18,6 @@ export type ArtworkKind = keyof typeof ARTWORK_KINDS;
 
 /** Até 50 MB por arquivo. */
 export const ARTWORK_MAX_BYTES = 50 * 1024 * 1024;
-
-/** Impressão: 300 dpi no maior tamanho oferecido (12 cm) com 2 mm de sangria. */
-export const PRINT_DPI = 300;
-export const LARGEST_SIZE_MM = 120;
-export const BLEED_MM = 2;
-
-/** Pixels para `mm` milímetros em 300 dpi, arredondado para cima. */
-export const pixelsFor = (mm: number) => Math.ceil((mm / 25.4) * PRINT_DPI);
-
-/** Lado maior mínimo de uma arte raster: 1465 px (12 cm + sangria). */
-export const MIN_LONG_SIDE_PX = pixelsFor(LARGEST_SIZE_MM + 2 * BLEED_MM);
 
 export const kindOfType = (contentType: string): ArtworkKind | null =>
   (Object.keys(ARTWORK_KINDS) as ArtworkKind[]).find(
@@ -50,16 +47,21 @@ export function checkDeclaredFile(input: {
   return kind;
 }
 
+const mmText = (mm: number) =>
+  mm.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
 /**
- * Depois do upload, pelo conteúdo: o tipo real é o declarado e, no PNG, o
- * lado maior tem a resolução mínima. PDF e SVG são vetoriais (a proporção
- * é conferida com o formato do produto).
+ * Depois do upload, pelo conteúdo: o tipo real é o declarado, a proporção é
+ * a da arte-mestre do formato (com a sangria, tolerância de 1%) e, no PNG,
+ * há resolução para o maior tamanho em 300 dpi. PDF e SVG são vetoriais.
  */
 export function checkUploadedFile(input: {
+  format: StickerFormat;
   declared: ArtworkKind;
   detected: ArtworkKind | null;
   size: number;
-  png?: { width: number; height: number } | null;
+  /** Pixels (PNG), viewBox (SVG) ou pontos (PDF); null se não deu para ler. */
+  dimensions: { width: number; height: number } | null;
 }): { width: number | null; height: number | null } {
   if (input.size > ARTWORK_MAX_BYTES) {
     throw new CurationError(
@@ -73,15 +75,28 @@ export function checkUploadedFile(input: {
         : "O conteúdo do arquivo não é PNG, PDF nem SVG.",
     );
   }
-  if (input.declared !== "PNG") return { width: null, height: null };
-  if (!input.png) {
-    throw new CurationError("Não foi possível ler as dimensões do PNG.");
-  }
-  const { width, height } = input.png;
-  const longSide = Math.max(width, height);
-  if (longSide < MIN_LONG_SIDE_PX) {
+  const { dimensions } = input;
+  if (!dimensions) {
     throw new CurationError(
-      `Resolução baixa: ${width} × ${height} px. Para imprimir 12 cm em ${PRINT_DPI} dpi com sangria, o lado maior precisa de ${MIN_LONG_SIDE_PX} px.`,
+      input.declared === "PNG"
+        ? "Não foi possível ler as dimensões do PNG."
+        : `Não foi possível ler o tamanho da página do ${input.declared}. Exporte de novo ou envie em PNG.`,
+    );
+  }
+  const master = masterArtwork(input.format);
+  if (!matchesFormat(input.format, dimensions)) {
+    throw new CurationError(
+      `A arte não está na proporção do formato ${FORMAT_LABELS[input.format]}: ` +
+        `ela precisa medir ${mmText(master.mm.width)} × ${mmText(master.mm.height)} mm ` +
+        `(o adesivo de 12 cm com ${BLEED_MM} mm de sangria por lado), ` +
+        `ex.: ${master.px.width} × ${master.px.height} px.`,
+    );
+  }
+  if (input.declared !== "PNG") return { width: null, height: null };
+  const { width, height } = dimensions;
+  if (Math.max(width, height) < Math.max(master.px.width, master.px.height)) {
+    throw new CurationError(
+      `Resolução baixa: ${width} × ${height} px. Para imprimir 12 cm em ${PRINT_DPI} dpi com sangria, a arte precisa de ${master.px.width} × ${master.px.height} px.`,
     );
   }
   return { width, height };

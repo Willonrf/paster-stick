@@ -248,24 +248,24 @@ Toda porta tem um **fake em memória** usado nos testes.
 
 Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Eventos são **versionados**: mudar payload exige nova versão, sem quebrar a anterior.
 
-| Evento                   | Publicado por | Consumidores                                                                                         |
-| ------------------------ | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `usuario.cadastrado`     | identity      | notification                                                                                         |
-| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                              |
-| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                    |
-| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                             |
-| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                                                             |
-| `pagamento.reembolsado`  | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                   |
-| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                                                                       |
-| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente)                                          |
-| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)                                                        |
-| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                                                                    |
-| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                               |
-| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                             |
-| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7) |
-| `arte.enviada`           | curation      | notification (equipe), audit                                                                         |
-| `arte.status_alterado`   | curation      | notification (artista)                                                                               |
-| `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                                                                   |
+| Evento                   | Publicado por | Consumidores                                                                                           |
+| ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------ |
+| `usuario.cadastrado`     | identity      | notification                                                                                           |
+| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                                |
+| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                      |
+| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                               |
+| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                                                               |
+| `pagamento.reembolsado`  | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                     |
+| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                                                                         |
+| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente). v2 traz o `format` do item; v1 = QUADRADO |
+| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)                                                          |
+| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                                                                      |
+| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                                 |
+| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                               |
+| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7)   |
+| `arte.enviada`           | curation      | notification (equipe), audit                                                                           |
+| `arte.status_alterado`   | curation      | notification (artista)                                                                                 |
+| `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                                                                     |
 
 O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão). A cobrança é criada **na hora**, pela Server Action (`placeOrder` e depois `payWithPix`/`payWithCard`, APIs públicas): o QR Code e a resposta do cartão não podem esperar o worker. O pagamento publica `pagamento.criado`, e o pedido vira AGUARDANDO_PAGAMENTO pelo evento. O e-mail de "pagamento confirmado" sai do `pedido.status_alterado` (não do `pedido.pago`), para não duplicar.
 
@@ -281,6 +281,7 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - O desconto total é rateado entre as linhas com `allocate` (sem perder centavos), base do snapshot do item no pedido.
 - Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`, cujo adapter lê `topSellingProductIds` do `ordering` (quantidade em pedidos pagos); sem vendas, a seção "Mais vendidos" fica oculta.
 - Status do produto: `RASCUNHO → PUBLICADO ⇄ DESPUBLICADO`. Publicar exige ao menos uma variante ativa; `published_at` guarda a primeira publicação (base do selo "Novo").
+- Formato (`products.format`, `src/shared/sticker-format.ts`): o tamanho da variante (`5x5`, `8x8`, `12x12`, código do SKU) é o **lado maior**; as medidas reais vêm de `variantDimensions`/`describeVariant` ("6 × 8 cm", "⌀ 12 cm") e aparecem no produto, carrinho, checkout, pedido e quadro de produção. Filtros e grade de preços mostram só o lado maior ("8 cm"). O item do pedido e o `print_job` gravam o formato (snapshot; os anteriores ficam QUADRADO).
 - Slug e SKU (`PS-<SLUG>-<TAMANHO>-<MATERIAL>`) são definidos na criação e não mudam ao renomear. Variantes nunca são apagadas: as retiradas ficam inativas com o último preço.
 - Imagem do produto: endereço `https://` (ou caminho do site) informado no `/adm` até o `FileStorage` da Sprint 6; sem imagem, a loja mostra um selo com a inicial.
 - A loja só lista categorias com produto publicado; o `/adm/catalogo` (só `ADMIN`) mostra todas.
@@ -387,8 +388,8 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 
 - Porta em `src/shared/storage` (usada por mais de um módulo). Adapter **R2** pela API S3 (path-style, região `auto`) via `fetch`, sem SDK: a assinatura SigV4 por query string está em `sigv4.ts`, conferida com o exemplo oficial da AWS. O servidor também fala com o R2 por URL assinada curta (HEAD, leitura parcial, DELETE).
 - Upload **direto do navegador**: o servidor assina um `PUT` (10 min) com `content-type` e `content-length` na assinatura, então o arquivo não passa pelo nosso servidor e não pode ter outro tamanho ou tipo. O R2 não aceita upload por POST com política, por isso o tamanho vai na assinatura. Download e prévia por `GET` assinado (5 min); com nome, vira anexo.
-- Depois do upload, o arquivo é conferido **pelo conteúdo** (64 KB iniciais): `detectFileKind` (PNG, PDF, SVG pelos magic bytes) e `pngInfo` (dimensões do IHDR). Recusado, é apagado.
-- Arte (módulo `curation`): PNG, PDF ou SVG, até 50 MB; PNG com pelo menos **1465 px** no lado maior (12 cm + 2 × 2 mm de sangria em 300 dpi; PDF e SVG são vetoriais). Chave `artes/<userId>/<uuid>.<ext>`: só o dono confirma. Só envia quem tem o cadastro de artista completo (`canSubmitArtwork`).
+- Depois do upload, o arquivo é conferido **pelo conteúdo** (256 KB iniciais): `detectFileKind` (PNG, PDF, SVG pelos magic bytes) e as dimensões (`pngInfo` do IHDR, `svgSize` do `viewBox`/`width`×`height`, `pdfPageSize` do primeiro `/MediaBox`). Recusado, é apagado.
+- Arte (módulo `curation`, `inspectArtworkUpload(actor, key, format)`): PNG, PDF ou SVG, até 50 MB, na proporção da arte-mestre do formato com sangria (±1%: `matchesFormat`); PNG com a resolução da arte-mestre (1465 × 1465 px no quadrado, 1111 × 1465 no retrato; PDF e SVG são vetoriais, só a proporção). PDF sem `/MediaBox` legível é recusado com orientação. Chave `artes/<userId>/<uuid>.<ext>`: só o dono confirma. Só envia quem tem o cadastro de artista completo (`canSubmitArtwork`).
 - Sem `R2_ACCOUNT_ID` fora de produção (ou com `FILE_STORAGE=local`, usado no E2E e recusado com `VERCEL_ENV=production`), os arquivos ficam em disco (`LOCAL_STORAGE_DIR`, padrão `.storage`) e o navegador usa `/api/storage/<chave>` com URL assinada por HMAC, no mesmo formato do R2. Em produção o R2 é obrigatório.
 - R2: bucket privado; token com Object Read & Write só nele; CORS do bucket com `AllowedOrigins` = domínio do site, `AllowedMethods` = `PUT`, `GET` e `AllowedHeaders` = `content-type`. Variáveis `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
 
@@ -554,7 +555,7 @@ Objetivo: artista envia arte e a vê publicada.
 
 - [x] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
 - [x] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
-- [ ] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
+- [x] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
 - [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
 - [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
 - [ ] `arte.aprovada` → produto em rascunho; publicação ligada ao artista

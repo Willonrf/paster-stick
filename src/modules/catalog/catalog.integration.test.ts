@@ -53,6 +53,7 @@ const input = (overrides: Partial<ProductInput> = {}): ProductInput => ({
   description: "Um gato flutuando no espaço.",
   categoryId: null,
   imageUrl: null,
+  format: "QUADRADO",
   featured: false,
   variants: [variant("5x5", "VINIL_FOSCO", 790)],
   ...overrides,

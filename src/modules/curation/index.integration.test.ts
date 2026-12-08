@@ -65,17 +65,19 @@ describe("upload direto da arte", () => {
       pixKey: "529.982.247-25",
       acceptTerms: true,
     });
-    const file = pngHeader(2000, 1500, 4096);
+    const file = pngHeader(2000, 1516, 4096);
     const target = await requestArtworkUpload(artist, {
       contentType: "image/png",
       size: file.length,
     });
     expect((await browserPut(target.url, "image/png", file)).status).toBe(200);
-    expect(await inspectArtworkUpload(artist, target.key)).toMatchObject({
+    expect(
+      await inspectArtworkUpload(artist, target.key, "RETANGULAR_PAISAGEM"),
+    ).toMatchObject({
       kind: "PNG",
       size: 4096,
       width: 2000,
-      height: 1500,
+      height: 1516,
     });
 
     // Upload de tamanho diferente do assinado é recusado na porta
@@ -84,8 +86,8 @@ describe("upload direto da arte", () => {
       size: 10,
     });
     expect((await browserPut(other.url, "image/png", file)).status).toBe(403);
-    await expect(inspectArtworkUpload(artist, other.key)).rejects.toThrow(
-      "não terminou",
-    );
+    await expect(
+      inspectArtworkUpload(artist, other.key, "QUADRADO"),
+    ).rejects.toThrow("não terminou");
   });
 });

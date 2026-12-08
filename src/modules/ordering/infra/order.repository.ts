@@ -46,6 +46,7 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
       sku: i.sku,
       productId: i.productId,
       productName: i.productName,
+      format: i.format,
       size: i.size,
       material: i.material,
       unitPriceCents: i.unitPriceCents,

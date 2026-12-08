@@ -1,3 +1,4 @@
+import type { StickerFormat } from "@/shared/sticker-format";
 import type {
   AdminProductRow,
   CatalogRepository,
@@ -91,6 +92,7 @@ export const typeormCatalogRepository: CatalogRepository = {
       description: row.description,
       categoryId: row.categoryId,
       imageUrl: row.imageUrl,
+      format: row.format,
       featured: row.featured,
       status: row.status,
       publishedAt: row.publishedAt,
@@ -232,10 +234,11 @@ export const typeormCatalogRepository: CatalogRepository = {
   async findPublishedBySlug(manager, slug): Promise<ProductDetailRow | null> {
     const [row]: (SummarySqlRow & {
       description: string;
+      format: StickerFormat;
       category_slug: string | null;
     })[] = await manager.query(
       `SELECT * FROM (
-         SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.description,
+         SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.description, p.format,
            c.name AS category_name, c.slug AS category_slug,
            MIN(v.price_cents)::int AS price_from
          FROM products p
@@ -254,6 +257,7 @@ export const typeormCatalogRepository: CatalogRepository = {
     return {
       ...toSummary(row),
       description: row.description,
+      format: row.format,
       categorySlug: row.category_slug,
       variants: sortVariants(variants.map(toVariant)),
     };
@@ -266,10 +270,11 @@ export const typeormCatalogRepository: CatalogRepository = {
       slug: string;
       name: string;
       image_url: string | null;
+      format: StickerFormat;
       available: boolean;
     })[] = await manager.query(
       `SELECT v.size, v.material, v.sku, v.price_cents, v.active,
-         p.id AS product_id, p.slug, p.name, p.image_url,
+         p.id AS product_id, p.slug, p.name, p.image_url, p.format,
          (v.active AND p.status = 'PUBLICADO') AS available
        FROM product_variants v JOIN products p ON p.id = v.product_id
        WHERE v.sku = ANY($1)`,
@@ -281,6 +286,7 @@ export const typeormCatalogRepository: CatalogRepository = {
       slug: row.slug,
       name: row.name,
       imageUrl: row.image_url,
+      format: row.format,
       size: row.size,
       material: row.material,
       priceCents: row.price_cents,

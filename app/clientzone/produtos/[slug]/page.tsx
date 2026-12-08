@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import {
   MATERIAL_LABELS,
-  SIZE_LABELS,
   getProduct as loadProduct,
+  variantDimensions,
 } from "@/modules/catalog";
 import { formatBRL } from "@/shared/money";
 import { Badges, ProductArt } from "../../../_components/product-card";
@@ -104,7 +104,7 @@ export default async function ProductPage({
             <caption>Tamanhos, materiais e preços</caption>
             <thead>
               <tr>
-                <th scope="col">Tamanho</th>
+                <th scope="col">Medidas</th>
                 <th scope="col">Material</th>
                 <th scope="col" className="num">
                   Preço
@@ -114,7 +114,7 @@ export default async function ProductPage({
             <tbody>
               {product.variants.map((v) => (
                 <tr key={v.sku}>
-                  <td>{SIZE_LABELS[v.size]}</td>
+                  <td>{variantDimensions(product.format, v.size)}</td>
                   <td>{MATERIAL_LABELS[v.material]}</td>
                   <td className="num">{formatBRL(v.priceCents)}</td>
                 </tr>
@@ -126,7 +126,7 @@ export default async function ProductPage({
         <BuyBox
           options={product.variants.map((v) => ({
             sku: v.sku,
-            label: `${SIZE_LABELS[v.size]} · ${MATERIAL_LABELS[v.material]}`,
+            label: `${variantDimensions(product.format, v.size)} · ${MATERIAL_LABELS[v.material]}`,
             priceCents: v.priceCents,
           }))}
           postalCode={await lastPostalCode()}

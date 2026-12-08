@@ -116,7 +116,7 @@ test("equipe leva o pedido pago da nota fiscal à entrega", async ({
   // Produção: o worker cria um item na fila do quadro para cada adesivo
   await staff.getByRole("link", { name: "quadro de produção" }).click();
   await staff.getByLabel("Material").selectOption({ label: "Vinil brilho" });
-  await staff.getByLabel("Tamanho").selectOption({ label: "8 × 8 cm" });
+  await staff.getByLabel("Tamanho").selectOption({ label: "8 cm" });
   await staff.getByRole("button", { name: "Filtrar" }).click();
   await expect(staff).toHaveURL(/material=VINIL_BRILHO&tamanho=8x8/);
   const column = (name: string) =>
@@ -129,6 +129,8 @@ test("equipe leva o pedido pago da nota fiscal à entrega", async ({
     await staff.reload();
     await expect(card("Na fila")).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
+  // medidas reais do formato (quadrado) no cartão do quadro
+  await expect(card("Na fila")).toContainText("8 × 8 cm · Vinil brilho");
   await expectNoSeriousA11yViolations(staff);
 
   const move = async (from: string, to: string) => {

@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { authorize, type CurrentUser } from "@/modules/identity";
-import { detectFileKind, pngInfo, type FileStorage } from "@/shared/storage";
+import {
+  detectFileKind,
+  pdfPageSize,
+  pngInfo,
+  svgSize,
+  type FileStorage,
+} from "@/shared/storage";
 import {
   ARTWORK_KINDS,
   checkDeclaredFile,
@@ -9,9 +15,10 @@ import {
   type ArtworkKind,
 } from "../domain/artwork-file";
 import { CurationError } from "../domain/errors";
+import type { StickerFormat } from "@/shared/sticker-format";
 
-/** Bytes lidos do começo do arquivo para conferir tipo e dimensões. */
-const HEAD_BYTES = 64 * 1024;
+/** Bytes lidos do começo do arquivo: tipo, dimensões e MediaBox do PDF. */
+const HEAD_BYTES = 256 * 1024;
 
 export interface ArtworkUpload {
   key: string;
@@ -62,7 +69,11 @@ export function makeArtworkUploads(deps: {
      * Confere o arquivo já enviado pelo conteúdo (tipo real, tamanho,
      * resolução). Arquivo recusado é apagado do storage.
      */
-    async inspect(actor: CurrentUser, key: string): Promise<ArtworkUpload> {
+    async inspect(
+      actor: CurrentUser,
+      key: string,
+      format: StickerFormat,
+    ): Promise<ArtworkUpload> {
       await ready(actor);
       const folder = folderOf(actor.id);
       const name = key.slice(folder.length);
@@ -89,10 +100,18 @@ export function makeArtworkUploads(deps: {
         });
         const detected = detectFileKind(head);
         const size = checkUploadedFile({
+          format,
           declared,
           detected: detected as ArtworkKind | null,
           size: stored.size,
-          png: detected === "PNG" ? pngInfo(head) : null,
+          dimensions:
+            detected === "PNG"
+              ? pngInfo(head)
+              : detected === "SVG"
+                ? svgSize(head)
+                : detected === "PDF"
+                  ? pdfPageSize(head)
+                  : null,
         });
         return { key, kind: declared, size: stored.size, ...size };
       } catch (error) {

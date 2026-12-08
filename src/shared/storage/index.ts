@@ -6,7 +6,9 @@ export { createMemoryStorage } from "./memory-storage";
 export {
   FILE_KIND_TYPES,
   detectFileKind,
+  pdfPageSize,
   pngInfo,
+  svgSize,
   type FileKind,
 } from "./inspect";
 export { createR2Storage } from "./r2-storage";

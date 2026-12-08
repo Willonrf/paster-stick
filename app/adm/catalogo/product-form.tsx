@@ -22,6 +22,7 @@ function initialValues(product: Product | null): Record<string, string> {
     description: product.description,
     categoryId: product.categoryId ?? "",
     imageUrl: product.imageUrl ?? "",
+    format: product.format,
   };
   if (product.featured) values.featured = "on";
   for (const v of product.variants) {
@@ -36,12 +37,14 @@ function initialValues(product: Product | null): Record<string, string> {
 export function ProductForm({
   product,
   categories,
+  formats,
   sizes,
   materials,
 }: {
   product: Product | null;
   categories: Category[];
-  /** Tamanhos e materiais do catálogo (vêm do servidor: fonte única). */
+  /** Formatos, tamanhos e materiais do catálogo (do servidor: fonte única). */
+  formats: Option[];
   sizes: Option[];
   materials: Option[];
 }) {
@@ -112,6 +115,26 @@ export function ProductForm({
           </p>
         </div>
       </div>
+      <div className="field">
+        <label htmlFor="format">Formato</label>
+        <select
+          id="format"
+          name="format"
+          defaultValue={values.format ?? "QUADRADO"}
+          key={values.format}
+          aria-describedby="format-hint"
+        >
+          {formats.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        <p className="field-hint" id="format-hint">
+          O tamanho é o lado maior: no retangular, 12 cm vira 9 × 12 cm; no
+          redondo, ⌀ 12 cm. A arte precisa estar na proporção do formato.
+        </p>
+      </div>
       <label className="check">
         <input
           type="checkbox"
@@ -132,7 +155,7 @@ export function ProductForm({
           <table className="table variant-grid">
             <thead>
               <tr>
-                <th scope="col">Tamanho</th>
+                <th scope="col">Lado maior</th>
                 {materials.map((m) => (
                   <th key={m.value} scope="col">
                     {m.label}

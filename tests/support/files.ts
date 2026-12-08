@@ -17,4 +17,7 @@ export const svgFile = (attrs = 'viewBox="0 0 100 100"') =>
     `<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" ${attrs}></svg>`,
   );
 
-export const pdfFile = () => text("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n");
+export const pdfFile = (mediaBox = "[0 0 351.5 351.5]") =>
+  text(
+    `%PDF-1.7\n%âãÏÓ\n1 0 obj\n<< /Type /Page /MediaBox ${mediaBox} >>\nendobj\n`,
+  );

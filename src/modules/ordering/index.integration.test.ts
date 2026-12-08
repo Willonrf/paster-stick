@@ -142,6 +142,7 @@ beforeAll(async () => {
     description: "",
     categoryId: null,
     imageUrl: null,
+    format: "REDONDO",
     featured: false,
     variants: [
       { size: "8x8", material: "VINIL_BRILHO", priceCents: 1000, active: true },
@@ -203,6 +204,7 @@ describe("compra com Pix", () => {
         sku: SKU,
         productId,
         productName: "Pipoca",
+        format: "REDONDO",
         unitPriceCents: 1000,
         quantity: 10,
         discountCents: 1500,
@@ -664,13 +666,17 @@ describe("operação no /adm", () => {
       reason: `NF-e nº ${invoice.number}`,
     });
     const [event] = await db.query(
-      `SELECT payload FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      `SELECT version, payload FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
       [order.id],
     );
+    // v2: o item leva o formato do produto (N6)
+    expect(event.version).toBe(2);
     expect(event.payload).toMatchObject({
       orderId: order.id,
       invoiceNumber: invoice.number,
-      items: [expect.objectContaining({ sku: SKU, quantity: 10 })],
+      items: [
+        expect.objectContaining({ sku: SKU, quantity: 10, format: "REDONDO" }),
+      ],
     });
     const [audit] = await db.query(
       `SELECT actor_id, after FROM audit_logs WHERE action = 'ordering.nota_fiscal_registrada' AND entity_id = $1`,
@@ -763,6 +769,7 @@ describe("produção", () => {
         sku: SKU,
         quantity: 10,
         stage: "NA_FILA",
+        format: "REDONDO",
         size: "8x8",
         material: "VINIL_BRILHO",
       }),

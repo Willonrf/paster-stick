@@ -40,3 +40,49 @@ export function pngInfo(head: Uint8Array): {
   const height = view.getUint32(20);
   return width > 0 && height > 0 ? { width, height } : null;
 }
+
+const number = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)`;
+
+/** Tamanho do desenho no SVG: viewBox ou, sem ele, width/height. */
+export function svgSize(head: Uint8Array): {
+  width: number;
+  height: number;
+} | null {
+  const text = new TextDecoder().decode(head);
+  const tag = /<svg\b[^>]*>/i.exec(text)?.[0];
+  if (!tag) return null;
+  const viewBox = new RegExp(
+    `viewBox\\s*=\\s*["']\\s*${number}[\\s,]+${number}[\\s,]+(${number})[\\s,]+(${number})\\s*["']`,
+    "i",
+  ).exec(tag);
+  const size = viewBox
+    ? { width: Number(viewBox[1]), height: Number(viewBox[2]) }
+    : {
+        width: Number(
+          new RegExp(`\\swidth\\s*=\\s*["'](${number})`, "i").exec(tag)?.[1],
+        ),
+        height: Number(
+          new RegExp(`\\sheight\\s*=\\s*["'](${number})`, "i").exec(tag)?.[1],
+        ),
+      };
+  return size.width > 0 && size.height > 0 ? size : null;
+}
+
+/**
+ * Página do PDF: o primeiro /MediaBox [x0 y0 x1 y1] encontrado nos bytes
+ * lidos (vem descomprimido no objeto da página nos PDFs de Illustrator,
+ * Inkscape, Affinity etc.). Em pontos.
+ */
+export function pdfPageSize(bytes: Uint8Array): {
+  width: number;
+  height: number;
+} | null {
+  const text = new TextDecoder("latin1").decode(bytes);
+  const box = new RegExp(
+    `/MediaBox\\s*\\[\\s*(${number})\\s+(${number})\\s+(${number})\\s+(${number})\\s*\\]`,
+  ).exec(text);
+  if (!box) return null;
+  const [x0, y0, x1, y1] = box.slice(1).map(Number);
+  const size = { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
+  return size.width > 0 && size.height > 0 ? size : null;
+}
