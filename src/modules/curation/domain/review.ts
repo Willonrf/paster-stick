@@ -48,8 +48,8 @@ export interface Approval {
   variants: ApprovedVariant[];
 }
 
-/** Maior preço aceito por adesivo: R$ 9.999,99. */
-const MAX_PRICE_CENTS = 999_999;
+/** Maior preço aceito por adesivo: R$ 1.000,00 (o mesmo limite do catálogo). */
+const MAX_PRICE_CENTS = 100_000;
 
 export function parseApproval(input: {
   checklist: readonly string[];
@@ -73,7 +73,7 @@ export function parseApproval(input: {
       v.priceCents < 1 ||
       v.priceCents > MAX_PRICE_CENTS
     ) {
-      throw new CurationError("Use preços entre R$ 0,01 e R$ 9.999,99.");
+      throw new CurationError("Use preços entre R$ 0,01 e R$ 1.000,00.");
     }
     const key = `${v.size}/${v.material}`;
     if (seen.has(key)) throw new CurationError("Variante repetida.");

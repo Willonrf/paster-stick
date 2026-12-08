@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { isSize, variantDimensions } from "@/modules/catalog";
+import {
+  PRODUCT_STATUS_LABELS,
+  getProductByArtwork,
+  isSize,
+  variantDimensions,
+} from "@/modules/catalog";
 import {
   ARTWORK_STATUS_LABELS,
   REJECTION_REASONS,
   REVIEW_CHECKLIST,
   getArtworkForReview,
 } from "@/modules/curation";
-import { getCurrentUser } from "@/modules/identity";
 import { formatBRL } from "@/shared/money";
 import {
   BLEED_MM,
@@ -23,6 +26,7 @@ import {
   requestChangesAction,
   startReviewAction,
 } from "../../../_lib/curation-actions";
+import { guardRoles } from "../../../_lib/guard";
 import { variantField } from "../../../_lib/product-form";
 import { variantOptions } from "../../catalogo/options";
 
@@ -52,7 +56,8 @@ export default async function ReviewArtworkPage({
   searchParams,
 }: PageProps<"/adm/curadoria/[id]">) {
   const { id } = await params;
-  const user = (await getCurrentUser(await headers()))!;
+  // Repetido do layout: a página renderiza em paralelo com ele
+  const user = await guardRoles("adm", ["ADMIN"], `/adm/curadoria/${id}`);
   const artwork = await getArtworkForReview(user, id);
   if (!artwork) notFound();
   const { feito } = await searchParams;
@@ -67,6 +72,9 @@ export default async function ReviewArtworkPage({
   const status = artwork.status;
   const reviewing = status === "EM_REVISAO";
   const canReject = reviewing || status === "AJUSTES_SOLICITADOS";
+  const product = artwork.approval
+    ? await getProductByArtwork(artwork.id)
+    : null;
 
   return (
     <div className="stack">
@@ -327,6 +335,20 @@ export default async function ReviewArtworkPage({
           <h2 id="aprovacao" className="h3">
             Variantes aprovadas
           </h2>
+          {product ? (
+            <p>
+              Produto no catálogo ({PRODUCT_STATUS_LABELS[product.status]}
+              ):{" "}
+              <Link href={`/adm/catalogo/${product.id}`}>
+                editar e publicar
+              </Link>
+            </p>
+          ) : (
+            <p className="field-hint">
+              O produto em rascunho está sendo criado. Atualize a página em
+              instantes.
+            </p>
+          )}
           <ul className="artwork-history">
             {artwork.approval.variants.map((v) => (
               <li key={`${v.size}-${v.material}`}>

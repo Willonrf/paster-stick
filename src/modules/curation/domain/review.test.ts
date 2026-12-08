@@ -24,7 +24,7 @@ describe("aprovação da curadoria", () => {
   });
 
   it("preço em centavos dentro do limite e sem variante repetida", () => {
-    for (const priceCents of [0, 1.5, 1_000_000]) {
+    for (const priceCents of [0, 1.5, 100_001]) {
       expect(() =>
         parseApproval({
           checklist: all,

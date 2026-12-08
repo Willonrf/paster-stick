@@ -110,8 +110,8 @@ export function ProductForm({
             defaultValue={values.imageUrl}
           />
           <p className="field-hint" id="imageUrl-hint">
-            Endereço https:// da arte. O envio de arquivos chega com a
-            curadoria.
+            Endereço https:// da imagem de vitrine (mockup). O arquivo de
+            impressão do artista não vai para a loja.
           </p>
         </div>
       </div>

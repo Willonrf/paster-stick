@@ -4,6 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  catalogHandlers,
+  getProductByArtwork,
+  getProductForAdmin,
+  publishProduct,
+  unpublishProduct,
+} from "@/modules/catalog";
 import { completeArtistOnboarding } from "@/modules/creator";
 import { notificationHandlers } from "@/modules/notification";
 import { dispatchBatch } from "@/shared/events";
@@ -19,6 +26,7 @@ import {
   ARTWORK_LICENSE_VERSION,
   REVIEW_CHECKLIST,
   approveArtwork,
+  curationHandlers,
   getArtworkForReview,
   getMyArtwork,
   listReviewQueue,
@@ -118,10 +126,11 @@ async function drain() {
   for (;;) {
     const result = await dispatchBatch({
       dataSource: db,
-      handlers: notificationHandlers({
-        mailer,
-        siteUrl: "https://loja.exemplo",
-      }),
+      handlers: [
+        ...notificationHandlers({ mailer, siteUrl: "https://loja.exemplo" }),
+        ...catalogHandlers(),
+        ...curationHandlers(),
+      ],
     });
     failed += result.failed + result.deadLettered;
     if (result.claimed === 0 || result.processed === 0) return failed;
@@ -452,6 +461,77 @@ describe("curadoria no /adm", () => {
     ]);
     const queue = await listReviewQueue(admin, "aprovadas");
     expect(queue.items.map((i) => i.id)).toContain(id);
+  });
+
+  it("aprovada vira produto em rascunho; a arte acompanha a publicação", async () => {
+    const id = await send("Cacto na loja");
+    await startArtworkReview(admin, {
+      artworkId: id,
+      version: await version(id),
+    });
+    const variants = [
+      { size: "5x5", material: "VINIL_FOSCO", priceCents: 790 },
+      { size: "8x8", material: "VINIL_BRILHO", priceCents: 1190 },
+    ];
+    await approveArtwork(admin, {
+      artworkId: id,
+      version: await version(id),
+      checklist,
+      variants,
+    });
+    expect(await getProductByArtwork(id)).toBeNull(); // só no worker
+    expect(await drain()).toBe(0);
+    expect(await drain()).toBe(0); // reentrega não duplica
+
+    const draft = (await getProductByArtwork(id))!;
+    expect(draft).toMatchObject({ status: "RASCUNHO", slug: "cacto-na-loja" });
+    const product = (await getProductForAdmin(admin, draft.id))!;
+    expect(product).toMatchObject({
+      name: "Cacto na loja",
+      description: "Arte para revisão",
+      format: "QUADRADO",
+      artistId: artist.id,
+      artworkId: id,
+      imageUrl: null,
+    });
+    expect(
+      product.variants.map((v) => [v.sku, v.priceCents, v.active]),
+    ).toEqual([
+      ["PS-CACTO-NA-LOJA-5x5-VF", 790, true],
+      ["PS-CACTO-NA-LOJA-8x8-VB", 1190, true],
+    ]);
+    const [{ count }] = await db.query(
+      `SELECT COUNT(*)::int AS count FROM products WHERE artwork_id = $1`,
+      [id],
+    );
+    expect(count).toBe(1);
+    const [log] = await db.query(
+      `SELECT actor_id FROM audit_logs WHERE entity_id = $1 AND action = 'catalog.produto_criado_da_arte'`,
+      [draft.id],
+    );
+    expect(log).toEqual({ actor_id: null });
+
+    mailer.sent.length = 0;
+    await publishProduct(admin, draft.id);
+    expect(await drain()).toBe(0);
+    let detail = (await getArtworkForReview(admin, id))!;
+    expect(detail.status).toBe("PUBLICADA");
+    expect(detail.history.at(-1)).toMatchObject({
+      from: "APROVADA",
+      to: "PUBLICADA",
+      actorId: null,
+    });
+    expect(mailer.sent.map((m) => m.subject)).toContain(
+      "Sua arte “Cacto na loja”: sua arte está na loja",
+    );
+
+    await unpublishProduct(admin, draft.id);
+    expect(await drain()).toBe(0);
+    detail = (await getArtworkForReview(admin, id))!;
+    expect(detail.status).toBe("DESPUBLICADA");
+    await publishProduct(admin, draft.id);
+    expect(await drain()).toBe(0);
+    expect((await getArtworkForReview(admin, id))!.status).toBe("PUBLICADA");
   });
 
   it("pede ajustes, o artista reenvia e a curadoria rejeita com motivo", async () => {

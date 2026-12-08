@@ -21,6 +21,8 @@ export interface ProductRow {
   featured: boolean;
   status: ProductStatus;
   publishedAt: Date | null;
+  artistId: string | null;
+  artworkId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +71,14 @@ export const ProductSchema = new EntitySchema<ProductRow>({
     featured: { type: "boolean", default: false },
     status: { type: "text", default: "RASCUNHO" },
     publishedAt: { type: "timestamptz", name: "published_at", nullable: true },
+    // Referências a outros módulos (identity, curation): só o id
+    artistId: { type: "uuid", name: "artist_id", nullable: true },
+    artworkId: {
+      type: "uuid",
+      name: "artwork_id",
+      nullable: true,
+      unique: true,
+    },
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },
     updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
   },

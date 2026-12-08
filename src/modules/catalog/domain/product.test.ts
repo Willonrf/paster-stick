@@ -35,6 +35,8 @@ const draft: Product = {
   featured: false,
   status: "RASCUNHO",
   publishedAt: null,
+  artistId: null,
+  artworkId: null,
   variants: [],
 };
 

@@ -28,6 +28,8 @@ test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", asyn
   page,
   browser,
 }) => {
+  // Fluxo inteiro: envio → ajustes → aprovação → produto → loja
+  test.slow();
   const email = await readyArtist(page, "Rui Aquarela");
   await page.getByRole("link", { name: "Minhas artes" }).first().click();
   await expect(page).toHaveURL("/creatorzone/artes");
@@ -189,7 +191,44 @@ test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", asyn
   await expect
     .poll(() => emailsSentTo(email), { timeout: 15_000 })
     .toContain("arte_aprovada");
+
+  // O worker cria o produto em rascunho ligado ao artista
+  await curator.goto(`/adm/curadoria/${id}`);
+  const productLink = curator.getByRole("link", { name: "editar e publicar" });
+  await expect(async () => {
+    await curator.reload();
+    await expect(productLink).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(
+    curator.getByText("Produto no catálogo (Rascunho)"),
+  ).toBeVisible();
+  await productLink.click();
+  await expect(curator.getByRole("heading", { level: 1 })).toHaveText(title);
+  await expect(
+    curator.getByRole("region", { name: "Arte do artista" }),
+  ).toContainText("Rui Aquarela");
+  await expect(curator.getByLabel("Preço 8 cm, Vinil brilho")).toHaveValue(
+    "11,90",
+  );
+  await expectNoSeriousA11yViolations(curator);
+  await curator.getByRole("button", { name: "Publicar na loja" }).click();
+  await expect(curator.locator(".page-head .status")).toHaveText("Publicado");
   await curator.close();
+
+  // A arte acompanha a publicação; o artista chega à loja por "Minhas artes"
+  await expect(async () => {
+    await page.reload();
+    await expect(page.locator(".page-head .status")).toHaveText("Publicada", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 15_000 });
+  await expectNoSeriousA11yViolations(page);
+  await page.getByRole("link", { name: "Ver na loja" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  await expect(page.getByText("⌀ 12 cm").first()).toBeVisible();
+  await expect
+    .poll(() => emailsSentTo(email), { timeout: 15_000 })
+    .toContain("arte_publicada");
 });
 
 test("curadoria rejeita com motivo e é só do ADMIN", async ({

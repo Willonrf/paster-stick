@@ -30,6 +30,11 @@ export interface ArtistRepository {
     lock?: boolean,
   ): Promise<StoredArtist | null>;
   slugTaken(manager: EntityManager, slug: string): Promise<boolean>;
+  /** Comissão (basis points) de cada conta com perfil de artista. */
+  commissions(
+    manager: EntityManager,
+    userIds: readonly string[],
+  ): Promise<Map<string, number>>;
   /** false: a conta (ou o slug) já tem perfil (envio repetido). */
   insert(manager: EntityManager, artist: StoredArtist): Promise<boolean>;
   updatePayout(

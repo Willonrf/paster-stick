@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import {
   ARTWORK_STATUS_LABELS,
   REVIEW_QUEUES,
   listReviewQueue,
   type ReviewQueue,
 } from "@/modules/curation";
-import { getCurrentUser } from "@/modules/identity";
 import { FORMAT_LABELS } from "@/shared/sticker-format";
+import { guardRoles } from "../../_lib/guard";
 
 export const metadata: Metadata = { title: "Curadoria | Paster Stick" };
 
@@ -33,7 +32,8 @@ export default async function ReviewQueuePage({
 }: PageProps<"/adm/curadoria">) {
   const { fila } = await searchParams;
   const queue = isQueue(fila) ? fila : "revisar";
-  const user = (await getCurrentUser(await headers()))!;
+  // Repetido do layout: a página renderiza em paralelo com ele
+  const user = await guardRoles("adm", ["ADMIN"], "/adm/curadoria");
   const { items, totals } = await listReviewQueue(user, queue);
 
   return (

@@ -1378,3 +1378,43 @@ describe("cancelamento e reembolso (saga de compensação)", () => {
     );
   });
 });
+
+describe("comissão do artista (N2)", () => {
+  it("o item grava o artista e a comissão vigente na venda", async () => {
+    const artistId = randomUUID();
+    await db.query(`UPDATE products SET artist_id = $1 WHERE id = $2`, [
+      artistId,
+      productId,
+    ]);
+    try {
+      // Sem perfil (não deveria acontecer): vale a comissão padrão
+      let order = await checkout(user("bia"));
+      expect(order.items[0]).toMatchObject({ artistId, commissionBps: 2000 });
+
+      await db.query(
+        `INSERT INTO artist_profiles (id, user_id, slug, display_name, commission_bps, document_kind, document_enc, pix_key_type, pix_key_enc, terms_version, terms_accepted_at)
+         VALUES ($1, $2, 'bia-arte', 'Bia Arte', 1500, 'CPF', 'x', 'EMAIL', 'x', 'v1', now())`,
+        [randomUUID(), artistId],
+      );
+      order = await checkout(user("caio"));
+      expect(order.items[0]).toMatchObject({ artistId, commissionBps: 1500 });
+      const [row] = await db.query(
+        `SELECT artist_id, commission_bps FROM order_items WHERE order_id = $1`,
+        [order.id],
+      );
+      expect(row).toEqual({ artist_id: artistId, commission_bps: 1500 });
+    } finally {
+      await db.query(`UPDATE products SET artist_id = NULL WHERE id = $1`, [
+        productId,
+      ]);
+    }
+  });
+
+  it("produto da casa fica sem artista", async () => {
+    const order = await checkout(user("davi"));
+    expect(order.items[0]).toMatchObject({
+      artistId: null,
+      commissionBps: null,
+    });
+  });
+});

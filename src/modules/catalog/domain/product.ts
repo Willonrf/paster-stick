@@ -35,6 +35,10 @@ export interface Product {
   status: ProductStatus;
   /** Primeira publicação: base do selo "Novo". */
   publishedAt: Date | null;
+  /** Artista dono da arte (conta do identity); null = produto da casa. */
+  artistId: string | null;
+  /** Arte aprovada na curadoria que originou o produto. */
+  artworkId: string | null;
   variants: Variant[];
 }
 

@@ -52,6 +52,13 @@ export interface AdminProductRow {
   updatedAt: Date;
 }
 
+/** Produto criado a partir de uma arte aprovada (curadoria). */
+export interface ArtworkProductRow {
+  id: string;
+  slug: string;
+  status: Product["status"];
+}
+
 export interface ListOptions {
   featured?: boolean;
   ids?: readonly string[];
@@ -105,6 +112,15 @@ export interface CatalogRepository {
     manager: EntityManager,
     skus: readonly string[],
   ): Promise<PurchasableVariant[]>;
+  findByArtwork(
+    manager: EntityManager,
+    artworkId: string,
+  ): Promise<ArtworkProductRow | null>;
+  /** Artista de cada produto (só os de artistas aparecem no mapa). */
+  artistsOf(
+    manager: EntityManager,
+    productIds: readonly string[],
+  ): Promise<Map<string, string>>;
 }
 
 /**

@@ -1,7 +1,9 @@
 import { recordAuditLog } from "@/modules/audit";
 import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
+import { outboxEventBus, type EventHandler } from "@/shared/events";
 import { makeCatalogAdmin } from "./application/admin";
+import { makeCatalogHandlers } from "./application/handlers";
 import { makeCatalogQueries } from "./application/queries";
 import type { ProductInput } from "./domain/product";
 import type { SearchFilters } from "./domain/search";
@@ -10,6 +12,12 @@ import { typeormCatalogRepository } from "./infra/catalog.repository";
 import { orderingSalesRanking } from "./infra/sales-ranking";
 
 export { catalogSchemas } from "./infra/catalog.schema";
+export {
+  PRODUTO_DESPUBLICADO,
+  PRODUTO_PUBLICADO,
+  type ProdutoPublicacaoV1,
+} from "./events";
+export type { ArtworkProductRow } from "./application/ports";
 export { CatalogError } from "./domain/errors";
 export { BADGE_LABELS, type Badge } from "./domain/badges";
 export type { Category } from "./domain/category";
@@ -64,7 +72,15 @@ export type {
 const admin = makeCatalogAdmin({
   repository: typeormCatalogRepository,
   recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  events: outboxEventBus,
 });
+
+/** Handlers do worker: arte aprovada vira produto em rascunho. */
+export const catalogHandlers = (): EventHandler[] =>
+  makeCatalogHandlers({
+    repository: typeormCatalogRepository,
+    recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  }) as EventHandler[];
 const queries = makeCatalogQueries({
   repository: typeormCatalogRepository,
   ranking: orderingSalesRanking,
@@ -99,6 +115,14 @@ export const getCatalogSettings = async () => queries.settings(await read());
 /** Variantes pelo SKU com preço atual e disponibilidade (carrinho, checkout). */
 export const getVariantsBySku = async (skus: readonly string[]) =>
   queries.variantsBySku(await read(), skus);
+
+/** Produto criado da arte (qualquer status), ou null: curadoria e "Minhas artes". */
+export const getProductByArtwork = async (artworkId: string) =>
+  typeormCatalogRepository.findByArtwork(await read(), artworkId);
+
+/** Artista de cada produto (comissão no pedido); produtos da casa ficam fora. */
+export const getProductArtists = async (productIds: readonly string[]) =>
+  typeormCatalogRepository.artistsOf(await read(), productIds);
 
 // ---------- /adm/catalogo (ADMIN com 2FA, auditado) ----------
 

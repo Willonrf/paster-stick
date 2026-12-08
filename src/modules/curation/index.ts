@@ -3,7 +3,7 @@ import { isMaterial, isSize } from "@/modules/catalog";
 import { canSubmitArtwork, getMyArtistProfile } from "@/modules/creator";
 import { getUserNames, type CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
-import { outboxEventBus } from "@/shared/events";
+import { outboxEventBus, type EventHandler } from "@/shared/events";
 import { storageFromEnv } from "@/shared/storage";
 import type { StickerFormat } from "@/shared/sticker-format";
 import {
@@ -11,6 +11,7 @@ import {
   type ResubmitArtworkInput,
   type SubmitArtworkInput,
 } from "./application/artworks";
+import { makeCurationHandlers } from "./application/handlers";
 import {
   REVIEW_QUEUES,
   makeReview,
@@ -150,3 +151,11 @@ export const rejectArtwork = (
   actor: CurrentUser,
   input: Target & { reason: string; comment: string },
 ) => review.reject(actor, input);
+
+/** Handlers do worker: a arte acompanha a publicação do produto. */
+export const curationHandlers = (): EventHandler[] =>
+  makeCurationHandlers({
+    repository: typeormArtworkRepository,
+    events: outboxEventBus,
+    contacts: (ids) => getUserNames(ids),
+  }) as EventHandler[];

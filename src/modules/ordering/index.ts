@@ -7,7 +7,7 @@ import { makeOrderingHandlers } from "./application/handlers";
 import { makeOrdering, type PlaceOrderInput } from "./application/orders";
 import type { AdminOrderFilters } from "./domain/admin-filters";
 import { makeCancellation } from "./application/cancellation";
-import { cartAdapter, printingAdapter } from "./infra/adapters";
+import { artistsAdapter, cartAdapter, printingAdapter } from "./infra/adapters";
 import { manualInvoiceIssuer } from "./infra/manual-invoice-issuer";
 import { typeormOrderRepository } from "./infra/order.repository";
 
@@ -66,6 +66,7 @@ const deps = {
 const ordering = makeOrdering({
   ...deps,
   cart: cartAdapter,
+  artists: artistsAdapter,
   read: async () => (await getDataSource()).manager,
   write: async (run) => (await getDataSource()).transaction(run),
 });

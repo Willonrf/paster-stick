@@ -3,7 +3,10 @@ import type { CurrentUser } from "@/modules/identity";
 import { fieldCipherFromEnv } from "@/shared/crypto";
 import { getDataSource } from "@/shared/db/data-source";
 import { makeCreator, type OnboardInput } from "./application/creator";
-import type { PublicProfileInput } from "./domain/profile";
+import {
+  DEFAULT_COMMISSION_BPS,
+  type PublicProfileInput,
+} from "./domain/profile";
 import { typeormArtistRepository } from "./infra/artist.repository";
 
 export { creatorSchemas } from "./infra/creator.schema";
@@ -26,6 +29,18 @@ const creator = makeCreator({
   read: async () => (await getDataSource()).manager,
   write: async (run) => (await getDataSource()).transaction(run),
 });
+
+/**
+ * Comissão de cada artista (N2), gravada no item do pedido na venda. Sem
+ * perfil (não deveria acontecer: só envia arte quem tem), vale o padrão.
+ */
+export async function getArtistCommissions(userIds: readonly string[]) {
+  const manager = (await getDataSource()).manager;
+  const found = await typeormArtistRepository.commissions(manager, userIds);
+  return new Map(
+    userIds.map((id) => [id, found.get(id) ?? DEFAULT_COMMISSION_BPS]),
+  );
+}
 
 /** Perfil do artista logado (repasse mascarado); null = cadastro pendente. */
 export const getMyArtistProfile = (actor: CurrentUser) => creator.mine(actor);

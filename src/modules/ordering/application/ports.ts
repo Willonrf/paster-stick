@@ -112,6 +112,16 @@ export interface PrintingPort {
 }
 
 /** Carrinho do cliente (API pública do módulo cart), lido no checkout. */
+/**
+ * Artista e comissão (N2) de cada produto vendido, gravados no item do pedido
+ * (snapshot). Produtos da casa ficam fora do mapa.
+ */
+export interface ArtistsPort {
+  ofProducts(
+    productIds: readonly string[],
+  ): Promise<Map<string, { artistId: string; commissionBps: number }>>;
+}
+
 export interface CartPort {
   view(owner: CartOwner): Promise<CheckoutCart>;
   clear(owner: CartOwner): Promise<void>;

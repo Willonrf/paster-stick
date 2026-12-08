@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getProductByArtwork } from "@/modules/catalog";
 import {
   ARTWORK_LICENSE,
   ARTWORK_LICENSE_VERSION,
@@ -43,6 +44,10 @@ export default async function MyArtworkPage({
   const query = await searchParams;
   const latest = artwork.files.at(-1)!;
   const master = masterArtwork(artwork.format);
+  const product =
+    artwork.status === "PUBLICADA"
+      ? await getProductByArtwork(artwork.id)
+      : null;
 
   return (
     <div className="stack">
@@ -83,6 +88,14 @@ export default async function MyArtworkPage({
           </figcaption>
         </figure>
         <div className="stack">
+          {product?.status === "PUBLICADO" && (
+            <p className="alert" role="status">
+              Sua arte está à venda.{" "}
+              <Link href={`/clientzone/produtos/${product.slug}`}>
+                Ver na loja
+              </Link>
+            </p>
+          )}
           {artwork.description && <p>{artwork.description}</p>}
           <section className="card stack" aria-labelledby="historico">
             <h2 id="historico" className="h3">

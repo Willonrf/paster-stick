@@ -96,6 +96,8 @@ export const typeormCatalogRepository: CatalogRepository = {
       featured: row.featured,
       status: row.status,
       publishedAt: row.publishedAt,
+      artistId: row.artistId,
+      artworkId: row.artworkId,
       variants: sortVariants(variants.map(toVariant)),
     };
   },
@@ -261,6 +263,21 @@ export const typeormCatalogRepository: CatalogRepository = {
       categorySlug: row.category_slug,
       variants: sortVariants(variants.map(toVariant)),
     };
+  },
+
+  async findByArtwork(manager, artworkId) {
+    const row = await manager.findOneBy(ProductSchema, { artworkId });
+    return row ? { id: row.id, slug: row.slug, status: row.status } : null;
+  },
+
+  async artistsOf(manager, productIds) {
+    if (productIds.length === 0) return new Map();
+    const rows: { id: string; artist_id: string }[] = await manager.query(
+      `SELECT id, artist_id FROM products
+       WHERE id = ANY($1) AND artist_id IS NOT NULL`,
+      [productIds],
+    );
+    return new Map(rows.map((r) => [r.id, r.artist_id]));
   },
 
   async findVariantsBySku(manager, skus) {

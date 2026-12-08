@@ -11,6 +11,16 @@ function toArtist(row: ArtistProfileRow): StoredArtist {
 }
 
 export const typeormArtistRepository: ArtistRepository = {
+  async commissions(manager, userIds) {
+    if (userIds.length === 0) return new Map();
+    const rows: { user_id: string; commission_bps: number }[] =
+      await manager.query(
+        `SELECT user_id, commission_bps FROM artist_profiles WHERE user_id = ANY($1)`,
+        [userIds],
+      );
+    return new Map(rows.map((r) => [r.user_id, r.commission_bps]));
+  },
+
   async findByUser(manager, userId, lock = false) {
     const query = manager
       .getRepository(ArtistProfileSchema)
