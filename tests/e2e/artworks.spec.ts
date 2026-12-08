@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { setRoles, signUp, uniqueEmail } from "./support/accounts";
-import { emailsSentTo, withDb } from "./support/db";
+import { setRoles, signUp, signUpStaff, uniqueEmail } from "./support/accounts";
+import { emailsSentTo } from "./support/db";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 import { pngHeader } from "../support/files";
 
@@ -98,23 +98,42 @@ test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", asyn
   await expect(item).toContainText("Redondo");
 
   // Outra pessoa não vê a arte (IDOR)
-  const other = await browser.newPage();
+  const other = await (await browser.newContext()).newPage();
   await readyArtist(other, "Outra Artista");
   expect((await other.goto(artworkUrl))?.status()).toBe(404);
   await other.close();
 
-  // A curadoria pede ajustes (tela do /adm chega no próximo item)
-  const id = artworkUrl.split("/").pop();
-  await withDb(async (db) => {
-    await db.query(
-      `UPDATE artworks SET status = 'AJUSTES_SOLICITADOS', version = version + 1 WHERE id = $1`,
-      [id],
-    );
-    await db.query(
-      `INSERT INTO artwork_status_history (artwork_id, from_status, to_status, comment, at) VALUES ($1, 'EM_REVISAO', 'AJUSTES_SOLICITADOS', 'Engrosse o contorno da lua.', now())`,
-      [id],
-    );
-  });
+  // A curadoria assume a revisão e pede ajustes pelo /adm
+  const id = artworkUrl.split("/").pop()!;
+  const curator = await (await browser.newContext()).newPage();
+  await signUpStaff(curator, "Cura Dora", ["ADMIN"]);
+  await curator.getByRole("link", { name: "Curadoria" }).click();
+  await expect(curator).toHaveURL("/adm/curadoria");
+  const row = curator.getByRole("row").filter({ hasText: title });
+  await expect(row).toContainText("Rui Aquarela");
+  await expectNoSeriousA11yViolations(curator);
+  await row.getByRole("link", { name: title }).click();
+  await expect(curator).toHaveURL(`/adm/curadoria/${id}`);
+  await expect(
+    curator.getByText("Arte-mestre esperada: 1465 × 1465 px"),
+  ).toBeVisible();
+  await expectNoSeriousA11yViolations(curator);
+  await confirm(curator, "Iniciar revisão");
+  await expect(curator.getByText("Revisão iniciada.")).toBeVisible();
+  await expect(curator.locator(".page-head .status")).toHaveText("Em revisão");
+  await expectNoSeriousA11yViolations(curator);
+  await curator
+    .getByLabel("O que precisa mudar")
+    .fill("Engrosse o contorno da lua.");
+  await confirm(curator, "Pedir ajustes");
+  await expect(curator.getByText("Ajustes pedidos.")).toBeVisible();
+  await expect(curator.locator(".page-head .status")).toHaveText(
+    "Ajustes solicitados",
+  );
+  await expect
+    .poll(() => emailsSentTo(email), { timeout: 15_000 })
+    .toContain("arte_ajustes_solicitados");
+
   await page.reload();
   await expect(item).toContainText("Ajustes solicitados");
   await expect(item).toContainText("Engrosse o contorno da lua.");
@@ -140,4 +159,117 @@ test("artista envia a arte, acompanha a curadoria e reenvia após ajustes", asyn
   await expect
     .poll(() => emailsSentTo(email), { timeout: 15_000 })
     .toContain("arte_em_revisao");
+
+  // Aprovação: checklist completo e preço das variantes vendidas
+  await curator.goto(`/adm/curadoria/${id}`);
+  await expect(curator.getByText(/Versão 2 · SVG/)).toBeVisible();
+  await curator.getByLabel("Preço ⌀ 8 cm, Vinil brilho").fill("11,90");
+  await curator.getByLabel("Preço ⌀ 12 cm, Holográfico").fill("24,90");
+  await confirm(curator, "Aprovar arte");
+  await expect(curator.getByRole("main").getByRole("alert")).toContainText(
+    "Confira todos os itens",
+  );
+  // O que foi digitado continua lá para corrigir
+  await expect(curator.getByLabel("Preço ⌀ 8 cm, Vinil brilho")).toHaveValue(
+    "11,90",
+  );
+  for (const box of await curator.getByRole("checkbox").all())
+    await box.check();
+  await confirm(curator, "Aprovar arte");
+  await expect(curator.getByText("Arte aprovada")).toBeVisible();
+  await expect(curator.locator(".page-head .status")).toHaveText("Aprovada");
+  const approved = curator.getByRole("region", { name: "Variantes aprovadas" });
+  await expect(approved).toContainText("⌀ 8 cm · Vinil brilho · R$ 11,90");
+  await expect(approved).toContainText("⌀ 12 cm · Holográfico · R$ 24,90");
+  await expectNoSeriousA11yViolations(curator);
+  await curator.goto("/adm/curadoria?fila=aprovadas");
+  await expect(
+    curator.getByRole("row").filter({ hasText: title }),
+  ).toContainText("Aprovada");
+  await expect
+    .poll(() => emailsSentTo(email), { timeout: 15_000 })
+    .toContain("arte_aprovada");
+  await curator.close();
 });
+
+test("curadoria rejeita com motivo e é só do ADMIN", async ({
+  page,
+  browser,
+}) => {
+  const email = await readyArtist(page, "Ana Nanquim");
+  await page.goto("/creatorzone/artes/nova");
+  const title = `Gato ${Date.now()}`;
+  await page.getByLabel("Título da arte").fill(title);
+  await page.getByLabel("Formato do adesivo").selectOption("Redondo");
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "gato.svg",
+    mimeType: "image/svg+xml",
+    buffer: svg(124),
+  });
+  await page.getByLabel(/Li e aceito a licença/).check();
+  await page.getByLabel(/Declaro que criei esta arte/).check();
+  await page.getByRole("button", { name: "Enviar arte" }).click();
+  await expect(page).toHaveURL(/\?enviada=1$/);
+  const id = page.url().replace(/\?.*$/, "").split("/").pop()!;
+
+  // Equipe de produção e o próprio artista não revisam
+  const operator = await (await browser.newContext()).newPage();
+  await signUpStaff(operator, "Rui Operador", ["OPERADOR_PRODUCAO"]);
+  await expect(operator.getByRole("link", { name: "Curadoria" })).toHaveCount(
+    0,
+  );
+  for (const path of ["/adm/curadoria", `/adm/curadoria/${id}`]) {
+    await operator.goto(path);
+    await expect(
+      operator.getByRole("heading", {
+        name: "Esta área não está disponível para a sua conta.",
+      }),
+    ).toBeVisible();
+  }
+  await operator.close();
+  expect((await page.goto(`/adm/curadoria/${id}`))?.status()).toBe(403);
+
+  const curator = await (await browser.newContext()).newPage();
+  await signUpStaff(curator, "Cura Dora", ["ADMIN"]);
+  expect(
+    (
+      await curator.goto("/adm/curadoria/00000000-0000-4000-8000-000000000000")
+    )?.status(),
+  ).toBe(404);
+  await curator.goto(`/adm/curadoria/${id}`);
+  await confirm(curator, "Iniciar revisão");
+  await expect(curator.locator(".page-head .status")).toHaveText("Em revisão");
+  await curator
+    .getByLabel("Motivo")
+    .selectOption({ label: "Suspeita de geração por IA" });
+  await curator
+    .getByLabel("Explicação ao artista")
+    .fill("Traço com artefatos típicos de geração automática.");
+  await confirm(curator, "Rejeitar arte");
+  await expect(curator.getByText("Arte rejeitada.")).toBeVisible();
+  await expect(curator.locator(".page-head .status")).toHaveText("Rejeitada");
+  await expect(
+    curator.getByRole("button", { name: "Rejeitar arte" }),
+  ).toHaveCount(0);
+  await curator.close();
+
+  await page.goto(`/creatorzone/artes/${id}`);
+  await expect(page.locator(".page-head .status")).toHaveText("Rejeitada");
+  await expect(
+    page.getByText(
+      "Suspeita de geração por IA. Traço com artefatos típicos de geração automática.",
+    ),
+  ).toBeVisible();
+  await expect
+    .poll(() => emailsSentTo(email), { timeout: 15_000 })
+    .toContain("arte_rejeitada");
+});
+
+/** Envia um formulário com confirmação (diálogo) e confirma. */
+async function confirm(page: Page, button: string) {
+  await page.getByRole("button", { name: button }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+}

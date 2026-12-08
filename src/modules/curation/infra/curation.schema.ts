@@ -1,6 +1,7 @@
 import { EntitySchema } from "typeorm";
 import { FORMATS, type StickerFormat } from "@/shared/sticker-format";
 import { ARTWORK_STATUSES, type ArtworkStatus } from "../domain/artwork";
+import type { Approval } from "../domain/review";
 
 export interface ArtworkRow {
   id: string;
@@ -11,6 +12,7 @@ export interface ArtworkRow {
   status: ArtworkStatus;
   submissions: number;
   submittedAt: Date | null;
+  approval: Approval | null;
   createdAt: Date;
   updatedAt: Date;
   version: number;
@@ -37,6 +39,7 @@ export interface ArtworkHistoryRow {
   toStatus: ArtworkStatus;
   actorId: string | null;
   comment: string | null;
+  reason: string | null;
   at: Date;
 }
 
@@ -56,6 +59,7 @@ export const ArtworkSchema = new EntitySchema<ArtworkRow>({
     status: { type: "text", default: "RASCUNHO" },
     submissions: { type: "integer", default: 0 },
     submittedAt: { type: "timestamptz", name: "submitted_at", nullable: true },
+    approval: { type: "jsonb", nullable: true },
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },
     updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
     version: { type: "integer", default: 1 },
@@ -128,6 +132,7 @@ export const ArtworkHistorySchema = new EntitySchema<ArtworkHistoryRow>({
     toStatus: { type: "text", name: "to_status" },
     actorId: { type: "text", name: "actor_id", nullable: true },
     comment: { type: "text", nullable: true },
+    reason: { type: "text", nullable: true },
     at: { type: "timestamptz" },
   },
   relations: {

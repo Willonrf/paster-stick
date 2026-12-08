@@ -17,7 +17,14 @@ import {
 import { pngHeader, svgFile } from "../../../tests/support/files";
 import {
   ARTWORK_LICENSE_VERSION,
+  REVIEW_CHECKLIST,
+  approveArtwork,
+  getArtworkForReview,
   getMyArtwork,
+  listReviewQueue,
+  rejectArtwork,
+  requestArtworkChanges,
+  startArtworkReview,
   inspectArtworkUpload,
   listMyArtworks,
   requestArtworkUpload,
@@ -237,7 +244,7 @@ describe("envio para a curadoria", () => {
       }),
     ).rejects.toThrow("Só dá para reenviar");
 
-    // A curadoria (item seguinte) pede ajustes: simulado direto no banco
+    // Ajustes pedidos direto no banco (o fluxo da curadoria tem teste próprio)
     await db.query(
       `UPDATE artworks SET status = 'AJUSTES_SOLICITADOS', version = version + 1 WHERE id = $1`,
       [id],
@@ -311,5 +318,214 @@ describe("envio para a curadoria", () => {
         ["curadoria@exemplo.com", "Arte reenviada: “Lua”"],
       ]),
     );
+  });
+});
+
+describe("curadoria no /adm", () => {
+  const admin: CurrentUser = {
+    id: randomUUID(),
+    email: "admin@exemplo.com",
+    name: "Admin",
+    roles: ["ADMIN"],
+    twoFactorEnabled: true,
+  };
+  const terms = {
+    authorshipDeclared: true,
+    licenseVersion: ARTWORK_LICENSE_VERSION,
+  };
+  const checklist = REVIEW_CHECKLIST.map((i) => i.id);
+  const send = async (title: string) =>
+    submitArtwork(artist, {
+      title,
+      description: "Arte para revisão",
+      format: "QUADRADO",
+      fileKey: await upload(
+        artist,
+        svgFile('viewBox="0 0 124 124"'),
+        "image/svg+xml",
+      ),
+      ...terms,
+    });
+  const version = async (id: string) =>
+    (await getArtworkForReview(admin, id))!.version;
+
+  beforeAll(async () => {
+    // O e-mail do artista vem do identity: a conta precisa existir
+    await db.query(
+      `INSERT INTO users (id, name, email, email_verified, roles) VALUES ($1, 'Artista', $2, true, '["CLIENTE","ARTISTA"]') ON CONFLICT DO NOTHING`,
+      [artist.id, artist.email],
+    );
+  });
+
+  it("só ADMIN com 2FA; fila mais antiga primeiro, com contagens", async () => {
+    const first = await send("Primeira da fila");
+    const second = await send("Segunda da fila");
+    await expect(listReviewQueue(artist, "revisar")).rejects.toThrow();
+    await expect(
+      listReviewQueue({ ...admin, twoFactorEnabled: false }, "revisar"),
+    ).rejects.toThrow();
+    await expect(getArtworkForReview(artist, first)).rejects.toThrow();
+
+    const { items, totals } = await listReviewQueue(admin, "revisar");
+    const ids = items.map((i) => i.id);
+    expect(ids.indexOf(first)).toBeLessThan(ids.indexOf(second));
+    expect(items.find((i) => i.id === first)).toMatchObject({
+      artistName: "Artista",
+      artistEmail: artist.email,
+      status: "ENVIADA",
+    });
+    expect(totals.revisar).toBeGreaterThanOrEqual(2);
+    expect(await getArtworkForReview(admin, randomUUID())).toBeNull();
+    expect(await getArtworkForReview(admin, "x")).toBeNull();
+
+    const detail = (await getArtworkForReview(admin, first))!;
+    expect(detail.files).toHaveLength(1);
+    expect(detail.files[0].url).toContain("/api/storage/");
+    expect(detail.previewUrl).toContain("/api/storage/");
+  });
+
+  it("aprova com checklist e variantes: evento, histórico e auditoria", async () => {
+    const id = await send("Aprovada com preço");
+    let v = await version(id);
+    const variants = [
+      { size: "8x8", material: "VINIL_BRILHO", priceCents: 1190 },
+      { size: "12x12", material: "HOLOGRAFICO", priceCents: 2490 },
+    ];
+    // Aprovar exige a revisão iniciada
+    await expect(
+      approveArtwork(admin, { artworkId: id, version: v, checklist, variants }),
+    ).rejects.toThrow();
+    await startArtworkReview(admin, { artworkId: id, version: v });
+    await expect(
+      startArtworkReview(admin, { artworkId: id, version: v }),
+    ).rejects.toThrow("A arte mudou");
+    v = await version(id);
+    await expect(
+      approveArtwork(admin, {
+        artworkId: id,
+        version: v,
+        checklist: checklist.slice(1),
+        variants,
+      }),
+    ).rejects.toThrow("Confira todos os itens");
+    await expect(
+      approveArtwork(admin, {
+        artworkId: id,
+        version: v,
+        checklist,
+        variants: [{ size: "99x99", material: "OURO", priceCents: 100 }],
+      }),
+    ).rejects.toThrow("fora do catálogo");
+    await approveArtwork(admin, {
+      artworkId: id,
+      version: v,
+      checklist,
+      variants,
+    });
+
+    const detail = (await getArtworkForReview(admin, id))!;
+    expect(detail.status).toBe("APROVADA");
+    expect(detail.approval).toEqual({ checklist, variants });
+    expect(detail.history.map((h) => h.to)).toEqual([
+      "ENVIADA",
+      "EM_REVISAO",
+      "APROVADA",
+    ]);
+    const [event] = await db.query(
+      `SELECT payload FROM outbox_events WHERE type = 'arte.aprovada' AND aggregate_id = $1`,
+      [id],
+    );
+    expect(event.payload).toMatchObject({
+      artistId: artist.id,
+      title: "Aprovada com preço",
+      format: "QUADRADO",
+      variants,
+    });
+    expect(event.payload.fileKey).toMatch(/^artes\//);
+    const audit = await db.query(
+      `SELECT action FROM audit_logs WHERE entity_id = $1 ORDER BY at`,
+      [id],
+    );
+    expect(audit.map((a: { action: string }) => a.action)).toEqual([
+      "curation.revisao_iniciada",
+      "curation.arte_aprovada",
+    ]);
+    const queue = await listReviewQueue(admin, "aprovadas");
+    expect(queue.items.map((i) => i.id)).toContain(id);
+  });
+
+  it("pede ajustes, o artista reenvia e a curadoria rejeita com motivo", async () => {
+    const id = await send("Vai e volta");
+    await startArtworkReview(admin, {
+      artworkId: id,
+      version: await version(id),
+    });
+    await expect(
+      requestArtworkChanges(admin, {
+        artworkId: id,
+        version: await version(id),
+        comment: "  ",
+      }),
+    ).rejects.toThrow();
+    await requestArtworkChanges(admin, {
+      artworkId: id,
+      version: await version(id),
+      comment: "Aumente a sangria",
+    });
+    const mine = await getMyArtwork(artist, id);
+    expect(mine.status).toBe("AJUSTES_SOLICITADOS");
+    await resubmitArtwork(artist, {
+      artworkId: id,
+      version: mine.version,
+      fileKey: await upload(
+        artist,
+        svgFile('viewBox="0 0 248 248"'),
+        "image/svg+xml",
+      ),
+      ...terms,
+    });
+
+    await expect(
+      rejectArtwork(admin, {
+        artworkId: id,
+        version: await version(id),
+        reason: "QUALQUER",
+        comment: "Não serve",
+      }),
+    ).rejects.toThrow("Escolha o motivo");
+    await expect(
+      rejectArtwork(admin, {
+        artworkId: id,
+        version: await version(id),
+        reason: "PLAGIO",
+        comment: "",
+      }),
+    ).rejects.toThrow("Explique o motivo");
+    mailer.sent.length = 0;
+    await rejectArtwork(admin, {
+      artworkId: id,
+      version: await version(id),
+      reason: "PLAGIO",
+      comment: "Igual a uma ilustração publicada em 2019.",
+    });
+    const detail = (await getArtworkForReview(admin, id))!;
+    expect(detail.status).toBe("REJEITADA");
+    expect(detail.history.at(-1)).toMatchObject({
+      to: "REJEITADA",
+      actorId: admin.id,
+      reason: "PLAGIO",
+      comment:
+        "Plágio ou cópia de outra obra. Igual a uma ilustração publicada em 2019.",
+    });
+    expect(detail.files.map((f) => f.number)).toEqual([1, 2]);
+
+    // REJEITADA é final
+    await expect(
+      startArtworkReview(admin, { artworkId: id, version: await version(id) }),
+    ).rejects.toThrow();
+
+    expect(await drain()).toBe(0);
+    expect(mailer.sent.map((m) => m.to)).toContain(artist.email);
+    expect(mailer.sent.some((m) => m.text.includes("2019"))).toBe(true);
   });
 });

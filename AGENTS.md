@@ -380,7 +380,8 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Quem move cada transição (`curation/domain/artwork.ts`): o **artista** envia (RASCUNHO → ENVIADA, criadas juntas no primeiro envio) e reenvia após ajustes (AJUSTES_SOLICITADOS → EM_REVISAO); a **curadoria** revisa, aprova, pede ajustes ou rejeita (ajustes e rejeição exigem comentário de 3 a 1000 caracteres); o **sistema** publica e despublica junto com o produto (PUBLICADA ⇄ DESPUBLICADA). REJEITADA é final.
 - Cada envio é uma linha em `artwork_submissions` (arquivo, licença `ARTWORK_LICENSE_VERSION` e data da declaração de autoria); arquivos antigos ficam guardados. A chave do arquivo é única: o mesmo envio repetido (duplo clique) devolve a arte já criada. O reenvio leva a `version` vista na tela (concorrência otimista) e mantém o formato da arte.
 - `/creatorzone/artes` ("Minhas artes"): status, último comentário da curadoria, prévia (URL assinada de 5 min; PDF vira download), histórico e envios. Arte de outra pessoa é tratada como inexistente (404). Toda mudança publica `arte.status_alterado` (e-mail ao artista); envio e reenvio publicam `arte.enviada` (e-mail às contas ADMIN, `listUsersWithRole` do identity).
-- Na aprovação o admin define variantes e preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
+- `/adm/curadoria` (só ADMIN com 2FA, `curation/domain/review.ts`): filas "Para revisar" (ENVIADA e EM_REVISAO, mais antigas primeiro), "Aguardando ajustes", "Aprovadas" e "Rejeitadas". Na arte: prévia, download de cada envio, arte-mestre esperada e histórico. A pessoa **inicia a revisão** (ENVIADA → EM_REVISAO) e então aprova, pede ajustes ou rejeita, sempre com confirmação e a `version` vista. Aprovar exige o **checklist** inteiro (arquivo de impressão, sem indício de IA, originalidade, conteúdo permitido) e o preço de ao menos uma variante (tamanho × material do catálogo, R$ 0,01 a R$ 9.999,99), guardados em `artworks.approval` (jsonb). Rejeição tem motivo fixo (`REJECTION_REASONS`, gravado em `artwork_status_history.reason` para medir por que as artes não entram) mais a explicação ao artista; o comentário que ele lê é "motivo. explicação".
+- Toda ação da curadoria grava `audit_logs` (`curation.revisao_iniciada`, `curation.arte_aprovada`, `curation.ajustes_solicitados`, `curation.arte_rejeitada`) e publica `arte.status_alterado` (o e-mail do artista vem do `identity`). A aprovação publica também `arte.aprovada` v1 com título, descrição, formato, arquivo aprovado e variantes com preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
 
 ### Comissão e repasse
 
@@ -560,7 +561,7 @@ Objetivo: artista envia arte e a vê publicada.
 - [x] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
 - [x] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
 - [x] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
-- [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
+- [x] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
 - [ ] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
 - [ ] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
 - [ ] E2E: submissão → curadoria → publicação

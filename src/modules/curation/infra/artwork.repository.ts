@@ -2,6 +2,7 @@ import type { Artwork, StatusChange } from "../domain/artwork";
 import type {
   ArtworkRepository,
   ArtworkSummary,
+  ReviewQueueRow,
   Submission,
 } from "../application/ports";
 import {
@@ -53,6 +54,7 @@ export const typeormArtworkRepository: ArtworkRepository = {
         status: artwork.status,
         submissions: artwork.submissions,
         submittedAt: artwork.submittedAt,
+        approval: artwork.approval,
         version: () => "version + 1",
       })
       .where("id = :id AND version = :version", {
@@ -106,6 +108,7 @@ export const typeormArtworkRepository: ArtworkRepository = {
         toStatus: c.to,
         actorId: c.actorId,
         comment: c.comment,
+        reason: c.reason ?? null,
         at: c.at,
       })),
     );
@@ -121,8 +124,36 @@ export const typeormArtworkRepository: ArtworkRepository = {
       to: r.toStatus,
       actorId: r.actorId,
       comment: r.comment,
+      reason: r.reason,
       at: r.at,
     }));
+  },
+
+  async listByStatus(manager, statuses, limit): Promise<ReviewQueueRow[]> {
+    const rows = await manager
+      .createQueryBuilder(ArtworkSchema, "a")
+      .where("a.status IN (:...statuses)", { statuses })
+      .orderBy("a.submittedAt", "ASC", "NULLS LAST")
+      .addOrderBy("a.createdAt", "ASC")
+      .limit(limit)
+      .getMany();
+    return rows.map((r) => ({
+      id: r.id,
+      artistId: r.artistId,
+      title: r.title,
+      format: r.format,
+      status: r.status,
+      submissions: r.submissions,
+      submittedAt: r.submittedAt,
+    }));
+  },
+
+  async countByStatus(manager) {
+    const rows: { status: Artwork["status"]; total: number }[] =
+      await manager.query(
+        `SELECT status, COUNT(*)::int AS total FROM artworks GROUP BY status`,
+      );
+    return Object.fromEntries(rows.map((r) => [r.status, r.total]));
   },
 
   async listByArtist(manager, artistId): Promise<ArtworkSummary[]> {

@@ -24,3 +24,20 @@ export interface ArteStatusAlteradoV1 {
   to: string;
   comment: string | null;
 }
+
+export const ARTE_APROVADA = "arte.aprovada";
+
+/**
+ * Arte aprovada com as variantes e os preços definidos pela curadoria:
+ * o catálogo cria o produto em rascunho ligado ao artista.
+ */
+export interface ArteAprovadaV1 {
+  artworkId: string;
+  artistId: string;
+  title: string;
+  description: string;
+  format: string;
+  /** Arquivo aprovado (último envio). */
+  fileKey: string;
+  variants: { size: string; material: string; priceCents: number }[];
+}

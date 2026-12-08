@@ -178,6 +178,7 @@ export function makeArtworks(deps: Deps) {
             status: "RASCUNHO",
             submissions: 1,
             submittedAt: at,
+            approval: null,
             createdAt: at,
             updatedAt: at,
             version: 1,
@@ -195,6 +196,7 @@ export function makeArtworks(deps: Deps) {
             status: sent.status,
             submissions: sent.submissions,
             submittedAt: sent.submittedAt,
+            approval: null,
           });
           await repo.addSubmission(
             manager,

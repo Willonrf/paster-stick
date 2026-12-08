@@ -20,6 +20,17 @@ export interface ArtworkSummary {
   lastComment: string | null;
 }
 
+/** Arte na fila da curadoria (/adm/curadoria). */
+export interface ReviewQueueRow {
+  id: string;
+  artistId: string;
+  title: string;
+  format: Artwork["format"];
+  status: Artwork["status"];
+  submissions: number;
+  submittedAt: Date | null;
+}
+
 export interface ArtworkRepository {
   insert(
     manager: EntityManager,
@@ -53,4 +64,37 @@ export interface ArtworkRepository {
     manager: EntityManager,
     artistId: string,
   ): Promise<ArtworkSummary[]>;
+  /** Mais antigas primeiro (quem enviou antes é revisado antes). */
+  listByStatus(
+    manager: EntityManager,
+    statuses: readonly Artwork["status"][],
+    limit: number,
+  ): Promise<ReviewQueueRow[]>;
+  countByStatus(
+    manager: EntityManager,
+  ): Promise<Partial<Record<Artwork["status"], number>>>;
+}
+
+/** Porta para a auditoria (API pública do módulo audit). */
+export type RecordAuditLog = (
+  manager: EntityManager,
+  entry: {
+    actorId: string | null;
+    action: string;
+    entityType: string;
+    entityId: string;
+    before?: Record<string, unknown> | null;
+    after?: Record<string, unknown> | null;
+  },
+) => Promise<void>;
+
+/** Nome e e-mail das contas (API pública do identity). */
+export type UserContacts = (
+  userIds: string[],
+) => Promise<Map<string, { name: string; email: string }>>;
+
+/** Tamanhos e materiais vendidos (API pública do catalog). */
+export interface VariantOptions {
+  isSize(value: string): boolean;
+  isMaterial(value: string): boolean;
 }

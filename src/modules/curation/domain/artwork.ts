@@ -1,6 +1,7 @@
 import { isStickerFormat, type StickerFormat } from "@/shared/sticker-format";
 import { CurationError } from "./errors";
 import { ARTWORK_LICENSE_VERSION } from "./license";
+import type { Approval } from "./review";
 
 export const ARTWORK_STATUSES = [
   "RASCUNHO",
@@ -88,6 +89,8 @@ export interface Artwork {
   /** Envios (o primeiro e os reenvios após ajustes). */
   submissions: number;
   submittedAt: Date | null;
+  /** Checklist e variantes definidos pela curadoria na aprovação. */
+  approval: Approval | null;
   createdAt: Date;
   updatedAt: Date;
   version: number;
@@ -98,6 +101,8 @@ export interface StatusChange {
   to: ArtworkStatus;
   actorId: string | null;
   comment: string | null;
+  /** Motivo da rejeição (código), para medir por que as artes não entram. */
+  reason?: string | null;
   at: Date;
 }
 

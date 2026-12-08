@@ -1,5 +1,7 @@
+import { recordAuditLog } from "@/modules/audit";
+import { isMaterial, isSize } from "@/modules/catalog";
 import { canSubmitArtwork, getMyArtistProfile } from "@/modules/creator";
-import type { CurrentUser } from "@/modules/identity";
+import { getUserNames, type CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
 import { outboxEventBus } from "@/shared/events";
 import { storageFromEnv } from "@/shared/storage";
@@ -9,6 +11,11 @@ import {
   type ResubmitArtworkInput,
   type SubmitArtworkInput,
 } from "./application/artworks";
+import {
+  REVIEW_QUEUES,
+  makeReview,
+  type ReviewQueue,
+} from "./application/review";
 import { makeArtworkUploads, type ArtworkUpload } from "./application/uploads";
 import { typeormArtworkRepository } from "./infra/artwork.repository";
 
@@ -38,6 +45,16 @@ export {
 export type { ArtworkUpload, ResubmitArtworkInput, SubmitArtworkInput };
 export type { MyArtwork } from "./application/artworks";
 export type { ArtworkSummary } from "./application/ports";
+export type { ArtworkForReview, QueueItem } from "./application/review";
+export { REVIEW_QUEUES, type ReviewQueue };
+export {
+  REJECTION_REASONS,
+  REVIEW_CHECKLIST,
+  isRejectionReason,
+  type ApprovedVariant,
+  type RejectionReason,
+} from "./domain/review";
+export { ARTE_APROVADA, type ArteAprovadaV1 } from "./events";
 
 const uploads = makeArtworkUploads({
   storage: () => storageFromEnv(),
@@ -85,3 +102,51 @@ export const listMyArtworks = (actor: CurrentUser) => artworks.listMine(actor);
 /** Detalhe de uma arte própria (a de outra pessoa é "não encontrada"). */
 export const getMyArtwork = (actor: CurrentUser, id: string) =>
   artworks.getMine(actor, id);
+
+const review = makeReview({
+  repository: typeormArtworkRepository,
+  events: outboxEventBus,
+  // Embrulhadas: os módulos se carregam em ciclo (registro de entidades)
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  contacts: (ids) => getUserNames(ids),
+  variantOptions: {
+    isSize: (value) => isSize(value),
+    isMaterial: (value) => isMaterial(value),
+  },
+  storage: () => storageFromEnv(),
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+// ---------- /adm/curadoria (só ADMIN com 2FA, auditado) ----------
+
+/** Fila da curadoria e a contagem de cada fila. */
+export const listReviewQueue = (actor: CurrentUser, queue: ReviewQueue) =>
+  review.queue(actor, queue);
+
+/** Arte para revisão (qualquer artista), ou null. */
+export const getArtworkForReview = (actor: CurrentUser, id: string) =>
+  review.get(actor, id);
+
+type Target = { artworkId: string; version: number };
+
+export const startArtworkReview = (actor: CurrentUser, target: Target) =>
+  review.startReview(actor, target);
+
+export const approveArtwork = (
+  actor: CurrentUser,
+  input: Target & {
+    checklist: readonly string[];
+    variants: readonly { size: string; material: string; priceCents: number }[];
+  },
+) => review.approve(actor, input);
+
+export const requestArtworkChanges = (
+  actor: CurrentUser,
+  input: Target & { comment: string },
+) => review.requestChanges(actor, input);
+
+export const rejectArtwork = (
+  actor: CurrentUser,
+  input: Target & { reason: string; comment: string },
+) => review.reject(actor, input);

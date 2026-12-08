@@ -22,6 +22,7 @@ const artwork = (over: Partial<Artwork> = {}): Artwork => ({
   status: "RASCUNHO",
   submissions: 1,
   submittedAt: null,
+  approval: null,
   createdAt: at,
   updatedAt: at,
   version: 1,
