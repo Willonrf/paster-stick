@@ -770,7 +770,7 @@ describe("produção", () => {
       `DELETE FROM processed_events WHERE handler = 'production.criar_impressoes'`,
     );
     await db.query(
-      `UPDATE outbox_events SET processed_at = NULL, available_at = now() WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      `UPDATE outbox_events SET processed_at = NULL, available_at = now() - interval '1 minute' WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
       [order.id],
     );
     await drain();
@@ -989,7 +989,7 @@ describe("expedição", () => {
       `DELETE FROM processed_events WHERE handler = 'ordering.pedido_enviado'`,
     );
     await db.query(
-      `UPDATE outbox_events SET processed_at = NULL, available_at = now() WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
+      `UPDATE outbox_events SET processed_at = NULL, available_at = now() - interval '1 minute' WHERE type = 'pedido.enviado' AND aggregate_id = $1`,
       [order.id],
     );
     await drain();
