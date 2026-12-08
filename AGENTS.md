@@ -263,7 +263,7 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                                 |
 | `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                               |
 | `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7)   |
-| `arte.enviada`           | curation      | notification (equipe), audit                                                                           |
+| `arte.enviada`           | curation      | notification (equipe: contas ADMIN; ações da curadoria vão direto para `audit_logs`)                   |
 | `arte.status_alterado`   | curation      | notification (artista)                                                                                 |
 | `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                                                                     |
 
@@ -377,6 +377,9 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 
 - Folhas de impressão A4 e A3 (proporção 1:√2; a A3 equivale a duas A4). Margem da folha (marcas da plotter, ~10 mm) e espaço entre adesivos (~4 mm) configuráveis no `/adm`, a confirmar com o equipamento. A produção escolhe a folha pelo tamanho: o quadrado de 12 cm aproveita 46% da A4 (2 por folha) e 69% da A3 (6 por folha).
 - O artista declara autoria humana e aceita a licença (versão registrada) antes de ENVIADA. A curadoria pode recusar por suspeita de geração automatizada, plágio, violação de marca ou conteúdo proibido.
+- Quem move cada transição (`curation/domain/artwork.ts`): o **artista** envia (RASCUNHO → ENVIADA, criadas juntas no primeiro envio) e reenvia após ajustes (AJUSTES_SOLICITADOS → EM_REVISAO); a **curadoria** revisa, aprova, pede ajustes ou rejeita (ajustes e rejeição exigem comentário de 3 a 1000 caracteres); o **sistema** publica e despublica junto com o produto (PUBLICADA ⇄ DESPUBLICADA). REJEITADA é final.
+- Cada envio é uma linha em `artwork_submissions` (arquivo, licença `ARTWORK_LICENSE_VERSION` e data da declaração de autoria); arquivos antigos ficam guardados. A chave do arquivo é única: o mesmo envio repetido (duplo clique) devolve a arte já criada. O reenvio leva a `version` vista na tela (concorrência otimista) e mantém o formato da arte.
+- `/creatorzone/artes` ("Minhas artes"): status, último comentário da curadoria, prévia (URL assinada de 5 min; PDF vira download), histórico e envios. Arte de outra pessoa é tratada como inexistente (404). Toda mudança publica `arte.status_alterado` (e-mail ao artista); envio e reenvio publicam `arte.enviada` (e-mail às contas ADMIN, `listUsersWithRole` do identity).
 - Na aprovação o admin define variantes e preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
 
 ### Comissão e repasse
@@ -556,7 +559,7 @@ Objetivo: artista envia arte e a vê publicada.
 - [x] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
 - [x] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
 - [x] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
-- [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
+- [x] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
 - [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
 - [ ] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
 - [ ] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)

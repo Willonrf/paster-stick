@@ -67,6 +67,18 @@ export default async function CreatorHome() {
         </p>
       )}
       <div className="creator-grid">
+        <section className="card stack" aria-labelledby="artworks-title">
+          <h2 id="artworks-title" className="h3">
+            Minhas artes
+          </h2>
+          <p>
+            Envie artes para a curadoria e acompanhe cada etapa, com os
+            comentários da equipe.
+          </p>
+          <p>
+            <Link href="/creatorzone/artes">Ver minhas artes</Link>
+          </p>
+        </section>
         <section className="card stack" aria-labelledby="profile-title">
           <h2 id="profile-title" className="h3">
             Perfil público

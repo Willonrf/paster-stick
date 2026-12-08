@@ -1396,3 +1396,98 @@ details > summary {
   margin: 0;
   color: var(--muted);
 }
+
+/* /creatorzone/artes */
+.artwork-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.artwork-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.artwork-row h2 {
+  margin: 0;
+}
+.artwork-comment {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--accent);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.artwork-detail {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .artwork-detail {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  }
+}
+.artwork-preview {
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.artwork-preview img {
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  background: repeating-conic-gradient(
+      var(--border) 0 25%,
+      var(--surface) 0 50%
+    )
+    0 0 / 16px 16px;
+}
+.artwork-history {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.artwork-form .check {
+  align-items: flex-start;
+  font-weight: 400;
+}
+.artwork-form .check input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+details.terms summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+}
+details.terms ul {
+  color: var(--muted);
+  padding-left: 1.25rem;
+}
+.status-arte-enviada,
+.status-arte-em_revisao,
+.status-arte-aprovada {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.status-arte-publicada {
+  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.status-arte-ajustes_solicitados {
+  color: var(--text);
+  background: #fef9c3;
+  border-color: #a16207;
+}
+.status-arte-rejeitada,
+.status-arte-despublicada {
+  color: #be185d;
+  border-color: #be185d;
+}

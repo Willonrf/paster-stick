@@ -12,6 +12,7 @@ export default async function CreatorLayout({
         area="creatorzone"
         links={[
           { href: "/creatorzone", label: "Início" },
+          { href: "/creatorzone/artes", label: "Minhas artes" },
           { href: "/creatorzone/perfil", label: "Perfil" },
           { href: "/creatorzone/cadastro", label: "Repasse e termo" },
         ]}

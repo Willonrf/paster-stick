@@ -5,6 +5,8 @@ import {
   orderStatusEmail,
   paymentRejectedEmail,
   welcomeEmail,
+  artworkStatusEmail,
+  artworkSubmittedEmail,
 } from "./templates";
 
 describe("welcomeEmail", () => {
@@ -113,5 +115,70 @@ describe("paymentRejectedEmail", () => {
     expect(email.text).toContain("Oi, olá!");
     expect(email.text).toContain("Cartão sem limite suficiente.");
     expect(email.html).toContain("Tentar de novo");
+  });
+});
+
+describe("e-mails da curadoria", () => {
+  const base = {
+    name: "Lia Souza",
+    title: "Cacto zen",
+    artworkUrl: "https://paster.test/creatorzone/artes/1",
+  };
+
+  it("o artista recebe cada status, com o comentário da curadoria", () => {
+    const sent = artworkStatusEmail({
+      ...base,
+      from: "RASCUNHO",
+      to: "ENVIADA",
+      comment: null,
+    })!;
+    expect(sent.subject).toBe("Sua arte “Cacto zen”: recebemos sua arte");
+    expect(sent.text).toContain("Oi, Lia!");
+    expect(sent.html).toContain(base.artworkUrl);
+
+    const asked = artworkStatusEmail({
+      ...base,
+      from: "EM_REVISAO",
+      to: "AJUSTES_SOLICITADOS",
+      comment: "Aumente a sangria <b>",
+    })!;
+    expect(asked.text).toContain("Comentário da curadoria: Aumente a sangria");
+    expect(asked.html).toContain("&lt;b&gt;");
+
+    expect(
+      artworkStatusEmail({
+        ...base,
+        from: "AJUSTES_SOLICITADOS",
+        to: "EM_REVISAO",
+        comment: null,
+      })!.subject,
+    ).toContain("recebemos a nova versão");
+    expect(
+      artworkStatusEmail({
+        ...base,
+        from: null,
+        to: "RASCUNHO",
+        comment: null,
+      }),
+    ).toBeNull();
+  });
+
+  it("a equipe é avisada do envio e do reenvio", () => {
+    const first = artworkSubmittedEmail({
+      artistName: "Lia",
+      title: "Cacto zen",
+      submission: 1,
+      reviewUrl: "https://paster.test/adm/curadoria",
+    });
+    expect(first.subject).toBe("Nova arte na curadoria: “Cacto zen”");
+    expect(first.html).toContain("/adm/curadoria");
+    expect(
+      artworkSubmittedEmail({
+        artistName: "Lia",
+        title: "Cacto zen",
+        submission: 2,
+        reviewUrl: "x",
+      }).text,
+    ).toContain("Lia mandou a versão 2");
   });
 });
