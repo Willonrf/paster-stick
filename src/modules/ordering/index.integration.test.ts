@@ -33,13 +33,15 @@ import {
   updateSender,
   updateShippingSettings,
 } from "@/modules/shipping";
-import { dispatchBatch } from "@/shared/events";
+import { dispatchBatch, outboxEventBus } from "@/shared/events";
 import { createMemoryMailer } from "@/shared/mail";
 import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
 import {
+  cancelOrderByCustomer,
+  cancelOrderByStaff,
   expireOverdueOrders,
   getCustomerOrder,
   getOrderForAdmin,
@@ -1130,5 +1132,242 @@ describe("expedição", () => {
       markOrderDelivered(nina, { orderId: order.id, version: 1 }),
     ).rejects.toThrow();
     expect(await getOrderShipment(operador, "x")).toBeNull();
+  });
+});
+
+describe("cancelamento e reembolso (saga de compensação)", () => {
+  const operador = user("operador-cancelamento", ["OPERADOR_PRODUCAO"]);
+  const nfe = (n: number) => {
+    const first43 = `43261212345678000195550010${String(n).padStart(8, "0")}112345678`;
+    return { number: String(n), key: first43 + accessKeyCheckDigit(first43) };
+  };
+  const current = async (id: string) => (await getOrderForAdmin(admin, id))!;
+  const paymentStatuses = async (customer: CurrentUser, id: string) =>
+    (await listOrderPayments(customer, id)).map((p) => p.status);
+
+  async function paidOrder(customer: CurrentUser, coupon?: string) {
+    const order = await checkout(customer, coupon);
+    await payWithPix(customer, order.id);
+    await simulatePixPaid(customer, order.id);
+    await drain();
+    return current(order.id);
+  }
+
+  async function invoiced(customer: CurrentUser, coupon?: string) {
+    const paid = await paidOrder(customer, coupon);
+    await registerInvoice(admin, {
+      orderId: paid.id,
+      version: paid.version,
+      ...nfe(paid.number),
+    });
+    await drain();
+    return current(paid.id);
+  }
+
+  it("cliente cancela o pedido aguardando pagamento: o Pix aberto é cancelado", async () => {
+    const lara = user("lara");
+    const order = await checkout(lara);
+    await payWithPix(lara, order.id);
+    await drain();
+    const waiting = (await getCustomerOrder(lara, order.id))!;
+
+    // Pedido de outro cliente é tratado como inexistente
+    await expect(
+      cancelOrderByCustomer(user("intrusa"), {
+        orderId: order.id,
+        version: waiting.version,
+      }),
+    ).rejects.toThrow("Pedido não encontrado");
+    // Versão desatualizada é recusada
+    await expect(
+      cancelOrderByCustomer(lara, { orderId: order.id, version: 1 }),
+    ).rejects.toThrow();
+
+    const canceled = await cancelOrderByCustomer(lara, {
+      orderId: order.id,
+      version: waiting.version,
+    });
+    expect(canceled.status).toBe("CANCELADO");
+    await drain();
+    expect(await paymentStatuses(lara, order.id)).toEqual(["CANCELADO"]);
+    expect(sentTo(lara.email)).toContain(
+      `Pedido #${order.number}: pedido cancelado`,
+    );
+    const [event] = await db.query(
+      `SELECT payload FROM outbox_events WHERE type = 'pedido.cancelado' AND aggregate_id = $1`,
+      [order.id],
+    );
+    expect(event.payload).toMatchObject({
+      previousStatus: "AGUARDANDO_PAGAMENTO",
+      paid: false,
+      actorId: lara.id,
+      reason: "Cancelado pelo cliente.",
+    });
+    // Cancelado não cancela de novo
+    await expect(
+      cancelOrderByCustomer(lara, {
+        orderId: order.id,
+        version: canceled.version,
+      }),
+    ).rejects.toThrow("não pode mais ser cancelado");
+  });
+
+  it("equipe cancela o pedido faturado: reembolso, fila de impressão e cupom liberados", async () => {
+    const otto = user("otto");
+    const order = await invoiced(otto, "PIPOCA5");
+    const [job] = await listOrderPrintJobs(operador, order.id);
+    expect(job.stage).toBe("NA_FILA");
+
+    await expect(
+      cancelOrderByStaff(operador, {
+        orderId: order.id,
+        version: order.version,
+        reason: "x",
+      }),
+    ).rejects.toThrow("motivo");
+    await expect(
+      cancelOrderByStaff(otto, {
+        orderId: order.id,
+        version: order.version,
+        reason: "Cliente pediu",
+      }),
+    ).rejects.toThrow();
+
+    await cancelOrderByStaff(operador, {
+      orderId: order.id,
+      version: order.version,
+      reason: "Cliente pediu pelo atendimento",
+    });
+    await drain();
+
+    expect((await current(order.id)).status).toBe("CANCELADO");
+    expect(await paymentStatuses(otto, order.id)).toEqual(["REEMBOLSADO"]);
+    const [canceledJob] = await listOrderPrintJobs(operador, order.id);
+    expect(canceledJob.canceledAt).toEqual(expect.any(Date));
+    const board = await getProductionBoard(operador, {
+      material: null,
+      size: null,
+    });
+    expect(
+      board.flatMap((c) => c.jobs).some((j) => j.orderId === order.id),
+    ).toBe(false);
+    await expect(
+      advancePrintJob(operador, {
+        jobId: canceledJob.id,
+        version: canceledJob.version,
+        to: "IMPRIMINDO",
+      }),
+    ).rejects.toThrow("Pedido cancelado");
+    const [history] = await db.query(
+      `SELECT to_stage, reason FROM print_job_history WHERE print_job_id = $1 ORDER BY at DESC LIMIT 1`,
+      [job.id],
+    );
+    expect(history).toEqual({
+      to_stage: "CANCELADO",
+      reason: "Cliente pediu pelo atendimento",
+    });
+    const [audit] = await db.query(
+      `SELECT actor_id, after FROM audit_logs WHERE action = 'ordering.pedido_cancelado' AND entity_id = $1`,
+      [order.id],
+    );
+    expect(audit).toMatchObject({
+      actor_id: operador.id,
+      after: { status: "CANCELADO", paid: true },
+    });
+    expect(sentTo(otto.email)).toContain(
+      `Pedido #${order.number}: pedido cancelado`,
+    );
+
+    // O uso do cupom (1 por cliente) foi liberado: o cliente compra de novo com ele
+    const again = await checkout(otto, "PIPOCA5");
+    expect(again.couponCode).toBe("PIPOCA5");
+
+    // O reembolso devolvido pelo gateway não mexe no pedido já cancelado
+    const [refundEvent] = await db.query(
+      `SELECT count(*)::int AS n FROM outbox_events WHERE type = 'pagamento.reembolsado' AND aggregate_id = $1 AND processed_at IS NOT NULL AND last_error IS NULL`,
+      [order.paymentId],
+    );
+    expect(refundEvent.n).toBe(1);
+  });
+
+  it("depois de a impressão começar não cancela", async () => {
+    const pia = user("pia");
+    const order = await invoiced(pia);
+    const [job] = await listOrderPrintJobs(operador, order.id);
+    await advancePrintJob(operador, {
+      jobId: job.id,
+      version: job.version,
+      to: "IMPRIMINDO",
+    });
+    // Antes de o worker levar o pedido a EM_PRODUCAO: a produção é conferida
+    await expect(
+      cancelOrderByStaff(admin, {
+        orderId: order.id,
+        version: order.version,
+        reason: "Desistência",
+      }),
+    ).rejects.toThrow("a impressão já começou");
+    await drain();
+    const inProduction = await current(order.id);
+    expect(inProduction.status).toBe("EM_PRODUCAO");
+    await expect(
+      cancelOrderByCustomer(pia, {
+        orderId: order.id,
+        version: inProduction.version,
+      }),
+    ).rejects.toThrow("a impressão já começou");
+  });
+
+  it("Pix pago enquanto o cliente cancelava é reembolsado sozinho", async () => {
+    const rui = user("rui");
+    const order = await checkout(rui);
+    await payWithPix(rui, order.id);
+    await drain();
+    const waiting = (await getCustomerOrder(rui, order.id))!;
+    await cancelOrderByCustomer(rui, {
+      orderId: order.id,
+      version: waiting.version,
+    });
+    // O pagamento chega antes de o worker cancelar o Pix
+    await simulatePixPaid(rui, order.id);
+    await drain();
+    expect((await current(order.id)).status).toBe("CANCELADO");
+    expect(await paymentStatuses(rui, order.id)).toEqual(["REEMBOLSADO"]);
+    const [stuck] = await db.query(
+      `SELECT count(*)::int AS n FROM outbox_events WHERE aggregate_id IN (SELECT id::text FROM payments WHERE order_id = $1) AND processed_at IS NULL`,
+      [order.id],
+    );
+    expect(stuck.n).toBe(0);
+  });
+
+  it("reembolso feito fora (painel ou chargeback) leva o pedido a REEMBOLSADO", async () => {
+    const sol = user("sol");
+    const paid = await paidOrder(sol);
+    await db.transaction((manager) =>
+      outboxEventBus.publish(manager, [
+        {
+          type: "pagamento.reembolsado",
+          version: 1,
+          aggregateId: paid.paymentId!,
+          payload: {
+            paymentId: paid.paymentId,
+            orderId: paid.id,
+            amountCents: paid.totalCents,
+            status: "ESTORNADO",
+          },
+        },
+      ]),
+    );
+    await drain();
+    const refunded = await current(paid.id);
+    expect(refunded.status).toBe("REEMBOLSADO");
+    expect(refunded.history.at(-1)).toMatchObject({
+      to: "REEMBOLSADO",
+      actorId: null,
+      reason: "Contestação (chargeback) no cartão.",
+    });
+    expect(sentTo(sol.email)).toContain(
+      `Pedido #${paid.number}: pedido reembolsado`,
+    );
   });
 });

@@ -89,6 +89,26 @@ export function createSimulatedGateway(): SimulatedGateway {
       }
       return structuredClone(payment);
     },
+    async refund(local) {
+      const payment = payments.get(local.providerPaymentId);
+      // Cobrança de outro processo (Next.js × worker): responde com os dados locais
+      if (!payment) {
+        return {
+          ...local,
+          status: "REEMBOLSADO",
+          statusDetail: "refunded",
+          installments: null,
+          pixCode: null,
+          expiresAt: null,
+          raw: { simulated: true },
+        };
+      }
+      if (payment.status === "APROVADO") {
+        payment.status = "REEMBOLSADO";
+        payment.statusDetail = "refunded";
+      }
+      return structuredClone(payment);
+    },
     setStatus(id, status) {
       const payment = payments.get(id);
       if (!payment) throw new Error(`Pagamento simulado ${id} não existe`);

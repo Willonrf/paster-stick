@@ -139,6 +139,24 @@ export function makePayments(deps: {
     deviceId,
   });
 
+  async function compensate(order: OrderForPayment) {
+    const open = (await repository.listByOrder(await read(), order.id)).filter(
+      (p) => p.status === "APROVADO" || p.status === "PENDENTE",
+    );
+    let refunded = 0;
+    let canceled = 0;
+    for (const payment of open) {
+      if (payment.status === "APROVADO") {
+        await record(await gateway.refund(payment), order);
+        refunded += 1;
+      } else {
+        await record(await gateway.cancel(payment), order);
+        canceled += 1;
+      }
+    }
+    return { refunded, canceled };
+  }
+
   return {
     /** Gera (ou reaproveita) o Pix do pedido, que expira junto com ele. */
     async payWithPix(
@@ -252,17 +270,44 @@ export function makePayments(deps: {
      * vezes. Se uma delas foi paga nesse meio-tempo, o cancelamento devolve a
      * order paga e o pedido manda o segundo pagamento para a dead letter.
      */
+    /**
+     * Pagamento aprovado: cancela as outras cobranças pendentes do pedido
+     * (o Pix gerado antes do cartão não é pago em dobro). Se o pedido já foi
+     * cancelado (o Pix foi pago enquanto o cliente cancelava), compensa tudo,
+     * inclusive reembolsando o pagamento que acabou de ser aprovado.
+     */
     async cancelOtherPending(orderId: string, approvedPaymentId: string) {
+      const order = await orders.find(orderId);
+      if (!order) return 0;
+      if (order.status === "CANCELADO") {
+        return (await compensate(order)).canceled;
+      }
       const pending = (
         await repository.listByOrder(await read(), orderId)
       ).filter((p) => p.status === "PENDENTE" && p.id !== approvedPaymentId);
-      if (!pending.length) return 0;
-      const order = await orders.find(orderId);
-      if (!order) return 0;
       for (const payment of pending) {
         await record(await gateway.cancel(payment), order);
       }
       return pending.length;
+    },
+
+    /**
+     * Pedido cancelado (saga de compensação): reembolsa no gateway os
+     * pagamentos aprovados e cancela os pendentes (ex.: um Pix em aberto).
+     * Idempotente: só age no que ainda está aprovado ou pendente, e o gateway
+     * deduplica pela chave de idempotência de cada cobrança.
+     */
+    async compensateCanceledOrder(orderId: string) {
+      const order = await orders.find(orderId);
+      if (!order) throw new Error(`Pedido ${orderId} não existe`);
+      return compensate(order);
+    },
+
+    /** Pagamentos de qualquer pedido, para a equipe (/adm). */
+    async listForStaff(user: CurrentUser, orderId: string) {
+      authorize(user, ["ADMIN", "OPERADOR_PRODUCAO"]);
+      if (!/^[0-9a-f-]{36}$/i.test(orderId)) return [];
+      return repository.listByOrder(await read(), orderId);
     },
 
     /** Pagamentos do pedido do próprio cliente (mais recente primeiro). */

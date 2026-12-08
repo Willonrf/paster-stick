@@ -1,0 +1,16 @@
+{
+  "id": "ORDTST01M9B6RW8EMBPJVVK2ZF7GPF53",
+  "status": "refunded",
+  "status_detail": "refunded",
+  "transactions": {
+    "refunds": [
+      {
+        "id": "REF01M9B6RXZ55HFMJBXX595CN67J",
+        "transaction_id": "PAY01M9B6RW8X1DZD0V9JWFR0WZ0Z",
+        "reference_id": "01M9B6RY342M7N5GCPVTEKXFTQ",
+        "amount": "19.94",
+        "status": "processed"
+      }
+    ]
+  }
+}

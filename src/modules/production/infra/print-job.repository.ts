@@ -1,4 +1,4 @@
-import { MoreThanOrEqual, Not } from "typeorm";
+import { IsNull, MoreThanOrEqual, Not } from "typeorm";
 import type { PrintJob } from "../domain/print-job";
 import type { PrintJobRepository } from "../application/ports";
 import {
@@ -21,6 +21,7 @@ const toJob = (row: PrintJobRow): PrintJob => ({
   lastFailureReason: row.lastFailureReason,
   createdAt: row.createdAt,
   completedAt: row.completedAt,
+  canceledAt: row.canceledAt,
   version: row.version,
 });
 
@@ -93,11 +94,12 @@ export const typeormPrintJobRepository: PrintJobRepository = {
     };
     const rows = await manager.find(PrintJobSchema, {
       where: [
-        { ...narrow, stage: Not("CONCLUIDO") },
+        { ...narrow, stage: Not("CONCLUIDO"), canceledAt: IsNull() },
         {
           ...narrow,
           stage: "CONCLUIDO",
           completedAt: MoreThanOrEqual(doneSince),
+          canceledAt: IsNull(),
         },
       ],
       // Mais antigos primeiro: a fila é por ordem de faturamento
@@ -105,6 +107,29 @@ export const typeormPrintJobRepository: PrintJobRepository = {
       take: 500,
     });
     return rows.map(toJob);
+  },
+
+  async hasStarted(manager, orderId) {
+    return manager
+      .createQueryBuilder(PrintJobSchema, "j")
+      .where("j.orderId = :orderId", { orderId })
+      .andWhere("(j.stage <> 'NA_FILA' OR j.failureCount > 0)")
+      .getExists();
+  },
+
+  async cancelOrder(manager, orderId, at) {
+    const jobs = (
+      await typeormPrintJobRepository.lockOrder(manager, orderId)
+    ).filter((j) => !j.canceledAt && j.stage !== "CONCLUIDO");
+    if (jobs.length) {
+      await manager
+        .createQueryBuilder()
+        .update(PrintJobSchema)
+        .set({ canceledAt: at, version: () => "version + 1" })
+        .whereInIds(jobs.map((j) => j.id))
+        .execute();
+    }
+    return jobs.map((j) => ({ ...j, canceledAt: at, version: j.version + 1 }));
   },
 
   async listByOrder(manager, orderId) {

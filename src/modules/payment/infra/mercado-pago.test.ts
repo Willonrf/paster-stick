@@ -4,6 +4,8 @@ import cardRejected from "./fixtures/order-card-rejected-402.json";
 import pixPending from "./fixtures/order-pix-pending.json";
 import pixRejected from "./fixtures/order-pix-rejected-402.json";
 import pixCanceled from "./fixtures/order-pix-canceled.json";
+import cardRefunded from "./fixtures/order-card-refunded.json";
+import refundSummary from "./fixtures/order-refund-201.json";
 import { chargeDetails as details } from "./fixtures/charge-details";
 import {
   createMercadoPagoGateway,
@@ -423,5 +425,74 @@ describe("createMercadoPagoGateway", () => {
     await expect(
       failing(402, { errors: [{ code: "failed" }] }).getPayment("ORD1"),
     ).rejects.toThrow("Mercado Pago respondeu 402");
+  });
+});
+
+describe("reembolso (gravado no sandbox em 08/12/2026)", () => {
+  const id = "ORDTST01M9B6RW8EMBPJVVK2ZF7GPF53";
+  const local = {
+    providerPaymentId: id,
+    orderId: cardRefunded.external_reference,
+    method: "CARTAO" as const,
+    amountCents: 1994,
+  };
+  const route = (refund: Response) =>
+    vi.fn<typeof fetch>(async (input) =>
+      String(input).endsWith("/refund")
+        ? refund
+        : new Response(JSON.stringify(cardRefunded), { status: 200 }),
+    );
+
+  it("reembolsa com idempotência e consulta a order (a resposta é só um resumo)", async () => {
+    const fetch = route(
+      new Response(JSON.stringify(refundSummary), { status: 201 }),
+    );
+    const gateway = createMercadoPagoGateway({ accessToken: "t", fetch });
+    expect(await gateway.refund(local)).toMatchObject({
+      providerPaymentId: id,
+      method: "CARTAO",
+      status: "REEMBOLSADO",
+      statusDetail: "refunded",
+      amountCents: 1994,
+    });
+    const [[refundUrl, init], [getUrl]] = fetch.mock.calls;
+    expect(refundUrl).toBe(
+      `https://api.mercadopago.com/v1/orders/${id}/refund`,
+    );
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeUndefined();
+    expect(init?.headers).toMatchObject({
+      "X-Idempotency-Key": `refund-${id}`,
+    });
+    expect(getUrl).toBe(`https://api.mercadopago.com/v1/orders/${id}`);
+  });
+
+  it("já reembolsada (409 order_already_refunded) vale a consulta", async () => {
+    const fetch = route(
+      new Response(
+        JSON.stringify({
+          errors: [
+            {
+              code: "order_already_refunded",
+              message: "the order is already refunded.",
+            },
+          ],
+        }),
+        { status: 409 },
+      ),
+    );
+    const gateway = createMercadoPagoGateway({ accessToken: "t", fetch });
+    expect((await gateway.refund(local)).status).toBe("REEMBOLSADO");
+  });
+
+  it("outras falhas sobem (o handler tenta de novo e depois vai para a dead letter)", async () => {
+    const fetch = route(new Response("{}", { status: 500 }));
+    const gateway = createMercadoPagoGateway({ accessToken: "t", fetch });
+    await expect(gateway.refund(local)).rejects.toThrow(
+      "Mercado Pago respondeu 500",
+    );
+    expect(() =>
+      gateway.refund({ ...local, providerPaymentId: "../x" }),
+    ).toThrow("inválido");
   });
 });

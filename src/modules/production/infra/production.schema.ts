@@ -17,6 +17,7 @@ export interface PrintJobRow {
   createdAt: Date;
   updatedAt: Date;
   completedAt: Date | null;
+  canceledAt: Date | null;
   version: number;
 }
 
@@ -56,6 +57,8 @@ export const PrintJobSchema = new EntitySchema<PrintJobRow>({
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },
     updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
     completedAt: { type: "timestamptz", name: "completed_at", nullable: true },
+    // Pedido cancelado antes da impressão (saga de compensação)
+    canceledAt: { type: "timestamptz", name: "canceled_at", nullable: true },
     version: { type: "integer", default: 1 },
   },
   checks: [

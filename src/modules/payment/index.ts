@@ -18,6 +18,7 @@ export { paymentSchemas } from "./infra/payment.schema";
 export { PaymentError } from "./domain/errors";
 export {
   MAX_INSTALLMENTS,
+  PAYMENT_STATUS_LABELS,
   rejectionMessage,
   type Payment,
   type PaymentMethod,
@@ -28,6 +29,7 @@ export {
   PAGAMENTO_APROVADO,
   PAGAMENTO_CRIADO,
   PAGAMENTO_RECUSADO,
+  PAGAMENTO_REEMBOLSADO,
   type PagamentoV1,
 } from "./events";
 export type { CardData } from "./application/ports";
@@ -61,10 +63,16 @@ export const paymentHandlers = (): EventHandler[] =>
   makePaymentHandlers({
     cancelOtherPending: (orderId, paymentId) =>
       payments.cancelOtherPending(orderId, paymentId),
+    compensateCanceledOrder: (orderId) =>
+      payments.compensateCanceledOrder(orderId),
   }) as EventHandler[];
 
 export const listOrderPayments = (user: CurrentUser, orderId: string) =>
   payments.listForOrder(user, orderId);
+
+/** Pagamentos do pedido para a equipe (/adm), com reembolsos. */
+export const listOrderPaymentsForStaff = (user: CurrentUser, orderId: string) =>
+  payments.listForStaff(user, orderId);
 
 /** Webhook do Mercado Pago: devolve o status HTTP da resposta. */
 export const handlePaymentWebhook = (request: {

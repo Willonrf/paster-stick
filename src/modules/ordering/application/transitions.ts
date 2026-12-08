@@ -4,9 +4,11 @@ import { OrderConflictError, OrderError } from "../domain/errors";
 import { transition, type Order } from "../domain/order";
 import type { OrderStatus } from "../domain/status";
 import {
+  PEDIDO_CANCELADO,
   PEDIDO_FATURADO,
   PEDIDO_PAGO,
   PEDIDO_STATUS_ALTERADO,
+  type PedidoCanceladoV1,
   type PedidoFaturadoV1,
   type PedidoPagoV1,
   type PedidoStatusAlteradoV1,
@@ -97,6 +99,28 @@ export async function changeStatus(
       version: 1,
       aggregateId: order.id,
       payload: invoiced,
+    });
+  }
+  if (to === "CANCELADO") {
+    if (!context.actorId || !change.reason) {
+      throw new OrderError("Cancelamento exige autor e motivo.");
+    }
+    const canceled: PedidoCanceladoV1 = {
+      orderId: order.id,
+      number: order.number,
+      customerId: order.customerId,
+      previousStatus: order.status,
+      paid: order.paymentId !== null,
+      totalCents: order.totalCents,
+      couponCode: order.couponCode,
+      reason: change.reason,
+      actorId: context.actorId,
+    };
+    events.push({
+      type: PEDIDO_CANCELADO,
+      version: 1,
+      aggregateId: order.id,
+      payload: canceled,
     });
   }
   await deps.events.publish(manager, events);

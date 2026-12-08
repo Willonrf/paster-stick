@@ -56,6 +56,17 @@ export const AWAITING_PAYMENT: readonly OrderStatus[] = [
   "AGUARDANDO_PAGAMENTO",
 ];
 
+/**
+ * Podem ser cancelados (N10): livre até a impressão começar. Em FATURADO, o
+ * caso de uso ainda confere com a produção que nenhum item foi impresso.
+ */
+export const CANCELLABLE: readonly OrderStatus[] = [
+  "CRIADO",
+  "AGUARDANDO_PAGAMENTO",
+  "PAGO",
+  "FATURADO",
+];
+
 /** Pagos (contam como venda: selo "Mais Vendido"). */
 export const SOLD: readonly OrderStatus[] = [
   "PAGO",

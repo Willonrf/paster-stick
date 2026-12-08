@@ -7,6 +7,7 @@ export const PEDIDO_CRIADO = "pedido.criado";
 export const PEDIDO_STATUS_ALTERADO = "pedido.status_alterado";
 export const PEDIDO_PAGO = "pedido.pago";
 export const PEDIDO_FATURADO = "pedido.faturado";
+export const PEDIDO_CANCELADO = "pedido.cancelado";
 
 export interface PedidoCriadoV1 {
   orderId: string;
@@ -59,4 +60,24 @@ export interface PedidoFaturadoV1 {
     artistId: string | null;
     commissionBps: number | null;
   }[];
+}
+
+/**
+ * Pedido cancelado (cliente ou equipe): começa a saga de compensação.
+ * payment reembolsa o que foi pago e cancela cobranças abertas; production
+ * cancela os itens na fila; pricing libera o uso do cupom.
+ */
+export interface PedidoCanceladoV1 {
+  orderId: string;
+  number: number;
+  customerId: string;
+  /** Status de onde saiu (PAGO e FATURADO têm pagamento a devolver). */
+  previousStatus: string;
+  paid: boolean;
+  totalCents: number;
+  /** Cupom do pedido: pricing libera o uso (null sem cupom). */
+  couponCode: string | null;
+  reason: string;
+  /** Quem cancelou (cliente ou equipe). */
+  actorId: string;
 }

@@ -31,9 +31,14 @@ describe("statusEvent", () => {
     expect(statusEvent(null, "PENDENTE")).toBeNull();
   });
 
-  it("reembolso e chargeback ficam registrados sem evento de recusa", () => {
-    expect(statusEvent("APROVADO", "REEMBOLSADO")).toBeNull();
-    expect(statusEvent("APROVADO", "ESTORNADO")).toBeNull();
+  it("reembolso e chargeback de aprovado publicam pagamento.reembolsado", () => {
+    expect(statusEvent("APROVADO", "REEMBOLSADO")).toBe(
+      "pagamento.reembolsado",
+    );
+    expect(statusEvent("APROVADO", "ESTORNADO")).toBe("pagamento.reembolsado");
+    // Sem aprovação antes não há o que devolver ao pedido
+    expect(statusEvent(null, "REEMBOLSADO")).toBeNull();
+    expect(statusEvent("REEMBOLSADO", "ESTORNADO")).toBeNull();
     expect(statusEvent("APROVADO", "CANCELADO")).toBeNull();
   });
 });

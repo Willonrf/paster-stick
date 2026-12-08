@@ -26,6 +26,7 @@ const job = (overrides: Partial<PrintJob> = {}): PrintJob => ({
   lastFailureReason: null,
   createdAt: at,
   completedAt: null,
+  canceledAt: null,
   version: 1,
   ...overrides,
 });
@@ -101,5 +102,15 @@ describe("filtros do quadro", () => {
       size: null,
     });
     expect(boardSearchParams({ material: null, size: null })).toBe("");
+  });
+});
+
+describe("item de pedido cancelado", () => {
+  it("não avança nem registra falha", () => {
+    const canceled = job({ stage: "IMPRIMINDO", canceledAt: at });
+    expect(() => advance(canceled, "CORTE_E_ACABAMENTO", ctx)).toThrow(
+      "Pedido cancelado",
+    );
+    expect(() => fail(canceled, "Cor errada", ctx)).toThrow("Pedido cancelado");
   });
 });

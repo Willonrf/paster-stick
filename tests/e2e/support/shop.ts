@@ -4,6 +4,9 @@ import { PASSWORD, uniqueEmail } from "./accounts";
 import { seedProduct, uniqueSuffix } from "./db";
 
 export async function expectNoSeriousA11yViolations(page: Page) {
+  // Depois de uma Server Action o Next.js reenvia os metadados: espera o
+  // <title> voltar, senão o axe às vezes pega o documento sem título
+  await expect(page).toHaveTitle(/\S/);
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
