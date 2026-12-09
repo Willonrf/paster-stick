@@ -223,7 +223,11 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
     }),
   ).toBeVisible();
   await page.goto(`/adesivos?busca=${encodeURIComponent(title)}`);
-  await page.getByRole("link", { name: title }).first().click();
+  await page
+    .getByRole("list", { name: "Resultados" })
+    .getByRole("link", { name: title })
+    .first()
+    .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 
   // Artistas Parceiros: do produto para a página do artista

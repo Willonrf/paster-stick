@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { formatBRL } from "@/shared/money";
 import {
   FormFeedback,
@@ -42,6 +42,20 @@ export function BuyBox({
   );
   const selected = options.find((o) => o.sku === sku);
 
+  // No celular, quando o botão principal sai da tela, uma barra fixa no
+  // rodapé mostra o preço e envia o mesmo formulário
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const [showBar, setShowBar] = useState(false);
+  useEffect(() => {
+    const button = mainButton.current;
+    if (!button) return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setShowBar(!entry.isIntersecting),
+    );
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, []);
+
   // Adicionou: abre o carrinho lateral com o resumo (o aviso fica na página)
   useEffect(() => {
     if (added.message) window.dispatchEvent(new Event(OPEN_CART_EVENT));
@@ -49,7 +63,7 @@ export function BuyBox({
 
   return (
     <div className="buy-box card stack">
-      <form action={add} className="stack">
+      <form action={add} className="stack" id="buy-form">
         <div className="field">
           <label htmlFor="sku">Tamanho e material</label>
           <select
@@ -80,7 +94,7 @@ export function BuyBox({
               onChange={(e) => setQuantity(e.target.value)}
             />
           </div>
-          <button className="btn btn-cta" disabled={adding}>
+          <button ref={mainButton} className="btn btn-cta" disabled={adding}>
             {adding ? "Adicionando…" : "Adicionar ao carrinho"}
           </button>
         </div>
@@ -98,6 +112,19 @@ export function BuyBox({
           </p>
         )}
       </form>
+
+      {showBar && selected && (
+        <div className="buy-bar">
+          <span>
+            {selected.label}
+            <br />
+            <strong>{formatBRL(selected.priceCents)}</strong>
+          </span>
+          <button form="buy-form" className="btn btn-cta" disabled={adding}>
+            {adding ? "Adicionando…" : "Adicionar"}
+          </button>
+        </div>
+      )}
 
       <form action={quote} className="stack shipping-estimate">
         <input type="hidden" name="sku" value={sku} />

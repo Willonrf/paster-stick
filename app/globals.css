@@ -1922,3 +1922,54 @@ details.terms ul {
   margin: 0;
   text-align: right;
 }
+
+/* Barra fixa de compra no celular (página do produto) */
+.buy-bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -0.5rem 1.5rem rgb(30 27 46 / 0.08);
+  font-size: 0.9rem;
+}
+/* espaço para a barra não cobrir o fim da página */
+@media (max-width: 799px) {
+  .product-page {
+    padding-bottom: 5rem;
+  }
+}
+@media (min-width: 800px) {
+  .buy-bar {
+    display: none;
+  }
+}
+.chip-remove {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
+/* Conta: menu lateral no desktop, lista no celular */
+.account-layout {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+.account-nav .area-nav {
+  flex-direction: column;
+  gap: 0.25rem;
+}
+@media (min-width: 800px) {
+  .account-layout {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+  .account-nav {
+    position: sticky;
+    top: 1rem;
+  }
+}

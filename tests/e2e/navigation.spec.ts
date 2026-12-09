@@ -69,3 +69,44 @@ test("adicionar abre o carrinho lateral, que muda a quantidade", async ({
   await drawer.getByRole("button", { name: `Remover ${product.name}` }).click();
   await expect(drawer.getByText("Seu carrinho está vazio.")).toBeVisible();
 });
+
+test("celular: barra fixa de compra quando o botão sai da tela", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const product = await seedProduct(`Polvo Fixo ${uniqueSuffix()}`);
+  await page.goto(`/adesivos/${product.slug}`);
+  await page
+    .getByRole("button", { name: "Adicionar ao carrinho" })
+    .scrollIntoViewIfNeeded();
+  const bar = page.getByRole("button", { name: "Adicionar", exact: true });
+  await expect(bar).toBeHidden();
+  await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+  await bar.click();
+  await expect(
+    page.getByRole("dialog", { name: "Seu carrinho" }),
+  ).toBeVisible();
+});
+
+test("listagem mostra os filtros aplicados e remove um por vez", async ({
+  page,
+}) => {
+  await page.goto("/adesivos?material=HOLOGRAFICO&tamanho=8x8");
+  const applied = page.getByRole("navigation", { name: "Filtros aplicados" });
+  await expect(applied.getByRole("link")).toHaveCount(2);
+  await applied.getByRole("link", { name: /Holográfico/ }).click();
+  await expect(page).toHaveURL("/adesivos?tamanho=8x8");
+  await expect(applied.getByRole("link")).toHaveCount(1);
+});
+
+test("conta tem o menu das seções", async ({ page }) => {
+  await signUp(page, "Lia Lateral", uniqueEmail("conta"));
+  const sections = page.getByRole("navigation", { name: "Seções da conta" });
+  await expect(sections.getByRole("link", { name: "Resumo" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await sections.getByRole("link", { name: "Meus pedidos" }).click();
+  await expect(page).toHaveURL("/conta/pedidos");
+  await expectNoSeriousA11yViolations(page);
+});
