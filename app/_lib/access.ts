@@ -1,7 +1,7 @@
 import type { AccessDenial } from "@/modules/identity";
 
 /** Aceita só caminhos internos (evita redirecionamento aberto para outro site). */
-export function safeNext(value: unknown, fallback = "/clientzone/conta") {
+export function safeNext(value: unknown, fallback = "/conta") {
   return typeof value === "string" &&
     value.startsWith("/") &&
     !value.startsWith("//") &&
@@ -17,7 +17,7 @@ export function deniedDestination(reason: AccessDenial, path: string): string {
     case "login":
       return `/entrar?proximo=${next}`;
     case "two-factor":
-      return `/clientzone/conta/seguranca?proximo=${next}`;
+      return `/conta/seguranca?proximo=${next}`;
     case "forbidden":
       return "/acesso-negado";
   }

@@ -51,7 +51,7 @@ interface Deps {
 }
 
 const orderUrl = (siteUrl: string, orderId: string) =>
-  `${siteUrl.replace(/\/$/, "")}/clientzone/conta/pedidos/${orderId}`;
+  `${siteUrl.replace(/\/$/, "")}/conta/pedidos/${orderId}`;
 
 function assertV1(event: { type: string; version: number }) {
   if (event.version !== 1) {

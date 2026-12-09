@@ -33,7 +33,7 @@ async function attempt(
   if (!parsed.success) return { error: "Pedido inválido." };
   try {
     const result = await run(user, parsed.data);
-    revalidatePath(`/clientzone/conta/pedidos/${parsed.data}`);
+    revalidatePath(`/conta/pedidos/${parsed.data}`);
     return result ?? {};
   } catch (error) {
     if (error instanceof Error && error.name === "PaymentError") {

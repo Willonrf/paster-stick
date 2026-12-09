@@ -24,7 +24,7 @@ export function ArtistGrid({
           />
           <div className="artist-card-body">
             <Heading className="artist-card-name">
-              <Link href={`/clientzone/artistas/${artist.slug}`}>
+              <Link href={`/artistas/${artist.slug}`}>
                 {artist.displayName}
               </Link>
             </Heading>

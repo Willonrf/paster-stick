@@ -23,8 +23,8 @@ export async function cancelMyOrderAction(
   if (!parsed.success) return { error: "Pedido inválido." };
   try {
     const order = await cancelOrderByCustomer(user, parsed.data);
-    revalidatePath(`/clientzone/conta/pedidos/${order.id}`);
-    revalidatePath("/clientzone/conta/pedidos");
+    revalidatePath(`/conta/pedidos/${order.id}`);
+    revalidatePath("/conta/pedidos");
     return {
       message: order.paymentId
         ? "Pedido cancelado. O reembolso sai pelo mesmo meio de pagamento; avisamos por e-mail."

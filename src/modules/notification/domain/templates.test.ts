@@ -47,7 +47,7 @@ describe("orderStatusEmail", () => {
     number: 1001,
     status: "PAGO",
     reason: null,
-    orderUrl: "https://loja.exemplo/clientzone/conta/pedidos/abc",
+    orderUrl: "https://loja.exemplo/conta/pedidos/abc",
   };
 
   it("avisa o status com link para o pedido", () => {

@@ -79,9 +79,7 @@ export default async function ArtistAdminPage({
           <p className="muted">
             Comissão de {formatPercent(artist.commissionBps)} ·{" "}
             {artist.status === "ATIVO" ? (
-              <Link href={`/clientzone/artistas/${artist.slug}`}>
-                Página na loja
-              </Link>
+              <Link href={`/artistas/${artist.slug}`}>Página na loja</Link>
             ) : (
               "Suspenso (fora da loja)"
             )}

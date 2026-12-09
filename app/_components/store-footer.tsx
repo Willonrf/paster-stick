@@ -6,10 +6,11 @@ export async function StoreFooter() {
   const company = await getCompany();
   return (
     <footer className="footer stack">
-      <nav aria-label="Políticas" className="footer-links">
-        <Link href="/clientzone/politicas/trocas">Trocas e devoluções</Link>
-        <Link href="/clientzone/politicas/privacidade">Privacidade</Link>
-        <Link href="/clientzone/politicas/cookies">Cookies</Link>
+      <nav aria-label="Institucional" className="footer-links">
+        <Link href="/manifesto">Manifesto</Link>
+        <Link href="/politicas/trocas">Trocas e devoluções</Link>
+        <Link href="/politicas/privacidade">Privacidade</Link>
+        <Link href="/politicas/cookies">Cookies</Link>
       </nav>
       {company && (
         <p className="footer-company">

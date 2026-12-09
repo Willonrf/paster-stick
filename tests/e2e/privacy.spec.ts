@@ -7,7 +7,7 @@ test("LGPD: o cliente baixa os dados e exclui a conta", async ({ page }) => {
   const email = uniqueEmail("lgpd");
   await signUp(page, "Lia Privada", email);
   await page.getByRole("link", { name: "Privacidade e dados" }).click();
-  await expect(page).toHaveURL("/clientzone/conta/privacidade");
+  await expect(page).toHaveURL("/conta/privacidade");
   await expectNoSeriousA11yViolations(page);
 
   const [download] = await Promise.all([
@@ -38,13 +38,13 @@ test("LGPD: o cliente baixa os dados e exclui a conta", async ({ page }) => {
     .getByRole("dialog")
     .getByRole("button", { name: "Confirmar" })
     .click();
-  await expect(page).toHaveURL("/clientzone/conta-excluida");
+  await expect(page).toHaveURL("/conta-excluida");
   await expect(
     page.getByRole("heading", { name: "Sua conta foi excluída" }),
   ).toBeVisible();
 
   // A sessão acabou e a senha não entra mais
-  await page.goto("/clientzone/conta");
+  await page.goto("/conta");
   await expect(page).toHaveURL(/\/entrar/);
   await signIn(page, email);
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
@@ -56,7 +56,7 @@ test("LGPD: artista não exclui a conta pela tela", async ({ page }) => {
   const email = uniqueEmail("lgpd-artista");
   await signUp(page, "Rui Artista", email);
   await setRoles(email, ["CLIENTE", "ARTISTA"]);
-  await page.goto("/clientzone/conta/privacidade");
+  await page.goto("/conta/privacidade");
   await expect(
     page.getByText(/Contas de artista são encerradas/),
   ).toBeVisible();
@@ -68,7 +68,7 @@ test("LGPD: artista não exclui a conta pela tela", async ({ page }) => {
 test("políticas de trocas, privacidade e cookies no rodapé da loja", async ({
   page,
 }) => {
-  await page.goto("/clientzone");
+  await page.goto("/");
   const footer = page.getByRole("contentinfo");
   for (const [link, heading] of [
     ["Trocas e devoluções", "Trocas, devoluções e cancelamento"],
@@ -79,5 +79,5 @@ test("políticas de trocas, privacidade e cookies no rodapé da loja", async ({
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
     await expectNoSeriousA11yViolations(page);
   }
-  expect((await page.goto("/clientzone/politicas/outra"))?.status()).toBe(404);
+  expect((await page.goto("/politicas/outra"))?.status()).toBe(404);
 });

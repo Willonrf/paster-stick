@@ -46,7 +46,7 @@ function reaisToCents(value: string | undefined): number | undefined {
 }
 
 /**
- * Lê os filtros da URL de /clientzone/produtos. Valores inválidos são
+ * Lê os filtros da URL de /adesivos. Valores inválidos são
  * ignorados (link antigo ou editado à mão nunca quebra a página).
  */
 export function parseSearchParams(params: Params): SearchFilters {

@@ -25,7 +25,7 @@ test("cliente monta o carrinho com descontos, cupom e frete calculados no servid
   await seedCoupon(coupon);
 
   // Página do produto: frete por CEP e adicionar ao carrinho
-  await page.goto(`/clientzone/produtos/${product.slug}`);
+  await page.goto(`/adesivos/${product.slug}`);
   await page.getByLabel("Tamanho e material").selectOption({
     label: "8 × 8 cm · Vinil brilho · R$ 10,00",
   });
@@ -100,14 +100,14 @@ test("cliente monta o carrinho com descontos, cupom e frete calculados no servid
 
 test("carrinho anônimo vai para a conta ao entrar", async ({ page }) => {
   const product = await seedProduct(`Cacto Zen ${uniqueSuffix()}`);
-  await page.goto(`/clientzone/produtos/${product.slug}`);
+  await page.goto(`/adesivos/${product.slug}`);
   await page.getByLabel("Quantidade").fill("3");
   await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
   await expect(page.getByText("Adicionado ao carrinho.")).toBeVisible();
 
   const email = uniqueEmail("carrinho");
   await signUp(page, "Caio Carrinho", email);
-  await page.goto("/clientzone/carrinho");
+  await page.goto("/carrinho");
   await expect(page.getByRole("link", { name: product.name })).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Principal" }).getByRole("link", {
@@ -118,11 +118,11 @@ test("carrinho anônimo vai para a conta ao entrar", async ({ page }) => {
   // Sair não leva o carrinho da conta junto
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL("/entrar");
-  await page.goto("/clientzone/carrinho");
+  await page.goto("/carrinho");
   await expect(page.getByText("Seu carrinho está vazio.")).toBeVisible();
 
   // Entrar de novo traz o carrinho da conta
-  await page.goto("/entrar?proximo=%2Fclientzone%2Fcarrinho");
+  await page.goto("/entrar?proximo=%2Fcarrinho");
   await page.getByLabel("E-mail", { exact: true }).fill(email);
   await page.getByLabel("Senha").fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();

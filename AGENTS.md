@@ -106,16 +106,15 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 
 ---
 
-## As três visões do sistema
+## As visões do sistema
 
-| Visão          | Path           | Público                     | Objetivo                                                                 |
-| -------------- | -------------- | --------------------------- | ------------------------------------------------------------------------ |
-| Institucional  | `/`            | Todos                       | Landing atual e manifesto; porta de entrada                              |
-| E-commerce     | `/clientzone`  | Clientes (fãs, compradores) | Comprar adesivos com o menor atrito possível e acompanhar pedidos        |
-| Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes          |
-| Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas |
+| Visão          | Path           | Público                     | Objetivo                                                                                                                                       |
+| -------------- | -------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| E-commerce     | `/` (raiz)     | Clientes (fãs, compradores) | Comprar adesivos com o menor atrito possível e acompanhar pedidos; a `/` é a vitrine e porta de entrada, o manifesto fica em `/manifesto` (D4) |
+| Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes                                                                                |
+| Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas                                                                       |
 
-**`/clientzone`**: vitrine (destaques, novidades, mais vendidos, artistas), `/produtos` com filtros (categoria, material, artista, preço) e ordenação, `/produtos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (LGPD).
+**Loja** (rotas na raiz, em `app/(loja)/`; as antigas `/clientzone/*` redirecionam em 301 pelo `next.config.ts`, D3): vitrine em `/` (destaques, novidades, mais vendidos, artistas, selos de confiança e chamada para artistas), `/manifesto`, `/adesivos` com filtros (categoria, material, artista, preço) e ordenação, `/adesivos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (LGPD).
 
 **`/adm`**: painel (`/adm`: o ADMIN vê vendas, pedidos pagos, ticket médio e adesivos vendidos em 7, 30 ou 90 dias, sem cancelados nem reembolsados, curadoria pendente e artistas a repassar; toda a equipe vê pedidos por status e a fila de impressão por etapa; cada módulo expõe só a contagem: `getSalesSummary`, `countOrdersByStatus`, `countPrintQueue`, `countReviewQueues`), pedidos, produção (kanban), expedição, catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter).
 
@@ -176,8 +175,8 @@ Regras invioláveis:
 
 ```
 app/
-  page.tsx                      # landing atual
-  clientzone/  creatorzone/  adm/
+  (loja)/                       # vitrine (/), manifesto, adesivos, artistas, carrinho, checkout, conta, políticas
+  creatorzone/  adm/
   api/webhooks/payment/route.ts # Mercado Pago
   api/webhooks/shipping/route.ts
 src/
@@ -419,13 +418,13 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - CPF/CNPJ e chave Pix ficam em `document_enc` e `pix_key_enc` (`src/shared/crypto.ts`: AES-256-GCM com `DATA_ENCRYPTION_KEY`, dado associado `artist_profiles:<id>:<coluna>`, então o cifrado copiado para outra linha não abre). A tela e a auditoria só mostram o valor mascarado (`•••.•••.247-25`). Trocar os dados de repasse pede os dois de novo e o aceite do termo.
 - Termo de parceria versionado em `creator/domain/terms.ts` (`PARTNERSHIP_TERMS_VERSION`): mudou o texto, nova versão, e a `/creatorzone` pede o aceite de novo. Cadastro e troca de repasse vão para `audit_logs` (`creator.cadastro_concluido`, `creator.dados_repasse_alterados`).
 - Perfil público (`/creatorzone/perfil`): nome, bio (até 1000), foto (`https://` ou caminho do site até o `FileStorage`), Instagram e TikTok (só o usuário) e site (`https://`).
-- **Artistas Parceiros** (`/clientzone/artistas` e `/clientzone/artistas/[slug]`, públicas): só artistas ATIVOS com ao menos um produto à venda, publicação mais recente primeiro (`listArtistsInStore` do catalog + `getPublicArtists` do creator, compostos em `app/_lib/partner-artists.ts`). A página do artista mostra foto (ou inicial), nome, bio, redes e os adesivos à venda; o perfil público nunca traz documento, chave Pix ou comissão. Artista SUSPENSO sai das páginas (404). O produto mostra "Arte de <artista>" com link, e a vitrine tem a seção "Artistas Parceiros".
+- **Artistas Parceiros** (`/artistas` e `/artistas/[slug]`, públicas): só artistas ATIVOS com ao menos um produto à venda, publicação mais recente primeiro (`listArtistsInStore` do catalog + `getPublicArtists` do creator, compostos em `app/_lib/partner-artists.ts`). A página do artista mostra foto (ou inicial), nome, bio, redes e os adesivos à venda; o perfil público nunca traz documento, chave Pix ou comissão. Artista SUSPENSO sai das páginas (404). O produto mostra "Arte de <artista>" com link, e a vitrine tem a seção "Artistas Parceiros".
 - CNPJ alfanumérico (Receita, desde julho de 2026) aceito em `src/shared/documents.ts`, também no remetente das etiquetas.
 
 ### Conta e identidade
 
 - Uma tabela de usuários com papéis: `CLIENTE`, `ARTISTA`, `ADMIN`, `OPERADOR_PRODUCAO`. Um artista também pode comprar.
-- `/clientzone/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (permissões finas) e **2FA (TOTP)**.
+- `/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (permissões finas) e **2FA (TOTP)**.
 - Carrinho anônimo em cookie, mesclado à conta no login (ver [Carrinho e frete](#carrinho-e-frete)).
 
 ## Identidade e acesso
@@ -455,8 +454,8 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco (`DATA_ENCRYPTION_KEY`, ver [Cadastro do artista](#cadastro-do-artista-módulo-creator)).
 - Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
 - Toda ação administrativa gravada em `audit_logs` (imutável), consultada em `/adm/auditoria` (só ADMIN): mais recentes primeiro, 50 por página, filtro por área (prefixo da ação) e busca pelo id do registro ou trecho da ação; mostra autor (nome e e-mail, "Sistema" sem autor) e o antes/depois.
-- LGPD (`/clientzone/conta/privacidade`): **exportação** em JSON montada em `app/_lib/personal-data.ts` só com as APIs públicas e a sessão da pessoa (conta, pedidos com endereço e pagamentos; artista: perfil com documento e Pix mascarados e artes), baixada no navegador por Server Action (nada fica gravado). **Exclusão** = anonimização (`closeMyAccount` do identity): só cliente (artista e equipe saem pelo atendimento), sem pedido em andamento (`hasOpenOrders`: tudo ENTREGUE, CANCELADO, EXPIRADO ou REEMBOLSADO) e confirmando o próprio e-mail; troca nome por "Conta excluída" e e-mail por `excluida-<id>@anonimo.invalid`, apaga senha, 2FA, sessões e links mágicos, marca `users.anonymized_at`, audita sem o e-mail antigo e publica `usuario.anonimizado` (cart apaga o carrinho; ordering troca o `customer_email` dos pedidos, que ficam pela obrigação fiscal). Sem marketing no MVP, não há consentimento a pedir.
-- Políticas em `/clientzone/politicas/trocas|privacidade|cookies` (texto em `app/clientzone/politicas/[politica]/page.tsx`, com a data de atualização); só cookies necessários (sessão do Better Auth, `ps_cart`, `ps_cep`), sem banner de consentimento. O rodapé da loja mostra as políticas e a identificação da empresa (nome, CNPJ, endereço e e-mail) a partir do remetente do `/adm/frete`: sem ele cadastrado, o rodapé fica sem CNPJ.
+- LGPD (`/conta/privacidade`): **exportação** em JSON montada em `app/_lib/personal-data.ts` só com as APIs públicas e a sessão da pessoa (conta, pedidos com endereço e pagamentos; artista: perfil com documento e Pix mascarados e artes), baixada no navegador por Server Action (nada fica gravado). **Exclusão** = anonimização (`closeMyAccount` do identity): só cliente (artista e equipe saem pelo atendimento), sem pedido em andamento (`hasOpenOrders`: tudo ENTREGUE, CANCELADO, EXPIRADO ou REEMBOLSADO) e confirmando o próprio e-mail; troca nome por "Conta excluída" e e-mail por `excluida-<id>@anonimo.invalid`, apaga senha, 2FA, sessões e links mágicos, marca `users.anonymized_at`, audita sem o e-mail antigo e publica `usuario.anonimizado` (cart apaga o carrinho; ordering troca o `customer_email` dos pedidos, que ficam pela obrigação fiscal). Sem marketing no MVP, não há consentimento a pedir.
+- Políticas em `/politicas/trocas|privacidade|cookies` (texto em `app/(loja)/politicas/[politica]/page.tsx`, com a data de atualização); só cookies necessários (sessão do Better Auth, `ps_cart`, `ps_cep`), sem banner de consentimento. O rodapé da loja mostra as políticas e a identificação da empresa (nome, CNPJ, endereço e e-mail) a partir do remetente do `/adm/frete`: sem ele cadastrado, o rodapé fica sem CNPJ.
 - CDC e Decreto 7.962/2013: CNPJ e endereço no rodapé, resumo do pedido antes da confirmação, confirmação imediata, canal de atendimento, direito de arrependimento.
 - Segredos apenas em variáveis de ambiente; `.env*` nunca commitado (manter `.env.example` atualizado); `npm audit` e Dependabot no CI.
 
@@ -620,13 +619,31 @@ CLS por troca de fonte: a fonte de reserva do `next/font` usa `local(Arial)`, qu
 
 Tela fora da meta não entra no PR sem correção ou justificativa registrada.
 
-**Lighthouse** (meta ≥ 90 em performance e acessibilidade na vitrine `/clientzone` e em `/clientzone/produtos`), contra o mesmo build de produção, sem dependência no projeto:
+**Lighthouse** (meta ≥ 90 em performance e acessibilidade na vitrine `/` e em `/adesivos`), contra o mesmo build de produção, sem dependência no projeto:
 
 ```
 CHROME_PATH=$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | tail -1) \
-  npx -y lighthouse@13 http://localhost:3001/clientzone --form-factor=mobile \
+  npx -y lighthouse@13 http://localhost:3001/ --form-factor=mobile \
   --only-categories=performance,accessibility --throttling.cpuSlowdownMultiplier=<m> \
   --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=lh.json
 ```
 
 O 4x padrão do Lighthouse supõe uma máquina com `benchmarkIndex` ~1500 (está em `environment.benchmarkIndex` do relatório); o Codespaces fica em ~450–700 e o 4x vira um celular muito mais lento que o de referência (TBT de 3 s). Calibre `m ≈ 4 × benchmarkIndex / 1500` (1,2 no Codespaces). Medição de 09/12/2026 (m = 1,2): vitrine 96–97 e produtos 98 em performance, 100 em acessibilidade, boas práticas e SEO. Em produção, confira com o PageSpeed Insights no domínio real.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

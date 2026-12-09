@@ -98,7 +98,7 @@ function parseProductForm(form: FormData): ProductInput | string {
 
 const revalidateCatalog = () => {
   revalidatePath("/adm/catalogo", "layout");
-  revalidatePath("/clientzone", "layout");
+  revalidatePath("/", "layout");
 };
 
 export async function saveProductAction(

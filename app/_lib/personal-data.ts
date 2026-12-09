@@ -71,7 +71,7 @@ export async function collectPersonalData(user: CurrentUser, now: Date) {
     ...(isArtist && {
       artista: artist && {
         nomeArtistico: artist.displayName,
-        endereco: `/clientzone/artistas/${artist.slug}`,
+        endereco: `/artistas/${artist.slug}`,
         bio: artist.bio,
         foto: artist.avatarUrl,
         redes: artist.socialLinks,

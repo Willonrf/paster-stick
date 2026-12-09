@@ -11,14 +11,12 @@ export function AreaHeader({
   loginNext,
 }: {
   user: CurrentUser | null;
-  area: "clientzone" | "creatorzone" | "adm";
+  area: "loja" | "creatorzone" | "adm";
   links?: NavLink[];
   /** Para onde voltar depois do login, quando não há sessão. */
   loginNext?: string;
 }) {
-  const label = { clientzone: null, creatorzone: "Creator", adm: "Admin" }[
-    area
-  ];
+  const label = { loja: null, creatorzone: "Creator", adm: "Admin" }[area];
   return (
     <header className={`area-header area-${area}`}>
       <div className="area-header-inner">

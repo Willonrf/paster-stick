@@ -88,7 +88,7 @@ export default async function CreatorHome() {
               "Conte quem você é e como cria: a bio aparece na sua página na loja."}
           </p>
           <p className="product-meta">
-            Endereço da sua página: /clientzone/artistas/{artist.slug}
+            Endereço da sua página: /artistas/{artist.slug}
           </p>
           <p>
             <Link href="/creatorzone/perfil">Editar perfil</Link>

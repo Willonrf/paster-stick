@@ -37,7 +37,7 @@ export default async function ProfilePage() {
             aria-describedby="displayName-hint"
           />
           <p className="field-hint" id="displayName-hint">
-            O endereço da página continua /clientzone/artistas/{artist.slug}.
+            O endereço da página continua /artistas/{artist.slug}.
           </p>
         </div>
         <div className="field">

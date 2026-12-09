@@ -67,7 +67,7 @@ export function ProductCard({
   const Heading = `h${headingLevel}` as const;
   return (
     <article className="product-card">
-      <Link href={`/clientzone/produtos/${product.slug}`}>
+      <Link href={`/adesivos/${product.slug}`}>
         <ProductArt
           name={product.name}
           imageUrl={product.imageUrl}

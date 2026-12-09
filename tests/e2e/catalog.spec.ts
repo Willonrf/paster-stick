@@ -48,7 +48,7 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   await expect(page.getByText("Produto criado como rascunho.")).toBeVisible();
 
   // rascunho não aparece na loja
-  const search = `/clientzone/produtos?busca=${encodeURIComponent(suffix)}`;
+  const search = `/adesivos?busca=${encodeURIComponent(suffix)}`;
   const editUrl = page.url();
   await page.goto(search);
   await expect(page.getByText("0 adesivos encontrados")).toBeVisible();
@@ -63,7 +63,7 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   ).toBeVisible();
 
   // vitrine: novidades, com selo calculado
-  await page.goto("/clientzone");
+  await page.goto("/");
   const newest = page.getByRole("list", { name: "Novidades" });
   const card = newest.getByRole("link", { name: new RegExp(name) });
   await expect(card).toBeVisible();
@@ -140,21 +140,23 @@ test("cliente não acessa o catálogo do /adm", async ({ page }) => {
 test("cabeçalho da loja: navegação e entrada para quem não tem conta", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Ver a loja" }).click();
-  await expect(page).toHaveURL("/clientzone");
+  await page.goto("/manifesto");
+  await page.getByRole("link", { name: "Loja", exact: true }).click();
+  await expect(page).toHaveURL("/");
   const nav = page.getByRole("navigation", { name: "Principal" });
   await expect(nav.getByRole("link", { name: "Loja" })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await nav.getByRole("link", { name: "Adesivos" }).click();
-  await expect(page.getByRole("heading", { name: "Adesivos" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Adesivos", exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Entrar" }).click();
-  await expect(page).toHaveURL("/entrar?proximo=%2Fclientzone");
+  await expect(page).toHaveURL("/entrar?proximo=%2F");
 });
 
-for (const path of ["/clientzone", "/clientzone/produtos"]) {
+for (const path of ["/", "/adesivos"]) {
   test(`${path} não tem violações sérias de acessibilidade`, async ({
     page,
   }) => {

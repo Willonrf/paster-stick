@@ -51,7 +51,7 @@ async function run(
     return failure(error);
   }
   revalidatePath(path);
-  revalidatePath("/clientzone", "layout");
+  revalidatePath("/", "layout");
   return { message };
 }
 

@@ -11,7 +11,7 @@ export default function AccessDeniedPage() {
       <p className="lead">
         Se você acha que deveria ter acesso, fale com a equipe da Paster Stick.
       </p>
-      <Link href="/clientzone/conta" className="btn btn-cta">
+      <Link href="/conta" className="btn btn-cta">
         Ir para minha conta
       </Link>
     </main>

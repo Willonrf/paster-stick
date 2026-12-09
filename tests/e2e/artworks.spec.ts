@@ -216,19 +216,19 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
     .toContain("arte_publicada");
 
   // Critério da Sprint 6: aparece na vitrine (Novidades) e na busca
-  await page.goto("/clientzone");
+  await page.goto("/");
   await expect(
     page.getByRole("list", { name: "Novidades" }).getByRole("link", {
       name: title,
     }),
   ).toBeVisible();
-  await page.goto(`/clientzone/produtos?busca=${encodeURIComponent(title)}`);
+  await page.goto(`/adesivos?busca=${encodeURIComponent(title)}`);
   await page.getByRole("link", { name: title }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 
   // Artistas Parceiros: do produto para a página do artista
   await page.getByRole("link", { name: "Rui Aquarela" }).click();
-  await expect(page).toHaveURL(/\/clientzone\/artistas\/rui-aquarela/);
+  await expect(page).toHaveURL(/\/artistas\/rui-aquarela/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Rui Aquarela",
   );
@@ -243,14 +243,12 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
   ).toBe(true);
   const artistUrl = page.url();
   await page.getByRole("link", { name: "Artistas Parceiros" }).click();
-  await expect(page).toHaveURL("/clientzone/artistas");
+  await expect(page).toHaveURL("/artistas");
   const card = page.getByRole("listitem").filter({ hasText: "Rui Aquarela" });
   await expect(card.first()).toContainText("1 adesivo");
   await expectNoSeriousA11yViolations(page);
-  expect(new URL(artistUrl).pathname).toMatch(/^\/clientzone\/artistas\//);
-  expect((await page.goto("/clientzone/artistas/ninguem-aqui"))?.status()).toBe(
-    404,
-  );
+  expect(new URL(artistUrl).pathname).toMatch(/^\/artistas\//);
+  expect((await page.goto("/artistas/ninguem-aqui"))?.status()).toBe(404);
 });
 
 test("curadoria rejeita com motivo e é só do ADMIN", async ({

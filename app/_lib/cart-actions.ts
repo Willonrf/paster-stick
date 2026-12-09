@@ -44,7 +44,7 @@ async function changeCart(run: () => Promise<string>, message?: string) {
   } catch (error) {
     return failure(error);
   }
-  revalidatePath("/clientzone", "layout");
+  revalidatePath("/", "layout");
   return message ? { message } : {};
 }
 
