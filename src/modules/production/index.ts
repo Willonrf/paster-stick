@@ -19,6 +19,7 @@ export {
   type PrintJob,
   type Stage,
 } from "./domain/print-job";
+export { calibrationCutSvg, calibrationPrintSvg } from "./domain/calibration";
 export {
   boardSearchParams,
   parseBoardFilters,

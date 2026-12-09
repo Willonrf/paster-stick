@@ -35,7 +35,10 @@ export default async function ProductionBoardPage({
 
   return (
     <div className="stack">
-      <h1>Produção</h1>
+      <div className="page-head">
+        <h1>Produção</h1>
+        <Link href="/adm/producao/calibracao">Folha de calibração</Link>
+      </div>
       <form className="filter-bar" action="/adm/producao">
         <div className="field">
           <label htmlFor="material">Material</label>
