@@ -198,3 +198,77 @@ describe("exclusão da conta (LGPD)", () => {
     ).rejects.toThrow("Contas de artista");
   });
 });
+
+describe("bloqueio progressivo do login por senha", () => {
+  const wrong = (email: string) =>
+    auth().signIn(new Headers(), { email, password: "senha-errada-123" });
+  const right = (email: string) =>
+    auth().signIn(new Headers(), {
+      email,
+      password: "adesivo-holografico-123",
+    });
+
+  it("bloqueia a conta depois de 5 erros seguidos, mesmo com a senha certa", async () => {
+    await auth().signUp(new Headers(), {
+      name: "Teo Trava",
+      email: "teo.trava@exemplo.com",
+      password: "adesivo-holografico-123",
+    });
+    for (let i = 0; i < 4; i++) {
+      expect(await wrong("teo.trava@exemplo.com")).toEqual({
+        ok: false,
+        error: "E-mail ou senha incorretos.",
+      });
+    }
+    // A 4ª falha ainda não bloqueia: a senha certa entra e zera o contador
+    expect(await right("Teo.Trava@exemplo.com")).toMatchObject({ ok: true });
+    expect(
+      await db.query(
+        `SELECT * FROM login_failures WHERE email = 'teo.trava@exemplo.com'`,
+      ),
+    ).toEqual([]);
+
+    for (let i = 0; i < 5; i++) await wrong("teo.trava@exemplo.com");
+    const [row] = await db.query(
+      `SELECT failures, locked_until - last_failure_at AS lock FROM login_failures WHERE email = 'teo.trava@exemplo.com'`,
+    );
+    expect(row.failures).toBe(5);
+    expect(row.lock).toMatchObject({ minutes: 1 });
+    const locked = await right("teo.trava@exemplo.com");
+    expect(locked).toMatchObject({ ok: false });
+    expect(locked.ok ? "" : locked.error).toMatch(
+      /Muitas tentativas erradas nesta conta. Tente de novo em 1 min/,
+    );
+
+    // Vencido o bloqueio, a próxima falha dobra; a senha certa libera
+    await db.query(
+      `UPDATE login_failures SET locked_until = now() - interval '1 second' WHERE email = 'teo.trava@exemplo.com'`,
+    );
+    await wrong("teo.trava@exemplo.com");
+    const [again] = await db.query(
+      `SELECT locked_until - last_failure_at AS lock FROM login_failures WHERE email = 'teo.trava@exemplo.com'`,
+    );
+    expect(again.lock).toMatchObject({ minutes: 2 });
+    await db.query(
+      `UPDATE login_failures SET locked_until = now() - interval '1 second' WHERE email = 'teo.trava@exemplo.com'`,
+    );
+    expect(await right("teo.trava@exemplo.com")).toMatchObject({ ok: true });
+  });
+
+  it("e-mail sem conta também bloqueia (não revela quem existe)", async () => {
+    for (let i = 0; i < 5; i++) await wrong("ninguem.aqui@exemplo.com");
+    const result = await wrong("ninguem.aqui@exemplo.com");
+    expect(result.ok ? "" : result.error).toMatch(/Muitas tentativas erradas/);
+  });
+
+  it("falhas antigas (mais de um dia) não contam", async () => {
+    await db.query(
+      `INSERT INTO login_failures (email, failures, last_failure_at) VALUES ('velho@exemplo.com', 9, now() - interval '2 days')`,
+    );
+    await wrong("velho@exemplo.com");
+    const [row] = await db.query(
+      `SELECT failures, locked_until FROM login_failures WHERE email = 'velho@exemplo.com'`,
+    );
+    expect(row).toEqual({ failures: 1, locked_until: null });
+  });
+});

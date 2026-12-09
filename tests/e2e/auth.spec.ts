@@ -41,13 +41,27 @@ test("cliente cria conta e não acessa as áreas de artista e da equipe", async 
   await expect(page).toHaveURL(/\/entrar\?proximo=/);
 });
 
-test("login com senha errada mostra o erro", async ({ page }) => {
+test("senha errada mostra o erro e, repetida, bloqueia a conta", async ({
+  page,
+}) => {
+  const email = uniqueEmail("senha-errada");
   await page.goto("/entrar");
-  await page.getByLabel("E-mail", { exact: true }).fill("ninguem@exemplo.com");
-  await page.getByLabel("Senha").fill("senha-errada-123");
+  const alert = page.getByRole("main").getByRole("alert");
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await page.getByLabel("E-mail", { exact: true }).fill(email);
+    await page.getByLabel("Senha").fill(`senha-errada-${attempt}00`);
+    // Espera a resposta da Server Action: o alerta repete o mesmo texto
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST"),
+      page.getByRole("button", { name: "Entrar", exact: true }).click(),
+    ]);
+    await expect(alert).toHaveText("E-mail ou senha incorretos.");
+  }
+  await page.getByLabel("E-mail", { exact: true }).fill(email);
+  await page.getByLabel("Senha").fill("senha-errada-600");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "E-mail ou senha incorretos.",
+  await expect(alert).toContainText(
+    "Muitas tentativas erradas nesta conta. Tente de novo em 1 min",
   );
 });
 
@@ -63,6 +77,8 @@ test("artista aprovado acessa a creatorzone", async ({ page }) => {
 });
 
 test("equipe precisa de 2FA para entrar no /adm", async ({ page }) => {
+  // O segundo código pode esperar até 30 s pela próxima janela do TOTP
+  test.slow();
   const email = uniqueEmail("admin");
   await signUp(page, "Dora Admin", email);
   await setRoles(email, ["ADMIN"]);

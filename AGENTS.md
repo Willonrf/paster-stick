@@ -440,7 +440,8 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - **Cabeçalhos** (`src/shared/http/security-headers.ts`, aplicados no `next.config.ts` a todas as respostas): CSP, HSTS (2 anos), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` e `Permissions-Policy`. A CSP fecha tudo em `'self'` e libera só o Mercado Pago (Brick, `security.js`, iframes), o R2 (upload direto) e o Sentry; scripts e estilos inline ficam liberados (o Next.js injeta os dados do RSC sem nonce nas páginas estáticas). Novo serviço no navegador = nova origem na CSP, senão ele é bloqueado em silêncio.
 - **Rate limit**: login e cadastro pelo Better Auth (tabela `rate_limits`); o resto por `rateLimit(nome, sujeito)` de `src/shared/rate-limit` (janela fixa em `rate_limit_counters`, upsert atômico, limpa pelo worker), por IP (`clientIp`): cupom (10 em 10 min), CEP e frete (40 em 10 min, cada consulta custa uma chamada externa), webhook de pagamento (300/min, antes da assinatura) e, por conta, exportação LGPD (5/h). Ligado só em produção; `AUTH_RATE_LIMIT=off` desliga os dois (E2E).
 - **OWASP ZAP baseline** no CI, depois do E2E, contra o build de produção já com dados; os alertas aceitos (e o motivo de cada um) ficam em `.zap/rules.tsv`, e qualquer aviso novo quebra o build.
-- Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; bloqueio progressivo após falhas de login.
+- Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`.
+- **Bloqueio progressivo** do login por senha, por conta (`identity/domain/login-lockout.ts`, hooks do Better Auth em `infra/login-lockout.ts`, tabela `login_failures` por e-mail, sem EntitySchema): 5 erros seguidos bloqueiam por 1 min, e cada erro depois disso dobra o tempo (até 1 h); conta bloqueada é recusada antes de conferir a senha. Acertar zera; falhas de mais de um dia não contam. Vale para e-mail sem conta (não revela quem existe) e está sempre ligado, inclusive no E2E (use e-mails únicos). O cliente bloqueado ainda entra por link mágico; o 2FA tem o próprio bloqueio do Better Auth.
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (cliente não vê pedido de outro).
 - Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação (R2; no armazenamento local de dev, com `Content-Security-Policy: sandbox`).
 - Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco (`DATA_ENCRYPTION_KEY`, ver [Cadastro do artista](#cadastro-do-artista-módulo-creator)).
@@ -597,7 +598,7 @@ Objetivo: MVP em produção.
 - [x] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [x] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
 - [x] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
-- [ ] Bloqueio progressivo no login por senha, por conta (hoje só há o rate limit por janela, e só em produção; o 2FA já bloqueia sozinho)
+- [x] Bloqueio progressivo no login por senha, por conta
 - [ ] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)
 - [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado
 - [ ] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine

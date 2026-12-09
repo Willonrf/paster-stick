@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { magicLinkEmail } from "@/modules/notification";
 import type { Mailer } from "@/shared/mail";
 import { isStaff, parseRoles } from "../domain/roles";
+import { loginLockoutHooks } from "./login-lockout";
 import { hashPassword, verifyPassword } from "./password";
 
 export interface AuthDeps {
@@ -88,6 +89,8 @@ export function authOptions(deps: AuthDeps) {
       minPasswordLength: 10,
       password: { hash: hashPassword, verify: verifyPassword },
     },
+    // Bloqueio progressivo por conta no login por senha (sempre ligado)
+    hooks: loginLockoutHooks(pool),
     rateLimit: {
       enabled: deps.rateLimit,
       storage: "database",

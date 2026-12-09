@@ -8,7 +8,7 @@ const ok = <T>(data: T): ActionResult<T> => ({ ok: true, data });
 
 interface AuthApiError {
   statusCode: number;
-  body?: { code?: string };
+  body?: { code?: string; message?: string };
 }
 
 /**
@@ -29,6 +29,9 @@ export function isAuthApiError(error: unknown): error is AuthApiError {
 export function authErrorMessage(error: unknown, fallback: string): string {
   if (!isAuthApiError(error)) throw error;
   const code = String(error.body?.code ?? "");
+  if (code === "ACCOUNT_LOCKED" && error.body?.message) {
+    return error.body.message;
+  }
   if (error.statusCode === 429) {
     return "Muitas tentativas. Aguarde um minuto e tente de novo.";
   }
