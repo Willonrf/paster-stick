@@ -1,7 +1,12 @@
 import { In, LessThan } from "typeorm";
 import { orderNumberQuery } from "../domain/admin-filters";
 import type { Order } from "../domain/order";
-import { AWAITING_PAYMENT, SOLD, type OrderStatus } from "../domain/status";
+import {
+  AWAITING_PAYMENT,
+  FINISHED,
+  SOLD,
+  type OrderStatus,
+} from "../domain/status";
 import type { OrderRepository } from "../application/ports";
 import {
   OrderItemSchema,
@@ -284,6 +289,21 @@ export const typeormOrderRepository: OrderRepository = {
       orders: Number(row.orders),
       items: Number(row.items),
     };
+  },
+
+  async hasOpenOrders(manager, customerId) {
+    const rows: unknown[] = await manager.query(
+      `SELECT 1 FROM orders WHERE customer_id = $1 AND NOT (status = ANY($2)) LIMIT 1`,
+      [customerId, FINISHED],
+    );
+    return rows.length > 0;
+  },
+
+  async anonymizeCustomer(manager, customerId, email) {
+    await manager.query(
+      `UPDATE orders SET customer_email = $2 WHERE customer_id = $1 AND customer_email <> $2`,
+      [customerId, email],
+    );
   },
 
   async countByStatus(manager) {

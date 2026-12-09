@@ -251,6 +251,7 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | Evento                   | Publicado por | Consumidores                                                                                           |
 | ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------ |
 | `usuario.cadastrado`     | identity      | notification                                                                                           |
+| `usuario.anonimizado`    | identity      | cart (apaga o carrinho), ordering (tira o e-mail dos pedidos)                                          |
 | `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                                |
 | `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                      |
 | `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                               |
@@ -442,7 +443,8 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco (`DATA_ENCRYPTION_KEY`, ver [Cadastro do artista](#cadastro-do-artista-módulo-creator)).
 - Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
 - Toda ação administrativa gravada em `audit_logs` (imutável), consultada em `/adm/auditoria` (só ADMIN): mais recentes primeiro, 50 por página, filtro por área (prefixo da ação) e busca pelo id do registro ou trecho da ação; mostra autor (nome e e-mail, "Sistema" sem autor) e o antes/depois.
-- LGPD: consentimento de marketing separado, exportação e exclusão de dados pela conta, políticas de privacidade e cookies.
+- LGPD (`/clientzone/conta/privacidade`): **exportação** em JSON montada em `app/_lib/personal-data.ts` só com as APIs públicas e a sessão da pessoa (conta, pedidos com endereço e pagamentos; artista: perfil com documento e Pix mascarados e artes), baixada no navegador por Server Action (nada fica gravado). **Exclusão** = anonimização (`closeMyAccount` do identity): só cliente (artista e equipe saem pelo atendimento), sem pedido em andamento (`hasOpenOrders`: tudo ENTREGUE, CANCELADO, EXPIRADO ou REEMBOLSADO) e confirmando o próprio e-mail; troca nome por "Conta excluída" e e-mail por `excluida-<id>@anonimo.invalid`, apaga senha, 2FA, sessões e links mágicos, marca `users.anonymized_at`, audita sem o e-mail antigo e publica `usuario.anonimizado` (cart apaga o carrinho; ordering troca o `customer_email` dos pedidos, que ficam pela obrigação fiscal). Sem marketing no MVP, não há consentimento a pedir.
+- Políticas em `/clientzone/politicas/trocas|privacidade|cookies` (texto em `app/clientzone/politicas/[politica]/page.tsx`, com a data de atualização); só cookies necessários (sessão do Better Auth, `ps_cart`, `ps_cep`), sem banner de consentimento. O rodapé da loja mostra as políticas e a identificação da empresa (nome, CNPJ, endereço e e-mail) a partir do remetente do `/adm/frete`: sem ele cadastrado, o rodapé fica sem CNPJ.
 - CDC e Decreto 7.962/2013: CNPJ e endereço no rodapé, resumo do pedido antes da confirmação, confirmação imediata, canal de atendimento, direito de arrependimento.
 - Segredos apenas em variáveis de ambiente; `.env*` nunca commitado (manter `.env.example` atualizado); `npm audit` e Dependabot no CI.
 
@@ -584,7 +586,7 @@ Objetivo: MVP em produção.
 - [x] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
 - [x] `/creatorzone`: vendas, extrato e repasses
 - [x] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
-- [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
+- [x] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
 - [ ] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`, ainda ausentes no `next.config.ts`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
 - [ ] Bloqueio progressivo no login por senha, por conta (hoje só há o rate limit por janela, e só em produção; o 2FA já bloqueia sozinho)
 - [ ] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)

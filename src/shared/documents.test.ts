@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidCnpj, isValidCpf } from "./documents";
+import { isValidCnpj, isValidCpf, formatCnpj } from "./documents";
 
 describe("documentos", () => {
   it("confere o CPF pelos dígitos verificadores", () => {
@@ -24,5 +24,13 @@ describe("documentos", () => {
     // Os dois verificadores são sempre dígitos
     expect(isValidCnpj("12.ABC.345/01DE-3A")).toBe(false);
     expect(isValidCnpj("AAAAAAAAAAAAAA")).toBe(false);
+  });
+});
+
+describe("formatCnpj", () => {
+  it("pontua o numérico e o alfanumérico; outro tamanho fica como veio", () => {
+    expect(formatCnpj("11222333000181")).toBe("11.222.333/0001-81");
+    expect(formatCnpj("12abc34501de35")).toBe("12.ABC.345/01DE-35");
+    expect(formatCnpj("123")).toBe("123");
   });
 });

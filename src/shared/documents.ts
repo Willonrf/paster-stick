@@ -44,3 +44,10 @@ export function isValidCnpj(value: string): boolean {
   }
   return true;
 }
+
+/** CNPJ com pontuação (00.000.000/0000-00), também o alfanumérico. */
+export function formatCnpj(value: string): string {
+  const d = normalizeCnpj(value);
+  if (d.length !== 14) return value;
+  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
+}

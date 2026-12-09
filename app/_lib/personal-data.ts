@@ -1,0 +1,93 @@
+import "server-only";
+import { getMyArtistProfile } from "@/modules/creator";
+import { listMyArtworks } from "@/modules/curation";
+import { getMyAccountData, type CurrentUser } from "@/modules/identity";
+import { getCustomerOrder, listCustomerOrders } from "@/modules/ordering";
+import { listOrderPayments } from "@/modules/payment";
+
+/**
+ * Exportação dos dados pessoais (LGPD, art. 18, II e V): conta, pedidos com
+ * endereço e pagamentos e, para artistas, perfil e artes. Montada a partir
+ * das APIs públicas de cada módulo, sempre com a sessão da própria pessoa.
+ * Documento e chave Pix do artista saem mascarados.
+ */
+export async function collectPersonalData(user: CurrentUser, now: Date) {
+  const account = await getMyAccountData(user);
+  const summaries = await listCustomerOrders(user);
+  const orders = await Promise.all(
+    summaries.map(async ({ id }) => {
+      const [order, payments] = await Promise.all([
+        getCustomerOrder(user, id),
+        listOrderPayments(user, id),
+      ]);
+      if (!order) return null;
+      return {
+        numero: order.number,
+        status: order.status,
+        criadoEm: order.createdAt,
+        nome: order.customerName,
+        email: order.customerEmail,
+        endereco: order.address,
+        itens: order.items.map((item) => ({
+          adesivo: item.productName,
+          tamanho: item.size,
+          material: item.material,
+          quantidade: item.quantity,
+          totalCentavos: item.totalCents,
+        })),
+        totalCentavos: order.totalCents,
+        historico: order.history.map((h) => ({
+          status: h.to,
+          em: h.at,
+        })),
+        pagamentos: payments.map((p) => ({
+          meio: p.method,
+          status: p.status,
+          valorCentavos: p.amountCents,
+          parcelas: p.installments,
+          criadoEm: p.createdAt,
+        })),
+      };
+    }),
+  );
+  const isArtist = user.roles.includes("ARTISTA");
+  const [artist, artworks] = isArtist
+    ? await Promise.all([getMyArtistProfile(user), listMyArtworks(user)])
+    : [null, []];
+
+  return {
+    geradoEm: now.toISOString(),
+    controlador: "Paster Stick",
+    conta: account && {
+      id: account.id,
+      nome: account.name,
+      email: account.email,
+      emailVerificado: account.emailVerified,
+      cadastradaEm: account.createdAt,
+      papeis: account.roles,
+      verificacaoEmDuasEtapas: account.twoFactorEnabled,
+    },
+    pedidos: orders.filter((o) => o !== null),
+    ...(isArtist && {
+      artista: artist && {
+        nomeArtistico: artist.displayName,
+        endereco: `/clientzone/artistas/${artist.slug}`,
+        bio: artist.bio,
+        foto: artist.avatarUrl,
+        redes: artist.socialLinks,
+        documento: artist.maskedDocument,
+        chavePix: artist.maskedPixKey,
+        comissaoBasisPoints: artist.commissionBps,
+        termoAceito: artist.termsVersion,
+        termoAceitoEm: artist.termsAcceptedAt,
+      },
+      artes: artworks.map((a) => ({
+        titulo: a.title,
+        status: a.status,
+        formato: a.format,
+        enviadaEm: a.submittedAt,
+        comentarioDaCuradoria: a.lastComment,
+      })),
+    }),
+  };
+}

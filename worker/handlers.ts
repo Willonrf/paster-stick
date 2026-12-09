@@ -1,3 +1,4 @@
+import { cartHandlers } from "@/modules/cart";
 import { catalogHandlers } from "@/modules/catalog";
 import { curationHandlers } from "@/modules/curation";
 import { notificationHandlers } from "@/modules/notification";
@@ -15,6 +16,7 @@ export const handlers: EventHandler[] = [
     mailer: mailerFromEnv(),
     siteUrl: process.env.BETTER_AUTH_URL,
   }),
+  ...cartHandlers(),
   ...catalogHandlers(),
   ...curationHandlers(),
   ...orderingHandlers(),

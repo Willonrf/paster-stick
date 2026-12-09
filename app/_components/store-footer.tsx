@@ -1,0 +1,28 @@
+import Link from "next/link";
+import { getCompany } from "../_lib/company";
+
+/** Rodapé da loja: políticas e identificação da empresa (CDC e Decreto 7.962/2013). */
+export async function StoreFooter() {
+  const company = await getCompany();
+  return (
+    <footer className="footer stack">
+      <nav aria-label="Políticas" className="footer-links">
+        <Link href="/clientzone/politicas/trocas">Trocas e devoluções</Link>
+        <Link href="/clientzone/politicas/privacidade">Privacidade</Link>
+        <Link href="/clientzone/politicas/cookies">Cookies</Link>
+      </nav>
+      {company && (
+        <p className="footer-company">
+          {company.name} · CNPJ {company.cnpj}
+          <br />
+          {company.address} ·{" "}
+          <a href={`mailto:${company.email}`}>{company.email}</a>
+        </p>
+      )}
+      <p>
+        © {new Date().getFullYear()} Paster Stick · Arte humana, impressa com
+        cuidado.
+      </p>
+    </footer>
+  );
+}

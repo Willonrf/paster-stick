@@ -208,7 +208,28 @@ export function makeOrderingHandlers(deps: {
     },
   };
 
-  return [...handlers, refunded, ...production, shipping] as EventHandler<
-    PagamentoV1 | ImpressaoV1
-  >[];
+  // LGPD: a conta foi excluída; o pedido fica (obrigação legal), sem o e-mail
+  const anonymized: EventHandler<{ userId: string; anonymizedEmail: string }> =
+    {
+      name: "ordering.anonimiza_cliente",
+      eventType: "usuario.anonimizado",
+      async handle(event, manager) {
+        if (event.version !== 1) {
+          throw new Error(`${event.type} v${event.version} não suportado`);
+        }
+        await deps.repository.anonymizeCustomer(
+          manager,
+          event.payload.userId,
+          event.payload.anonymizedEmail,
+        );
+      },
+    };
+
+  return [
+    ...handlers,
+    refunded,
+    ...production,
+    shipping,
+    anonymized,
+  ] as EventHandler<PagamentoV1 | ImpressaoV1>[];
 }

@@ -115,6 +115,10 @@ export const cancelOrderByStaff = (
 export const getSalesSummary = (actor: CurrentUser, since: Date) =>
   admin.sales(actor, since);
 
+/** O cliente tem pedido em andamento? (exclusão da conta, LGPD) */
+export const hasOpenOrders = async (customerId: string) =>
+  deps.repository.hasOpenOrders((await getDataSource()).manager, customerId);
+
 /** Pedidos em cada status agora (painel do /adm). */
 export const countOrdersByStatus = (actor: CurrentUser) =>
   admin.statusCounts(actor);

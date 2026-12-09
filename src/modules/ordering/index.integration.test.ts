@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addToCart,
+  cartHandlers,
   getCart,
   setCartCoupon,
   setCartPostalCode,
@@ -48,6 +49,7 @@ import {
   getCustomerOrder,
   getOrderForAdmin,
   getSalesSummary,
+  hasOpenOrders,
   listOrdersForAdmin,
   registerInvoice,
   listCustomerOrders,
@@ -90,6 +92,7 @@ const address: ShippingAddress = {
 };
 
 const handlers = () => [
+  ...cartHandlers(),
   ...notificationHandlers({ mailer, siteUrl: "https://loja.exemplo" }),
   ...orderingHandlers(),
   ...paymentHandlers(),
@@ -1453,5 +1456,41 @@ describe("comissão do artista (N2)", () => {
       artistId: null,
       commissionBps: null,
     });
+  });
+});
+
+describe("conta excluída (LGPD)", () => {
+  it("o pedido fica sem o e-mail e o carrinho é apagado", async () => {
+    const customer = user("gil-exclui");
+    const order = await checkout(customer);
+    await addToCart({ cartId: null, customerId: customer.id }, SKU, 2);
+    expect(await hasOpenOrders(customer.id)).toBe(true);
+    await db.query(`UPDATE orders SET status = 'EXPIRADO' WHERE id = $1`, [
+      order.id,
+    ]);
+    expect(await hasOpenOrders(customer.id)).toBe(false);
+
+    const email = `excluida-${customer.id}@anonimo.invalid`;
+    await db.transaction((manager) =>
+      outboxEventBus.publish(manager, [
+        {
+          type: "usuario.anonimizado",
+          version: 1,
+          aggregateId: customer.id,
+          payload: { userId: customer.id, anonymizedEmail: email },
+        },
+      ]),
+    );
+    await drain();
+    const [row] = await db.query(
+      `SELECT customer_email, customer_name FROM orders WHERE id = $1`,
+      [order.id],
+    );
+    expect(row).toEqual({ customer_email: email, customer_name: "Ana Clara" });
+    const [{ count }] = await db.query(
+      `SELECT count(*)::int AS count FROM carts WHERE customer_id = $1`,
+      [customer.id],
+    );
+    expect(count).toBe(0);
   });
 });
