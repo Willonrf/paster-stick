@@ -85,6 +85,36 @@ export const typeormLedgerRepository: LedgerRepository = {
     });
   },
 
+  async salesByProduct(manager, artistId) {
+    const rows: {
+      product_id: string;
+      product_name: string;
+      units: string;
+      commission: string;
+    }[] = await manager.query(
+      `SELECT c.product_id,
+              (array_agg(c.product_name ORDER BY c.created_at DESC))[1] AS product_name,
+              SUM(c.quantity) AS units,
+              SUM(c.pending_cents) AS commission
+         FROM ledger_entries c
+        WHERE c.artist_id = $1 AND c.type = 'CREDITO_PENDENTE'
+          AND c.product_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM ledger_entries e
+             WHERE e.order_id = c.order_id AND e.item_position = c.item_position
+               AND e.type = 'ESTORNO')
+        GROUP BY c.product_id
+        ORDER BY units DESC, product_name`,
+      [artistId],
+    );
+    return rows.map((row) => ({
+      productId: row.product_id,
+      productName: row.product_name,
+      units: Number(row.units),
+      commissionCents: Number(row.commission),
+    }));
+  },
+
   async insertPayout(manager, payout) {
     await manager
       .createQueryBuilder()

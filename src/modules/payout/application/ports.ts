@@ -1,5 +1,10 @@
 import type { EntityManager } from "typeorm";
-import type { Balance, LedgerEntry, NewEntry } from "../domain/ledger";
+import type {
+  Balance,
+  LedgerEntry,
+  NewEntry,
+  ProductSales,
+} from "../domain/ledger";
 
 export interface Payout {
   id: string;
@@ -29,6 +34,11 @@ export interface LedgerRepository {
     artistId: string,
     limit: number,
   ): Promise<LedgerEntry[]>;
+  /** Unidades e comissão por adesivo (créditos não estornados). */
+  salesByProduct(
+    manager: EntityManager,
+    artistId: string,
+  ): Promise<ProductSales[]>;
   insertPayout(
     manager: EntityManager,
     payout: Omit<Payout, "createdAt">,

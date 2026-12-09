@@ -393,6 +393,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - `pedido.status_alterado` para ENTREGUE marca `release_at` = entrega + 7 dias (arrependimento, CDC art. 49); o job do worker (a cada minuto, `releaseDueCommissions`, `SKIP LOCKED`) lança `DISPONIVEL` (−pendente, +disponível) dos itens não estornados. Sem a confirmação de ENTREGUE o crédito fica pendente.
 - `pedido.cancelado` e `pedido.status_alterado` para REEMBOLSADO → `ESTORNO` de cada crédito, de onde ele estiver (pendente ou disponível; o disponível pode ficar negativo e o próximo repasse desconta). Créditos, liberações e estornos de um pedido são serializados por trava consultiva do pedido.
 - Repasse (N3) em `/adm/artistas/[id]` (só ADMIN com 2FA): a equipe faz o Pix fora e registra valor (de R$ 50 até o disponível), data (não futura, horário de Brasília) e o identificador E2E do Pix; gera `REPASSE` (−disponível), linha em `payouts` e `audit_logs` (`payout.repasse_registrado`). Os repasses do artista são serializados (trava consultiva), então dois registros simultâneos não passam do saldo.
+- `/creatorzone/vendas` (o próprio artista, pela sessão): pendente, disponível e já recebido, adesivos vendidos (unidades e comissão por produto, sem os itens estornados; o crédito guarda `product_id`, `product_name` e `quantity` da venda), extrato e repasses recebidos.
 - `/adm/artistas`: lista com comissão, pendente, disponível e repassado (filtro "A repassar"); no artista, a chave Pix fica mascarada e só aparece completa pelo botão "Mostrar chave Pix" (consulta auditada, `creator.chave_pix_consultada`), e a comissão das próximas vendas é editável (`creator.comissao_alterada`; as vendas já feitas não mudam).
 
 ### Arquivos (`FileStorage`)
@@ -581,7 +582,7 @@ Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele 
 Objetivo: MVP em produção.
 
 - [x] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
-- [ ] `/creatorzone`: vendas, extrato e repasses
+- [x] `/creatorzone`: vendas, extrato e repasses
 - [ ] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
 - [ ] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`, ainda ausentes no `next.config.ts`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila

@@ -16,6 +16,7 @@ import { CreateCreator1796759515277 } from "./1796759515277-CreateCreator";
 import { AddStickerFormat1796762404264 } from "./1796762404264-AddStickerFormat";
 import { CreateCuration1796763638841 } from "./1796763638841-CreateCuration";
 import { AddArtworkReview1796767662847 } from "./1796767662847-AddArtworkReview";
+import { AddLedgerProduct1796789645555 } from "./1796789645555-AddLedgerProduct";
 import { CreatePayout1796788752331 } from "./1796788752331-CreatePayout";
 import { LinkProductToArtwork1796769161437 } from "./1796769161437-LinkProductToArtwork";
 
@@ -41,4 +42,5 @@ export const migrations: MixedList<string | (new () => unknown)> = [
   AddArtworkReview1796767662847,
   LinkProductToArtwork1796769161437,
   CreatePayout1796788752331,
+  AddLedgerProduct1796789645555,
 ];

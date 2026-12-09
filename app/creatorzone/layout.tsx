@@ -13,6 +13,7 @@ export default async function CreatorLayout({
         links={[
           { href: "/creatorzone", label: "Início" },
           { href: "/creatorzone/artes", label: "Minhas artes" },
+          { href: "/creatorzone/vendas", label: "Vendas" },
           { href: "/creatorzone/perfil", label: "Perfil" },
           { href: "/creatorzone/cadastro", label: "Repasse e termo" },
         ]}

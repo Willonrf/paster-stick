@@ -36,6 +36,10 @@ export interface LedgerEntry {
   orderId: string | null;
   orderNumber: number | null;
   itemPosition: number | null;
+  /** Adesivo vendido e quantidade (só nos créditos: base de "Vendas"). */
+  productId: string | null;
+  productName: string | null;
+  quantity: number | null;
   /** Repasse de origem (lançamentos REPASSE). */
   payoutId: string | null;
   description: string;
@@ -74,6 +78,14 @@ export function balanceOf(
   return balance;
 }
 
+/** Vendas de um adesivo (créditos não estornados). */
+export interface ProductSales {
+  productId: string;
+  productName: string;
+  units: number;
+  commissionCents: Cents;
+}
+
 /**
  * O crédito fica pendente até o fim do prazo de arrependimento (CDC art. 49:
  * 7 dias depois da entrega); só então pode ser repassado.
@@ -85,6 +97,7 @@ export const releaseDate = (deliveredAt: Date) =>
 
 /** Item do `pedido.faturado` (snapshot da venda, comissão N2). */
 export interface InvoicedItem {
+  productId: string;
   productName: string;
   quantity: number;
   /** Valor líquido do item (base da comissão). */
@@ -112,6 +125,9 @@ export function creditsForOrder(order: {
       orderId: order.orderId,
       orderNumber: order.number,
       itemPosition: position,
+      productId: item.productId,
+      productName: item.productName,
+      quantity: item.quantity,
       payoutId: null,
       description: `Pedido #${order.number} · ${item.productName} × ${item.quantity}`,
     });
@@ -158,6 +174,9 @@ const derived = (
   orderId: credit.orderId,
   orderNumber: credit.orderNumber,
   itemPosition: credit.itemPosition,
+  productId: null,
+  productName: null,
+  quantity: null,
   payoutId: null,
   description,
 });
@@ -264,6 +283,9 @@ export function payoutEntry(
     orderId: null,
     orderNumber: null,
     itemPosition: null,
+    productId: null,
+    productName: null,
+    quantity: null,
     payoutId,
     description: `Repasse por Pix (${payout.reference})`,
   };

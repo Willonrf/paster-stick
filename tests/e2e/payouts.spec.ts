@@ -14,11 +14,11 @@ async function seedSales(email: string) {
       rows: [{ id }],
     } = await db.query(`SELECT id FROM users WHERE email = $1`, [email]);
     await db.query(
-      `INSERT INTO ledger_entries (artist_id, type, pending_cents, available_cents, order_id, order_number, item_position, description)
-       VALUES ($1, 'CREDITO_PENDENTE', 8000, 0, $2, 9001, 0, 'Pedido #9001 · Lua × 4'),
-              ($1, 'DISPONIVEL', -8000, 8000, $2, 9001, 0, 'Pedido #9001: prazo de arrependimento encerrado'),
-              ($1, 'CREDITO_PENDENTE', 1000, 0, $3, 9002, 0, 'Pedido #9002 · Lua × 1')`,
-      [id, crypto.randomUUID(), crypto.randomUUID()],
+      `INSERT INTO ledger_entries (artist_id, type, pending_cents, available_cents, order_id, order_number, item_position, product_id, product_name, quantity, description)
+       VALUES ($1, 'CREDITO_PENDENTE', 8000, 0, $2, 9001, 0, $4, 'Lua', 4, 'Pedido #9001 · Lua × 4'),
+              ($1, 'DISPONIVEL', -8000, 8000, $2, 9001, 0, NULL, NULL, NULL, 'Pedido #9001: prazo de arrependimento encerrado'),
+              ($1, 'CREDITO_PENDENTE', 1000, 0, $3, 9002, 0, $4, 'Lua', 1, 'Pedido #9002 · Lua × 1')`,
+      [id, crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()],
     );
     return id as string;
   });
@@ -102,4 +102,20 @@ test("repasse ao artista: saldo, chave Pix, comissão e registro do Pix", async 
   }
   await operator.close();
   expect((await page.goto(`/adm/artistas/${artistId}`))?.status()).toBe(403);
+
+  // O artista vê as vendas por adesivo, o extrato e o repasse recebido
+  await page.goto("/creatorzone");
+  await page.getByRole("link", { name: "Vendas", exact: true }).click();
+  await expect(page).toHaveURL("/creatorzone/vendas");
+  await expect(metric(page, "Pendente")).toHaveText("R$ 10,00");
+  await expect(metric(page, "Já recebido")).toHaveText("R$ 80,00");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Lua" }).first(),
+  ).toContainText("5");
+  await expect(
+    page
+      .getByRole("region", { name: "Repasses recebidos" })
+      .getByText("E1234567820261209"),
+  ).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
 });

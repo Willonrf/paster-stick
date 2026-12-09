@@ -10,6 +10,9 @@ export interface LedgerEntryRow {
   orderId: string | null;
   orderNumber: number | null;
   itemPosition: number | null;
+  productId: string | null;
+  productName: string | null;
+  quantity: number | null;
   payoutId: string | null;
   description: string;
   createdAt: Date;
@@ -48,6 +51,10 @@ export const LedgerEntrySchema = new EntitySchema<LedgerEntryRow>({
     orderId: { type: "uuid", name: "order_id", nullable: true },
     orderNumber: { type: "integer", name: "order_number", nullable: true },
     itemPosition: { type: "smallint", name: "item_position", nullable: true },
+    // Snapshot do item vendido (créditos), base das vendas por adesivo
+    productId: { type: "uuid", name: "product_id", nullable: true },
+    productName: { type: "text", name: "product_name", nullable: true },
+    quantity: { type: "integer", nullable: true },
     payoutId: { type: "uuid", name: "payout_id", nullable: true },
     description: { type: "text" },
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },

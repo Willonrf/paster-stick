@@ -24,6 +24,7 @@ const stored = (entries: NewEntry[]): LedgerEntry[] =>
   }));
 
 const item = (overrides: Partial<InvoicedItem> = {}): InvoicedItem => ({
+  productId: "produto-1",
   productName: "Lua",
   quantity: 2,
   totalCents: 3_000,
@@ -54,6 +55,8 @@ describe("crédito da venda (pedido.faturado)", () => {
         pendingCents: 600,
         availableCents: 0,
         itemPosition: 0,
+        productId: "produto-1",
+        quantity: 2,
         description: "Pedido #1001 · Lua × 2",
       }),
       expect.objectContaining({

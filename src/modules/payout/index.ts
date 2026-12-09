@@ -18,6 +18,7 @@ export {
   type EntryType,
   type LedgerEntry,
   type PayoutInput,
+  type ProductSales,
 } from "./domain/ledger";
 export { LEDGER_PAGE_SIZE } from "./application/payout";
 export type { Payout } from "./application/ports";
@@ -44,6 +45,9 @@ export const getArtistBalances = (actor: CurrentUser) => payout.balances(actor);
 /** Saldo, extrato e repasses de um artista (/adm/artistas/[id]). */
 export const getArtistStatement = (actor: CurrentUser, artistId: string) =>
   payout.statement(actor, artistId);
+
+/** Vendas por adesivo, saldo, extrato e repasses do artista logado. */
+export const getMyArtistStatement = (actor: CurrentUser) => payout.mine(actor);
 
 /** Registra o Pix pago ao artista (até o saldo disponível, mínimo R$ 50). */
 export const registerArtistPayout = (

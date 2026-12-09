@@ -15,6 +15,7 @@ import {
 import {
   getArtistBalances,
   getArtistStatement,
+  getMyArtistStatement,
   payoutHandlers,
   registerArtistPayout,
   releaseDueCommissions,
@@ -65,7 +66,11 @@ async function publish(type: string, version: number, payload: object) {
 }
 
 let number = 2000;
-async function invoice(artistId: string, totals: number[]) {
+async function invoice(
+  artistId: string,
+  totals: number[],
+  productId: string = randomUUID(),
+) {
   const orderId = randomUUID();
   const payload: PedidoFaturadoV2 = {
     orderId,
@@ -75,7 +80,7 @@ async function invoice(artistId: string, totals: number[]) {
     items: [
       ...totals.map((totalCents) => ({
         sku: "PS-LUA-8x8-VB",
-        productId: randomUUID(),
+        productId,
         productName: "Lua",
         size: "8x8",
         material: "VINIL_BRILHO",
@@ -280,6 +285,31 @@ describe("extrato do artista", () => {
       availableCents: 0,
       paidCents: 10_000,
     });
+  });
+
+  it("o artista vê só as próprias vendas por adesivo, sem as estornadas", async () => {
+    const artistId = randomUUID();
+    const lua = randomUUID();
+    await invoice(artistId, [10_000, 5_000], lua);
+    const canceled = await invoice(artistId, [20_000], lua);
+    await publish("pedido.cancelado", 1, { orderId: canceled });
+    await invoice(randomUUID(), [9_000], lua); // outro artista
+    const me: CurrentUser = {
+      id: artistId,
+      email: "artista@exemplo.com",
+      name: "Artista",
+      roles: ["CLIENTE", "ARTISTA"],
+      twoFactorEnabled: false,
+    };
+    const mine = await getMyArtistStatement(me);
+    expect(mine.sales).toEqual([
+      { productId: lua, productName: "Lua", units: 2, commissionCents: 3_000 },
+    ]);
+    expect(mine.balance.pendingCents).toBe(3_000);
+    expect(mine.entries.every((e) => e.artistId === artistId)).toBe(true);
+    await expect(
+      getMyArtistStatement({ ...me, roles: ["CLIENTE"] }),
+    ).rejects.toThrow("forbidden");
   });
 
   it("só ADMIN vê saldos e registra repasses", async () => {

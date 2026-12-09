@@ -152,6 +152,22 @@ export function makePayout(deps: {
     },
 
     /**
+     * Vendas, saldo, extrato e repasses do próprio artista (/creatorzone).
+     * Cada artista só vê o que é dele: a conta é a da sessão.
+     */
+    async mine(actor: CurrentUser) {
+      authorize(actor, "creatorzone");
+      const manager = await read();
+      const [balance, sales, entries, payouts] = await Promise.all([
+        repository.balance(manager, actor.id),
+        repository.salesByProduct(manager, actor.id),
+        repository.entries(manager, actor.id, LEDGER_PAGE_SIZE),
+        repository.payouts(manager, actor.id),
+      ]);
+      return { balance, sales, entries, payouts };
+    },
+
+    /**
      * Registra o Pix já pago ao artista (N3): até o saldo disponível, a
      * partir de R$ 50. Os repasses do artista são serializados, então dois
      * registros simultâneos não passam do saldo.
