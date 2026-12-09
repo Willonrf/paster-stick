@@ -1859,3 +1859,66 @@ details.terms ul {
     display: none;
   }
 }
+
+.stack-xs {
+  display: grid;
+  gap: 0.25rem;
+}
+.link-button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.mini-cart {
+  display: grid;
+  gap: 1rem;
+}
+.mini-cart-progress p {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.mini-cart-items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+}
+.mini-cart-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.mini-cart-item a {
+  color: var(--text);
+  text-decoration: none;
+}
+.mini-cart-qty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.qty-button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  font-size: 1.1rem;
+}
+.mini-cart-total {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.mini-cart-total dd {
+  margin: 0;
+  text-align: right;
+}

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { seedProduct, uniqueSuffix } from "./support/db";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 import { signUp, uniqueEmail } from "./support/accounts";
 
@@ -39,4 +40,32 @@ test("checkout tem cabeçalho reduzido, sem a navegação da loja", async ({
     banner.getByRole("link", { name: "Voltar ao carrinho" }),
   ).toBeVisible();
   await expect(banner.getByRole("searchbox")).toHaveCount(0);
+});
+
+test("adicionar abre o carrinho lateral, que muda a quantidade", async ({
+  page,
+}) => {
+  const product = await seedProduct(`Sapo Lateral ${uniqueSuffix()}`);
+  await page.goto(`/adesivos/${product.slug}`);
+  await page.getByLabel("Quantidade").fill("2");
+  await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
+
+  const drawer = page.getByRole("dialog", { name: "Seu carrinho" });
+  await expect(drawer.getByRole("link", { name: product.name })).toBeVisible();
+  await expect(drawer.getByText("2 unidades")).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+  await drawer
+    .getByRole("button", { name: `Aumentar ${product.name}` })
+    .click();
+  await expect(drawer.getByText("3 unidades")).toBeVisible();
+  await expect(drawer.getByText(/Mais 7 adesivos/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: "Carrinho, 3 itens" }),
+  ).toBeVisible();
+
+  // o ícone reabre o painel; remover esvazia
+  await page.getByRole("link", { name: "Carrinho, 3 itens" }).click();
+  await drawer.getByRole("button", { name: `Remover ${product.name}` }).click();
+  await expect(drawer.getByText("Seu carrinho está vazio.")).toBeVisible();
 });

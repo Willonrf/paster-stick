@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { formatBRL } from "@/shared/money";
 import {
   FormFeedback,
   type ActionState,
 } from "../../../_components/action-form";
+import { OPEN_CART_EVENT } from "../../../_components/cart-drawer";
 import {
   addToCartAction,
   estimateShippingAction,
@@ -40,6 +41,11 @@ export function BuyBox({
     {},
   );
   const selected = options.find((o) => o.sku === sku);
+
+  // Adicionou: abre o carrinho lateral com o resumo (o aviso fica na página)
+  useEffect(() => {
+    if (added.message) window.dispatchEvent(new Event(OPEN_CART_EVENT));
+  }, [added]);
 
   return (
     <div className="buy-box card stack">

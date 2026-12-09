@@ -48,7 +48,10 @@ test("cliente monta o carrinho com descontos, cupom e frete calculados no servid
     header.getByRole("link", { name: "Carrinho, 10 itens" }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Ver carrinho" }).click();
+  await page
+    .getByRole("dialog", { name: "Seu carrinho" })
+    .getByRole("link", { name: "Ver carrinho" })
+    .click();
   await expect(page.getByRole("heading", { name: "Carrinho" })).toBeVisible();
   await expect(summaryRow(page, "Subtotal (10 adesivos)")).toContainText(
     "R$ 100,00",

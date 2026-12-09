@@ -26,6 +26,11 @@ export async function addToCart(page: Page, quantity: string) {
   await page.getByLabel("Quantidade").fill(quantity);
   await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
   await expect(page.getByText("Adicionado ao carrinho.")).toBeVisible();
+  // o carrinho lateral abre sozinho; fecha para seguir na página
+  await expect(
+    page.getByRole("dialog", { name: "Seu carrinho" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   return product;
 }
 
