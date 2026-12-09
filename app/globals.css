@@ -2065,3 +2065,107 @@ details.terms ul {
     box-shadow: none;
   }
 }
+
+/* Editor de enquadramento da arte */
+.framing-editor {
+  display: grid;
+  gap: 1.5rem;
+}
+.framing-stage {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.framing-stage canvas {
+  display: block;
+  border-radius: 0.75rem;
+  touch-action: none;
+  cursor: grab;
+}
+.framing-stage canvas:active {
+  cursor: grabbing;
+}
+.framing-stage canvas:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+.framing-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.framing-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.framing-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.swatch {
+  flex: none;
+  width: 1.5rem;
+  height: 0.75rem;
+  border-radius: 0.2rem;
+}
+.swatch-cut {
+  background: #fff;
+  border: 2px solid var(--text);
+}
+.swatch-bleed {
+  background: rgb(236 72 153 / 0.45);
+}
+.swatch-safety {
+  border: 2px dashed #b38f00;
+}
+.framing-preview h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+.sticker-surface {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+}
+.surface-fosco {
+  background: #ece9f2;
+}
+.surface-brilho {
+  background: linear-gradient(135deg, #f4f1fa 0%, #ffffff 45%, #e8e3f3 100%);
+}
+.surface-holografico {
+  background: linear-gradient(
+    120deg,
+    #c9f2ff,
+    #f5d0fe 30%,
+    #fef3c7 55%,
+    #bbf7d0 80%,
+    #c7d2fe
+  );
+}
+.sticker-cut {
+  background: #fff;
+  box-shadow:
+    0 0 0 4px #fff,
+    0 6px 16px rgb(30 27 46 / 0.25);
+}
+.sticker-rect {
+  border-radius: 4px;
+}
+.sticker-round {
+  border-radius: 50%;
+}
+@media (min-width: 900px) {
+  .framing-editor {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    align-items: start;
+  }
+}

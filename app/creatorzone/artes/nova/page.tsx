@@ -24,8 +24,9 @@ export default async function NewArtworkPage() {
       </p>
       <h1>Enviar arte</h1>
       <p className="lead">
-        Arte feita por você, na proporção do formato e com 2 mm de sangria em
-        cada lado. A curadoria responde por e-mail.
+        Arte feita por você. Escolha o arquivo e enquadre a arte na moldura do
+        formato: o editor mostra a linha de corte, a sangria e a resolução. A
+        curadoria responde por e-mail.
       </p>
       <ArtworkForm
         formats={formatOptions}

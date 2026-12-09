@@ -47,6 +47,12 @@ export function dimensionsLabel(format: StickerFormat, longSideMm: number) {
 
 /** Sangria por lado da arte (corte sem filete branco). */
 export const BLEED_MM = 2;
+/**
+ * Margem de segurança dentro da linha de corte: texto e detalhes
+ * importantes ficam dentro dela. Provisória até o teste do equipamento
+ * (etapa 12) medir o desvio do corte.
+ */
+export const SAFETY_MM = 3;
 /** Resolução de impressão. */
 export const PRINT_DPI = 300;
 /** Maior tamanho oferecido: a arte-mestre é feita para ele. */

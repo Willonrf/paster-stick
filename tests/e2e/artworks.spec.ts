@@ -31,17 +31,40 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
   await page.getByLabel("Formato do adesivo").selectOption("Redondo");
   await expect(page.getByText(/Redondo: arte de 124 × 124 mm/)).toBeVisible();
 
-  // Fora da proporção do formato: recusada pelo conteúdo, com a medida certa
+  // Foto fora da proporção: o editor enquadra e mostra a resolução do recorte
   await page.getByLabel("Arquivo da arte").setInputFiles({
     name: "lua.png",
     mimeType: "image/png",
     buffer: Buffer.from(pngHeader(2000, 1500, 2048)),
   });
+  const editor = page.getByRole("group", {
+    name: "Enquadramento",
+    exact: true,
+  });
+  await expect(editor.getByRole("status")).toHaveText(
+    "Resolução no adesivo de 12 cm: 307 dpi.",
+  );
+  // antes dos cliques: botão em transição de hover engana o contraste
+  await expectNoSeriousA11yViolations(page);
+  await editor.getByRole("button", { name: "Aproximar" }).click();
+  await expect(editor.getByRole("status")).toContainText(
+    "245 dpi (mínimo 300)",
+  );
+  await editor.getByRole("button", { name: "Girar 90°" }).click();
+  await expect(editor.getByRole("status")).toContainText("Girada 90°");
+
+  // Imagem pequena demais: recusada pelo conteúdo, com a medida certa
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "lua.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(pngHeader(1000, 800, 2048)),
+  });
+  await expect(editor.getByRole("status")).toContainText("163 dpi");
   await page.getByLabel(/Li e aceito a licença/).check();
   await page.getByLabel(/Declaro que criei esta arte/).check();
   await page.getByRole("button", { name: "Enviar arte" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "proporção do formato Redondo",
+    "Resolução baixa no recorte: 163 dpi",
   );
 
   // Sem a declaração de autoria humana não vai
