@@ -15,6 +15,7 @@ import {
   type ArtworkKind,
 } from "../domain/artwork-file";
 import { CurationError } from "../domain/errors";
+import type { Framing } from "@/shared/framing";
 import type { StickerFormat } from "@/shared/sticker-format";
 
 /** Bytes lidos do começo do arquivo: tipo, dimensões e MediaBox do PDF. */
@@ -26,6 +27,7 @@ export interface ArtworkUpload {
   size: number;
   width: number | null;
   height: number | null;
+  framing: Framing | null;
 }
 
 /** Pasta de cada artista: ninguém confirma o arquivo de outra pessoa. */
@@ -73,6 +75,7 @@ export function makeArtworkUploads(deps: {
       actor: CurrentUser,
       key: string,
       format: StickerFormat,
+      framing: Framing | null = null,
     ): Promise<ArtworkUpload> {
       await ready(actor);
       const folder = folderOf(actor.id);
@@ -101,6 +104,7 @@ export function makeArtworkUploads(deps: {
         const detected = detectFileKind(head);
         const size = checkUploadedFile({
           format,
+          framing,
           declared,
           detected: detected as ArtworkKind | null,
           size: stored.size,
@@ -113,7 +117,7 @@ export function makeArtworkUploads(deps: {
                   ? pdfPageSize(head)
                   : null,
         });
-        return { key, kind: declared, size: stored.size, ...size };
+        return { key, kind: declared, size: stored.size, ...size, framing };
       } catch (error) {
         if (error instanceof CurationError) await storage.delete(key);
         throw error;

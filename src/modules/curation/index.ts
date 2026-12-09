@@ -1,3 +1,4 @@
+import type { Framing } from "@/shared/framing";
 import { recordAuditLog } from "@/modules/audit";
 import { isMaterial, isSize } from "@/modules/catalog";
 import { canSubmitArtwork, getMyArtistProfile } from "@/modules/creator";
@@ -73,13 +74,15 @@ export const inspectArtworkUpload = (
   actor: CurrentUser,
   key: string,
   format: StickerFormat,
-) => uploads.inspect(actor, key, format);
+  framing: Framing | null = null,
+) => uploads.inspect(actor, key, format, framing);
 
 const artworks = makeArtworks({
   repository: typeormArtworkRepository,
   events: outboxEventBus,
   storage: () => storageFromEnv(),
-  inspect: (actor, key, format) => uploads.inspect(actor, key, format),
+  inspect: (actor, key, format, framing) =>
+    uploads.inspect(actor, key, format, framing),
   // Embrulhada: os módulos se carregam em ciclo (registro de entidades)
   artistName: async (actor) =>
     (await getMyArtistProfile(actor))?.displayName ?? actor.name,

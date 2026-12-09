@@ -129,4 +129,34 @@ describe("arquivo da arte", () => {
       }),
     ).toThrow("50 MB");
   });
+
+  it("com enquadramento: o recorte precisa caber com 300 dpi, não o arquivo inteiro", () => {
+    const framing = {
+      x: 500,
+      y: 0,
+      width: 2000,
+      height: 2000,
+      rotation: 0 as const,
+    };
+    expect(
+      checkUploadedFile({ format: "QUADRADO", ...png(3000, 2000), framing }),
+    ).toEqual({ width: 3000, height: 2000 });
+    expect(() =>
+      checkUploadedFile({
+        format: "QUADRADO",
+        ...png(3000, 2000),
+        framing: { ...framing, width: 1000, height: 1000 },
+      }),
+    ).toThrow("Resolução baixa no recorte");
+    expect(() =>
+      checkUploadedFile({
+        format: "QUADRADO",
+        declared: "PDF",
+        detected: "PDF",
+        size: 10,
+        dimensions: { width: 300, height: 300 },
+        framing,
+      }),
+    ).toThrow("PDF não passa pelo editor");
+  });
 });

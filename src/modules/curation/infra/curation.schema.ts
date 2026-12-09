@@ -1,3 +1,4 @@
+import type { Framing } from "@/shared/framing";
 import { EntitySchema } from "typeorm";
 import { FORMATS, type StickerFormat } from "@/shared/sticker-format";
 import { ARTWORK_STATUSES, type ArtworkStatus } from "../domain/artwork";
@@ -27,6 +28,7 @@ export interface ArtworkSubmissionRow {
   fileSize: number;
   width: number | null;
   height: number | null;
+  framing: Framing | null;
   licenseVersion: string;
   authorshipDeclaredAt: Date;
   submittedAt: Date;
@@ -93,6 +95,7 @@ export const ArtworkSubmissionSchema = new EntitySchema<ArtworkSubmissionRow>({
     fileSize: { type: "integer", name: "file_size" },
     width: { type: "integer", nullable: true },
     height: { type: "integer", nullable: true },
+    framing: { type: "jsonb", nullable: true },
     licenseVersion: { type: "varchar", length: 20, name: "license_version" },
     authorshipDeclaredAt: {
       type: "timestamptz",

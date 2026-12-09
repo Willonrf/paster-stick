@@ -59,6 +59,7 @@ describe("upload da arte", () => {
       size: 2000,
       width: 1465,
       height: 1465,
+      framing: null,
     });
     const pdf = await upload(pdfFile("[0 0 351.5 351.5]"), "application/pdf");
     expect(await uploads.inspect(artist, pdf, "QUADRADO")).toMatchObject({
@@ -90,6 +91,25 @@ describe("upload da arte", () => {
       "proporção do formato Quadrado",
     );
     expect(await storage.head(wide)).toBeNull();
+  });
+
+  it("com o enquadramento do editor, aceita foto fora da proporção e guarda o recorte", async () => {
+    const photo = await upload(pngHeader(3000, 2000), "image/png");
+    const framing = {
+      x: 500,
+      y: 0,
+      width: 2000,
+      height: 2000,
+      rotation: 0 as const,
+    };
+    expect(
+      await uploads.inspect(artist, photo, "QUADRADO", framing),
+    ).toMatchObject({ width: 3000, height: 2000, framing });
+    // o mesmo arquivo sem recorte continua fora da proporção
+    const other = await upload(pngHeader(3000, 2000), "image/png");
+    await expect(uploads.inspect(artist, other, "QUADRADO")).rejects.toThrow(
+      "proporção do formato Quadrado",
+    );
   });
 
   it("não confirma arquivo de outra pessoa nem envio que não terminou", async () => {

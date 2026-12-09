@@ -234,6 +234,26 @@ describe("envio para a curadoria", () => {
         .filter((m) => m.to === "curadoria@exemplo.com")
         .map((m) => m.subject),
     ).toContain("Nova arte na curadoria: “Cacto zen”");
+
+    // Foto fora da proporção, enquadrada no editor: o recorte fica gravado
+    const framing = {
+      x: 500,
+      y: 0,
+      width: 2000,
+      height: 2000,
+      rotation: 90 as const,
+    };
+    const framed = await submitArtwork(artist, {
+      ...input,
+      title: "Cacto enquadrado",
+      fileKey: await upload(artist, pngHeader(2000, 3000, 4096), "image/png"),
+      framing,
+    });
+    expect((await getMyArtwork(artist, framed)).files[0]).toMatchObject({
+      width: 2000,
+      height: 3000,
+      framing,
+    });
   });
 
   it("reenvio só depois de ajustes, com novo arquivo e termos", async () => {
