@@ -1,7 +1,7 @@
 import { In, LessThan } from "typeorm";
 import { orderNumberQuery } from "../domain/admin-filters";
 import type { Order } from "../domain/order";
-import { AWAITING_PAYMENT, SOLD } from "../domain/status";
+import { AWAITING_PAYMENT, SOLD, type OrderStatus } from "../domain/status";
 import type { OrderRepository } from "../application/ports";
 import {
   OrderItemSchema,
@@ -267,5 +267,29 @@ export const typeormOrderRepository: OrderRepository = {
       [SOLD, since, limit],
     );
     return rows.map((r) => r.product_id);
+  },
+
+  async salesSince(manager, since) {
+    const [row]: { revenue: string; orders: string; items: string }[] =
+      await manager.query(
+        `SELECT COALESCE(SUM(o.total_cents), 0) AS revenue,
+                count(*) AS orders,
+                COALESCE(SUM((SELECT SUM(i.quantity) FROM order_items i WHERE i.order_id = o.id)), 0) AS items
+           FROM orders o
+          WHERE o.status = ANY($1) AND o.paid_at >= $2`,
+        [SOLD, since],
+      );
+    return {
+      revenueCents: Number(row.revenue),
+      orders: Number(row.orders),
+      items: Number(row.items),
+    };
+  },
+
+  async countByStatus(manager) {
+    const rows: { status: OrderStatus; count: string }[] = await manager.query(
+      `SELECT status, count(*) AS count FROM orders GROUP BY status`,
+    );
+    return Object.fromEntries(rows.map((r) => [r.status, Number(r.count)]));
   },
 };

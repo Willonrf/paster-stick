@@ -1,5 +1,5 @@
 import { IsNull, MoreThanOrEqual, Not } from "typeorm";
-import type { PrintJob } from "../domain/print-job";
+import type { PrintJob, Stage } from "../domain/print-job";
 import type { PrintJobRepository } from "../application/ports";
 import {
   PrintJobHistorySchema,
@@ -108,6 +108,14 @@ export const typeormPrintJobRepository: PrintJobRepository = {
       take: 500,
     });
     return rows.map(toJob);
+  },
+
+  async countActiveByStage(manager) {
+    const rows: { stage: Stage; count: string }[] = await manager.query(
+      `SELECT stage, count(*) AS count FROM print_jobs
+        WHERE stage <> 'CONCLUIDO' AND canceled_at IS NULL GROUP BY stage`,
+    );
+    return Object.fromEntries(rows.map((r) => [r.stage, Number(r.count)]));
   },
 
   async hasStarted(manager, orderId) {

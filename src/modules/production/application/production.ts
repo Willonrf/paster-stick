@@ -96,6 +96,12 @@ export function makeProduction(deps: ProductionDeps) {
       }));
     },
 
+    /** Itens na fila de impressão por etapa (painel do /adm). */
+    async queueCounts(actor: CurrentUser) {
+      authorize(actor, STAFF);
+      return repository.countActiveByStage(await read());
+    },
+
     async listForOrder(actor: CurrentUser, orderId: string) {
       authorize(actor, STAFF);
       if (!isUuid(orderId)) return [];

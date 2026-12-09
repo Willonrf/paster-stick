@@ -117,7 +117,7 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 
 **`/clientzone`**: vitrine (destaques, novidades, mais vendidos, artistas), `/produtos` com filtros (categoria, material, artista, preço) e ordenação, `/produtos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (LGPD).
 
-**`/adm`**: painel (vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente), pedidos, produção (kanban), expedição, catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter).
+**`/adm`**: painel (`/adm`: o ADMIN vê vendas, pedidos pagos, ticket médio e adesivos vendidos em 7, 30 ou 90 dias, sem cancelados nem reembolsados, curadoria pendente e artistas a repassar; toda a equipe vê pedidos por status e a fila de impressão por etapa; cada módulo expõe só a contagem: `getSalesSummary`, `countOrdersByStatus`, `countPrintQueue`, `countReviewQueues`), pedidos, produção (kanban), expedição, catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter).
 
 **`/creatorzone`**: onboarding (CPF/CNPJ, chave Pix, termo de parceria), perfil público, submissão de artes, "Minhas artes" (status e comentários da curadoria), vendas e repasses.
 
@@ -583,7 +583,7 @@ Objetivo: MVP em produção.
 
 - [x] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
 - [x] `/creatorzone`: vendas, extrato e repasses
-- [ ] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
+- [x] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
 - [ ] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`, ainda ausentes no `next.config.ts`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
 - [ ] Bloqueio progressivo no login por senha, por conta (hoje só há o rate limit por janela, e só em produção; o 2FA já bloqueia sozinho)

@@ -24,6 +24,26 @@ export function makeOrderAdmin(
   const clock = deps.now ?? (() => new Date());
 
   return {
+    /**
+     * Vendas desde `since` (pedidos pagos e não cancelados nem
+     * reembolsados), com ticket médio. Só ADMIN.
+     */
+    async sales(actor: CurrentUser, since: Date) {
+      authorize(actor, ["ADMIN"]);
+      const sold = await repository.salesSince(await read(), since);
+      return {
+        ...sold,
+        averageTicketCents:
+          sold.orders > 0 ? Math.round(sold.revenueCents / sold.orders) : 0,
+      };
+    },
+
+    /** Quantos pedidos há em cada status agora (painel da equipe). */
+    async statusCounts(actor: CurrentUser) {
+      authorize(actor, STAFF);
+      return repository.countByStatus(await read());
+    },
+
     async list(actor: CurrentUser, filters: AdminOrderFilters) {
       authorize(actor, STAFF);
       return repository.listForAdmin(await read(), filters, ADMIN_PAGE_SIZE);

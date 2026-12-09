@@ -122,6 +122,10 @@ const review = makeReview({
 // ---------- /adm/curadoria (só ADMIN com 2FA, auditado) ----------
 
 /** Fila da curadoria e a contagem de cada fila. */
+/** Quantas artes há em cada fila da curadoria (painel do /adm). */
+export const countReviewQueues = (actor: CurrentUser) =>
+  review.queueTotals(actor);
+
 export const listReviewQueue = (actor: CurrentUser, queue: ReviewQueue) =>
   review.queue(actor, queue);
 

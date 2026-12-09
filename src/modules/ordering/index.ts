@@ -111,6 +111,14 @@ export const cancelOrderByStaff = (
 
 // ---------- /adm/pedidos (equipe) ----------
 
+/** Vendas, pedidos, adesivos e ticket médio desde `since`. Só ADMIN. */
+export const getSalesSummary = (actor: CurrentUser, since: Date) =>
+  admin.sales(actor, since);
+
+/** Pedidos em cada status agora (painel do /adm). */
+export const countOrdersByStatus = (actor: CurrentUser) =>
+  admin.statusCounts(actor);
+
 /** Lista paginada com filtros e contagem por status (ADMIN ou OPERADOR_PRODUCAO). */
 export const listOrdersForAdmin = (
   actor: CurrentUser,

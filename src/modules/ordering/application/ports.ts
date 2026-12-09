@@ -56,6 +56,15 @@ export interface OrderRepository {
     since: Date,
     limit: number,
   ): Promise<string[]>;
+  /** Pedidos vendidos (pagos e não cancelados) desde `since`. */
+  salesSince(
+    manager: EntityManager,
+    since: Date,
+  ): Promise<{ revenueCents: number; orders: number; items: number }>;
+  /** Quantos pedidos há em cada status agora. */
+  countByStatus(
+    manager: EntityManager,
+  ): Promise<Partial<Record<OrderStatus, number>>>;
 }
 
 export interface OrderSummary {

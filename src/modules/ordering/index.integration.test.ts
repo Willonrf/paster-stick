@@ -21,6 +21,7 @@ import {
 import { createCoupon, pricingHandlers } from "@/modules/pricing";
 import {
   advancePrintJob,
+  countPrintQueue,
   failPrintJob,
   getProductionBoard,
   listOrderPrintJobs,
@@ -42,9 +43,11 @@ import {
 import {
   cancelOrderByCustomer,
   cancelOrderByStaff,
+  countOrdersByStatus,
   expireOverdueOrders,
   getCustomerOrder,
   getOrderForAdmin,
+  getSalesSummary,
   listOrdersForAdmin,
   registerInvoice,
   listCustomerOrders,
@@ -899,6 +902,40 @@ describe("produção", () => {
         reason: "teste",
       }),
     ).rejects.toMatchObject({ name: "AccessDeniedError" });
+  });
+
+  it("painel do /adm: vendas, ticket médio, pedidos por status e fila", async () => {
+    const since = new Date(Date.now() - 86_400_000);
+    const [sales, statuses, queue] = await Promise.all([
+      getSalesSummary(admin, since),
+      countOrdersByStatus(admin),
+      countPrintQueue(admin),
+    ]);
+    const order = await invoicedOrder(user("paula"));
+    const after = await getSalesSummary(admin, since);
+    expect(after.orders).toBe(sales.orders + 1);
+    expect(after.revenueCents).toBe(sales.revenueCents + order.totalCents);
+    expect(after.items).toBe(sales.items + 10);
+    expect(after.averageTicketCents).toBe(
+      Math.round(after.revenueCents / after.orders),
+    );
+    // Fora do período não conta
+    expect(await getSalesSummary(admin, new Date(Date.now() + 60_000))).toEqual(
+      { revenueCents: 0, orders: 0, items: 0, averageTicketCents: 0 },
+    );
+    expect((await countOrdersByStatus(operador)).FATURADO).toBe(
+      (statuses.FATURADO ?? 0) + 1,
+    );
+    expect((await countPrintQueue(operador)).NA_FILA).toBe(
+      (queue.NA_FILA ?? 0) + 1,
+    );
+    // Vendas são só do ADMIN; a equipe de produção vê pedidos e fila
+    await expect(getSalesSummary(operador, since)).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+    await expect(countPrintQueue(user("cliente"))).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
   });
 });
 
