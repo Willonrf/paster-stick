@@ -11,7 +11,7 @@ import {
 } from "../domain/order";
 import { AWAITING_PAYMENT, orderTimeline } from "../domain/status";
 import { PEDIDO_CRIADO, type PedidoCriadoV1 } from "../events";
-import type { CartOwner, CartPort, OrderingDeps } from "./ports";
+import type { ArtistsPort, CartOwner, CartPort, OrderingDeps } from "./ports";
 import { changeStatus } from "./transitions";
 
 export interface PlaceOrderInput {
@@ -29,7 +29,9 @@ export interface PlaceOrderInput {
   checkoutKey: string;
 }
 
-export function makeOrdering(deps: OrderingDeps & { cart: CartPort }) {
+export function makeOrdering(
+  deps: OrderingDeps & { cart: CartPort; artists: ArtistsPort },
+) {
   const { repository, cart, write, read } = deps;
   const clock = deps.now ?? (() => new Date());
 
@@ -75,6 +77,9 @@ export function makeOrdering(deps: OrderingDeps & { cart: CartPort }) {
         "O total do pedido mudou. Confira o resumo atualizado e confirme de novo.",
       );
     }
+    const artists = await deps.artists.ofProducts([
+      ...new Set(view.items.map((item) => item.productId)),
+    ]);
     const now = clock();
     const draft: NewOrder = assertNewOrder({
       customerId: customer.id,
@@ -86,15 +91,16 @@ export function makeOrdering(deps: OrderingDeps & { cart: CartPort }) {
           sku: item.sku,
           productId: item.productId,
           productName: item.name,
+          format: item.format,
           size: item.size,
           material: item.material,
           unitPriceCents: item.priceCents,
           quantity: item.quantity,
           discountCents,
           totalCents: item.priceCents * item.quantity - discountCents,
-          // Produtos de artistas chegam na Sprint 6 (comissão N2 gravada aqui)
-          artistId: null,
-          commissionBps: null,
+          // Comissão do artista no momento da venda (N2)
+          artistId: artists.get(item.productId)?.artistId ?? null,
+          commissionBps: artists.get(item.productId)?.commissionBps ?? null,
         };
       }),
       subtotalCents: price.subtotalCents,

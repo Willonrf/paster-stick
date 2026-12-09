@@ -12,6 +12,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/adm">) {
   if (user.roles.includes("ADMIN")) {
     links.push(
       { href: "/adm/catalogo", label: "Catálogo", prefix: true },
+      { href: "/adm/curadoria", label: "Curadoria", prefix: true },
       { href: "/adm/descontos", label: "Descontos" },
       { href: "/adm/frete", label: "Frete" },
       { href: "/adm/auditoria", label: "Auditoria" },

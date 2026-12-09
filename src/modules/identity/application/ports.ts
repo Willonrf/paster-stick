@@ -11,6 +11,11 @@ export interface UserRolesRepository {
     manager: EntityManager,
     userIds: string[],
   ): Promise<Map<string, { name: string; email: string }>>;
+  /** Contas com o papel (ex.: ADMIN para avisos da equipe). */
+  findByRole(
+    manager: EntityManager,
+    role: Role,
+  ): Promise<{ id: string; name: string; email: string }[]>;
   setRoles(
     manager: EntityManager,
     userId: string,

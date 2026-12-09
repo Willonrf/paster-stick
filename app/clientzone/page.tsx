@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getShowcase, type ProductSummary } from "@/modules/catalog";
+import { ArtistGrid } from "../_components/artist-card";
 import { ProductGrid } from "../_components/product-card";
+import { listPartnerArtists } from "../_lib/partner-artists";
 
 export const metadata: Metadata = {
   title: "Loja | Paster Stick",
@@ -39,7 +41,8 @@ function Section({
 }
 
 export default async function StorePage() {
-  const { featured, newest, bestSellers, categories } = await getShowcase();
+  const [{ featured, newest, bestSellers, categories }, artists] =
+    await Promise.all([getShowcase(), listPartnerArtists()]);
   const empty = newest.length === 0;
   return (
     <div className="stack-lg">
@@ -100,6 +103,18 @@ export default async function StorePage() {
             products={bestSellers}
             more="/clientzone/produtos?ordem=mais-vendidos"
           />
+          {artists.length > 0 && (
+            <section className="shelf" aria-labelledby="artistas">
+              <div className="page-head">
+                <h2 id="artistas">Artistas Parceiros</h2>
+                <Link href="/clientzone/artistas">Ver todos</Link>
+              </div>
+              <ArtistGrid
+                artists={artists.slice(0, 6)}
+                label="Artistas Parceiros"
+              />
+            </section>
+          )}
         </>
       )}
     </div>

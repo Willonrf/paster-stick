@@ -1,13 +1,17 @@
 import type { EventHandler } from "@/shared/events";
 import type { PrintJobRepository } from "./ports";
 
-/** Payload de `pedido.faturado` v1 (publicado pelo módulo ordering). */
-interface PedidoFaturadoV1 {
+/**
+ * Payload de `pedido.faturado` (publicado pelo módulo ordering). A v2 traz o
+ * formato do item; na v1 (pedidos anteriores ao formato) tudo era quadrado.
+ */
+interface PedidoFaturado {
   orderId: string;
   number: number;
   items: {
     sku: string;
     productName: string;
+    format?: string;
     size: string;
     material: string;
     quantity: number;
@@ -25,7 +29,7 @@ interface PedidoCanceladoV1 {
 export function makeProductionHandlers(deps: {
   repository: PrintJobRepository;
   now?: () => Date;
-}): EventHandler<PedidoFaturadoV1 | PedidoCanceladoV1>[] {
+}): EventHandler<PedidoFaturado | PedidoCanceladoV1>[] {
   const clock = deps.now ?? (() => new Date());
   const canceled: EventHandler<PedidoCanceladoV1> = {
     // Saga de compensação: os itens ainda não impressos saem do quadro
@@ -54,12 +58,12 @@ export function makeProductionHandlers(deps: {
       }
     },
   };
-  const created: EventHandler<PedidoFaturadoV1>[] = [
+  const created: EventHandler<PedidoFaturado>[] = [
     {
       name: "production.criar_impressoes",
       eventType: "pedido.faturado",
       async handle(event, manager) {
-        if (event.version !== 1) {
+        if (event.version !== 1 && event.version !== 2) {
           throw new Error(`${event.type} v${event.version} não suportado`);
         }
         const { orderId, number, items } = event.payload;
@@ -71,6 +75,7 @@ export function makeProductionHandlers(deps: {
             position,
             sku: item.sku,
             productName: item.productName,
+            format: item.format ?? "QUADRADO",
             size: item.size,
             material: item.material,
             quantity: item.quantity,
@@ -80,6 +85,6 @@ export function makeProductionHandlers(deps: {
     },
   ];
   return [...created, canceled] as EventHandler<
-    PedidoFaturadoV1 | PedidoCanceladoV1
+    PedidoFaturado | PedidoCanceladoV1
   >[];
 }

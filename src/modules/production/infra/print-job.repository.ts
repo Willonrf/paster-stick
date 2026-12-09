@@ -13,6 +13,7 @@ const toJob = (row: PrintJobRow): PrintJob => ({
   orderNumber: row.orderNumber,
   sku: row.sku,
   productName: row.productName,
+  format: row.format,
   size: row.size,
   material: row.material,
   quantity: row.quantity,

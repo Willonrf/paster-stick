@@ -5,8 +5,7 @@ import {
   MATERIAL_LABELS,
   SIZES,
   SIZE_LABELS,
-  isMaterial,
-  isSize,
+  describeVariant,
 } from "@/modules/catalog";
 import { formatOrderNumber } from "@/modules/ordering";
 import {
@@ -25,10 +24,6 @@ import {
 } from "../../_lib/production-actions";
 
 export const metadata: Metadata = { title: "Produção | Paster Stick" };
-
-const sizeLabel = (size: string) => (isSize(size) ? SIZE_LABELS[size] : size);
-const materialLabel = (material: string) =>
-  isMaterial(material) ? MATERIAL_LABELS[material] : material;
 
 export default async function ProductionBoardPage({
   searchParams,
@@ -111,8 +106,7 @@ export default async function ProductionBoardPage({
                           <strong>{job.productName}</strong>
                         </p>
                         <p className="product-meta">
-                          {job.quantity} un. · {sizeLabel(job.size)} ·{" "}
-                          {materialLabel(job.material)}
+                          {job.quantity} un. · {describeVariant(job)}
                         </p>
                         {job.failureCount > 0 && (
                           <p className="kanban-failure">

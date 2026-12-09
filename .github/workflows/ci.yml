@@ -99,11 +99,14 @@ jobs:
       DATABASE_URL: postgres://paster:paster@localhost:5432/paster_stick
       # Segredo descartável, só para o banco efêmero deste job
       BETTER_AUTH_SECRET: segredo-de-ci-sem-valor-fora-deste-job
+      # Chave descartável (32 bytes), só para os dados de teste deste job
+      DATA_ENCRYPTION_KEY: Y2ktc2VtLXZhbG9yLWZvcmEtZGVzdGUtam9iLTAwMDE=
       BETTER_AUTH_URL: http://localhost:3000
       AUTH_RATE_LIMIT: "off"
       MAIL_TRANSPORT: console
       SHIPPING_QUOTER: tabela
       PAYMENT_GATEWAY: simulado
+      FILE_STORAGE: local
     steps:
       - uses: actions/checkout@v7
         with:

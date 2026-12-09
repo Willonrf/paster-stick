@@ -1,4 +1,4 @@
-import { digits, isValidCnpj } from "./documents";
+import { digits, isValidCnpj, normalizeCnpj } from "@/shared/documents";
 import { ShippingError } from "./errors";
 
 /**
@@ -7,7 +7,7 @@ import { ShippingError } from "./errors";
  */
 export interface Sender {
   name: string;
-  /** CNPJ, só dígitos. */
+  /** CNPJ sem pontuação (numérico ou alfanumérico). */
   companyDocument: string;
   /** Inscrição estadual; null = isento. */
   stateRegister: string | null;
@@ -32,7 +32,7 @@ const required = (value: string, label: string, max: number) => {
 
 /** Confere e normaliza o remetente antes de gravar. */
 export function parseSender(input: Sender): Sender {
-  const companyDocument = digits(input.companyDocument);
+  const companyDocument = normalizeCnpj(input.companyDocument);
   if (!isValidCnpj(companyDocument)) {
     throw new ShippingError("CNPJ do remetente inválido.");
   }

@@ -2,12 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { renderSVG } from "uqr";
-import {
-  MATERIAL_LABELS,
-  SIZE_LABELS,
-  isMaterial,
-  isSize,
-} from "@/modules/catalog";
+import { describeVariant } from "@/modules/catalog";
 import {
   CANCELLABLE,
   ORDER_STATUS_LABELS,
@@ -286,12 +281,7 @@ export default async function OrderPage({
                 <span>
                   {item.quantity} × <strong>{item.productName}</strong>
                   <br />
-                  <span className="product-meta">
-                    {isSize(item.size) ? SIZE_LABELS[item.size] : item.size} ·{" "}
-                    {isMaterial(item.material)
-                      ? MATERIAL_LABELS[item.material]
-                      : item.material}
-                  </span>
+                  <span className="product-meta">{describeVariant(item)}</span>
                 </span>
                 <span>{formatBRL(item.unitPriceCents * item.quantity)}</span>
               </li>

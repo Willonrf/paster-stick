@@ -1,0 +1,240 @@
+import { randomUUID } from "node:crypto";
+import type { DataSource } from "typeorm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { CurrentUser } from "@/modules/identity";
+import {
+  databaseUrlOf,
+  openTestDatabase,
+} from "../../../tests/support/database";
+import {
+  PARTNERSHIP_TERMS_VERSION,
+  canSubmitArtwork,
+  completeArtistOnboarding,
+  getMyArtistProfile,
+  updateArtistProfile,
+} from ".";
+
+let db: DataSource;
+const env = { ...process.env };
+
+const artist = (roles: CurrentUser["roles"] = ["CLIENTE", "ARTISTA"]) => ({
+  id: randomUUID(),
+  email: "artista@exemplo.com",
+  name: "Artista",
+  roles,
+  twoFactorEnabled: false,
+});
+
+const onboarding = {
+  displayName: "Ana Traço",
+  document: "529.982.247-25",
+  pixKeyType: "EMAIL" as const,
+  pixKey: "ana@exemplo.com",
+  acceptTerms: true,
+};
+
+const profile = {
+  displayName: "Ana Traço",
+  bio: "Desenho gatos.",
+  avatarUrl: "https://exemplo.com/ana.png",
+  instagram: "@ana.traco",
+  tiktok: "",
+  site: "",
+};
+
+beforeAll(async () => {
+  db = await openTestDatabase();
+  process.env.DATABASE_URL = databaseUrlOf(db);
+});
+
+afterAll(async () => {
+  process.env = env;
+  await db.destroy();
+});
+
+describe("cadastro do artista", () => {
+  it("cria o perfil com o termo aceito e repasse cifrado", async () => {
+    const user = artist();
+    expect(await getMyArtistProfile(user)).toBeNull();
+
+    const created = await completeArtistOnboarding(user, onboarding);
+    expect(created).toMatchObject({
+      userId: user.id,
+      slug: expect.stringMatching(/^ana-traco(-\d+)?$/),
+      displayName: "Ana Traço",
+      commissionBps: 2000,
+      status: "ATIVO",
+      documentKind: "CPF",
+      pixKeyType: "EMAIL",
+      maskedDocument: "•••.•••.247-25",
+      maskedPixKey: "a•••@exemplo.com",
+      termsVersion: PARTNERSHIP_TERMS_VERSION,
+      termsCurrent: true,
+    });
+    expect(created).not.toHaveProperty("documentEnc");
+    expect(await getMyArtistProfile(user)).toEqual(created);
+
+    // No banco só há o cifrado; na auditoria, só o mascarado
+    const [row] = await db.query(
+      `SELECT document_enc, pix_key_enc FROM artist_profiles WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(row.document_enc).toMatch(/^v1\./);
+    expect(JSON.stringify(row)).not.toMatch(/52998224725|ana@exemplo/);
+    const [log] = await db.query(
+      `SELECT actor_id, after FROM audit_logs WHERE action = 'creator.cadastro_concluido' AND entity_id = $1`,
+      [created.id],
+    );
+    expect(log.actor_id).toBe(user.id);
+    expect(log.after).toMatchObject({
+      document: "•••.•••.247-25",
+      pixKey: "a•••@exemplo.com",
+      termsVersion: PARTNERSHIP_TERMS_VERSION,
+    });
+    expect(JSON.stringify(log.after)).not.toMatch(/52998224725|ana@exemplo/);
+  });
+
+  it("troca os dados de repasse e registra antes e depois mascarados", async () => {
+    const user = artist();
+    const first = await completeArtistOnboarding(user, onboarding);
+    const updated = await completeArtistOnboarding(user, {
+      ...onboarding,
+      displayName: "Outro Nome", // ignorado: o nome muda no perfil
+      document: "11.222.333/0001-81",
+      pixKeyType: "TELEFONE",
+      pixKey: "(11) 91234-5678",
+    });
+    expect(updated).toMatchObject({
+      id: first.id,
+      slug: first.slug,
+      displayName: "Ana Traço",
+      documentKind: "CNPJ",
+      maskedDocument: "••.•••.•••/0001-81",
+      maskedPixKey: "(11) •••••-5678",
+    });
+    const [log] = await db.query(
+      `SELECT before, after FROM audit_logs WHERE action = 'creator.dados_repasse_alterados' AND entity_id = $1`,
+      [first.id],
+    );
+    expect(log.before).toMatchObject({ pixKey: "a•••@exemplo.com" });
+    expect(log.after).toMatchObject({ pixKey: "(11) •••••-5678" });
+  });
+
+  it("só envia artes com cadastro feito, termo atual e perfil ativo", async () => {
+    const user = artist();
+    expect(await canSubmitArtwork(user)).toBe(false);
+    await completeArtistOnboarding(user, onboarding);
+    expect(await canSubmitArtwork(user)).toBe(true);
+    await db.query(
+      `UPDATE artist_profiles SET terms_version = '2000-01' WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(await canSubmitArtwork(user)).toBe(false);
+    expect((await getMyArtistProfile(user))?.termsCurrent).toBe(false);
+    await completeArtistOnboarding(user, onboarding);
+    await db.query(
+      `UPDATE artist_profiles SET status = 'SUSPENSO' WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(await canSubmitArtwork(user)).toBe(false);
+  });
+
+  it("dá slugs diferentes para nomes iguais", async () => {
+    const a = await completeArtistOnboarding(artist(), {
+      ...onboarding,
+      displayName: "Zé Repetido",
+    });
+    const b = await completeArtistOnboarding(artist(), {
+      ...onboarding,
+      displayName: "Zé Repetido",
+    });
+    expect([a.slug, b.slug]).toEqual(["ze-repetido", "ze-repetido-2"]);
+  });
+
+  it("dois envios ao mesmo tempo criam um perfil só", async () => {
+    const user = artist();
+    const results = await Promise.allSettled([
+      completeArtistOnboarding(user, onboarding),
+      completeArtistOnboarding(user, onboarding),
+    ]);
+    expect(results.some((r) => r.status === "fulfilled")).toBe(true);
+    for (const r of results) {
+      if (r.status === "rejected") {
+        expect(String(r.reason)).toContain("já foi enviado");
+      }
+    }
+    const [{ count }] = await db.query(
+      `SELECT count(*)::int AS count FROM artist_profiles WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(count).toBe(1);
+  });
+
+  it("exige o termo e dados válidos; nada é gravado", async () => {
+    const user = artist();
+    await expect(
+      completeArtistOnboarding(user, { ...onboarding, acceptTerms: false }),
+    ).rejects.toThrow("termo de parceria");
+    await expect(
+      completeArtistOnboarding(user, { ...onboarding, document: "123" }),
+    ).rejects.toThrow("CPF (11 dígitos)");
+    await expect(
+      completeArtistOnboarding(user, { ...onboarding, pixKey: "não" }),
+    ).rejects.toThrow("e-mail inválido");
+    await expect(
+      completeArtistOnboarding(user, { ...onboarding, displayName: "A" }),
+    ).rejects.toThrow("2 a 60");
+    expect(await getMyArtistProfile(user)).toBeNull();
+  });
+
+  it("só quem tem o papel ARTISTA", async () => {
+    const customer = artist(["CLIENTE"]);
+    await expect(getMyArtistProfile(customer)).rejects.toThrow("Acesso negado");
+    await expect(
+      completeArtistOnboarding(customer, onboarding),
+    ).rejects.toThrow("Acesso negado");
+    await expect(updateArtistProfile(customer, profile)).rejects.toThrow(
+      "Acesso negado",
+    );
+  });
+
+  it("cifrado copiado de outro artista não decifra", async () => {
+    const a = artist();
+    const b = artist();
+    await completeArtistOnboarding(a, onboarding);
+    await completeArtistOnboarding(b, {
+      ...onboarding,
+      document: "11.222.333/0001-81",
+    });
+    await db.query(
+      `UPDATE artist_profiles SET document_enc = (SELECT document_enc FROM artist_profiles WHERE user_id = $1) WHERE user_id = $2`,
+      [a.id, b.id],
+    );
+    await expect(getMyArtistProfile(b)).rejects.toThrow();
+  });
+});
+
+describe("perfil público", () => {
+  it("exige o cadastro e grava nome, bio, foto e redes", async () => {
+    const user = artist();
+    await expect(updateArtistProfile(user, profile)).rejects.toThrow(
+      "Complete o cadastro",
+    );
+    const created = await completeArtistOnboarding(user, onboarding);
+    await updateArtistProfile(user, {
+      ...profile,
+      displayName: "Ana T.",
+      site: "https://ana.art",
+    });
+    expect(await getMyArtistProfile(user)).toMatchObject({
+      slug: created.slug, // o endereço não muda ao renomear
+      displayName: "Ana T.",
+      bio: "Desenho gatos.",
+      avatarUrl: "https://exemplo.com/ana.png",
+      socialLinks: { instagram: "ana.traco", site: "https://ana.art/" },
+    });
+    await expect(
+      updateArtistProfile(user, { ...profile, site: "http://ana.art" }),
+    ).rejects.toThrow("https://");
+  });
+});

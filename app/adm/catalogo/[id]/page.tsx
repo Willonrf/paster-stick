@@ -8,7 +8,7 @@ import {
   getProductForAdmin,
   listCategories,
 } from "@/modules/catalog";
-import { getCurrentUser } from "@/modules/identity";
+import { getCurrentUser, getUserNames } from "@/modules/identity";
 import { ActionForm } from "../../../_components/action-form";
 import { changeProductStatusAction } from "../../../_lib/catalog-actions";
 import { ProductForm } from "../product-form";
@@ -28,6 +28,9 @@ export default async function EditProductPage({
     listCategories(),
   ]);
   if (!product) notFound();
+  const artist = product.artistId
+    ? (await getUserNames([product.artistId])).get(product.artistId)
+    : null;
   const created = (await searchParams).criado === "1";
   const published = product.status === "PUBLICADO";
 
@@ -51,6 +54,31 @@ export default async function EditProductPage({
         <p className="alert" role="status">
           Produto criado como rascunho.
         </p>
+      )}
+
+      {product.artworkId && (
+        <section className="card stack" aria-labelledby="arte">
+          <h2 id="arte">Arte do artista</h2>
+          <p>
+            Criado da arte aprovada na curadoria
+            {artist && (
+              <>
+                {" "}
+                de <strong>{artist.name}</strong>
+              </>
+            )}
+            .{" "}
+            <Link href={`/adm/curadoria/${product.artworkId}`}>
+              Ver a arte na curadoria
+            </Link>
+          </p>
+          {!product.imageUrl && (
+            <p className="field-hint">
+              Adicione a imagem de vitrine (mockup do adesivo) e a categoria
+              antes de publicar: o arquivo de impressão não vai para a loja.
+            </p>
+          )}
+        </section>
       )}
 
       <section className="card stack" aria-labelledby="publicacao">

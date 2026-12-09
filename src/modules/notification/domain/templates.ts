@@ -175,3 +175,96 @@ export function paymentRejectedEmail(input: {
     text: [title, ...paragraphs, input.orderUrl].join("\n\n"),
   };
 }
+
+/** Mensagem ao artista por status da arte (mesmos estados do curation). */
+const ARTWORK_MESSAGES: Record<string, { subject: string; body: string }> = {
+  ENVIADA: {
+    subject: "recebemos sua arte",
+    body: "Sua arte chegou à curadoria. Avisamos por e-mail a cada etapa.",
+  },
+  EM_REVISAO: {
+    subject: "em revisão",
+    body: "A curadoria está olhando sua arte agora.",
+  },
+  AJUSTES_SOLICITADOS: {
+    subject: "a curadoria pediu ajustes",
+    body: "Faltam alguns ajustes para a arte seguir. Veja o comentário abaixo e reenvie pela sua área.",
+  },
+  APROVADA: {
+    subject: "arte aprovada",
+    body: "Sua arte foi aprovada! Agora preparamos o produto para a loja.",
+  },
+  REJEITADA: {
+    subject: "arte não aprovada",
+    body: "Desta vez a arte não foi aprovada pela curadoria. Veja o motivo abaixo.",
+  },
+  PUBLICADA: {
+    subject: "sua arte está na loja",
+    body: "O adesivo com a sua arte já está à venda na Paster Stick.",
+  },
+  DESPUBLICADA: {
+    subject: "sua arte saiu da loja",
+    body: "O adesivo com a sua arte deixou de ser vendido na loja.",
+  },
+};
+
+/** E-mail ao artista a cada mudança de status da arte; null sem aviso. */
+export function artworkStatusEmail(input: {
+  name: string;
+  title: string;
+  from: string | null;
+  to: string;
+  comment: string | null;
+  artworkUrl: string;
+}): EmailContent | null {
+  const message =
+    input.to === "EM_REVISAO" && input.from === "AJUSTES_SOLICITADOS"
+      ? {
+          subject: "recebemos a nova versão",
+          body: "A nova versão da sua arte voltou para a revisão da curadoria.",
+        }
+      : ARTWORK_MESSAGES[input.to];
+  if (!message) return null;
+  const firstName = input.name.trim().split(/\s+/)[0] || "olá";
+  const title = `“${input.title}”: ${message.subject}`;
+  const paragraphs = [
+    `Oi, ${firstName}!`,
+    message.body,
+    ...(input.comment ? [`Comentário da curadoria: ${input.comment}`] : []),
+  ];
+  return {
+    subject: `Sua arte “${input.title}”: ${message.subject}`,
+    html: layout(title, paragraphs).replace(
+      /<\/div><\/div>$/,
+      `${button(input.artworkUrl, "Ver minha arte")}</div></div>`,
+    ),
+    text: [title, ...paragraphs, input.artworkUrl].join("\n\n"),
+  };
+}
+
+/** Aviso à equipe: arte nova (ou reenviada) esperando a curadoria. */
+export function artworkSubmittedEmail(input: {
+  artistName: string;
+  title: string;
+  submission: number;
+  reviewUrl: string;
+}): EmailContent {
+  const resent = input.submission > 1;
+  const title = resent
+    ? `Arte reenviada: “${input.title}”`
+    : `Nova arte na curadoria: “${input.title}”`;
+  const paragraphs = [
+    resent
+      ? `${input.artistName} mandou a versão ${input.submission} depois dos ajustes pedidos.`
+      : `${input.artistName} enviou uma arte para a curadoria.`,
+    "Confira proporção, resolução, autoria e conteúdo antes de aprovar.",
+  ];
+  return {
+    subject: title,
+    html: layout(title, paragraphs).replace(
+      /<\/div><\/div>$/,
+      `${button(input.reviewUrl, "Abrir a curadoria")}</div></div>`,
+    ),
+    text: [title, ...paragraphs, input.reviewUrl].join("\n\n"),
+  };
+}

@@ -1,3 +1,4 @@
+import { isStickerFormat, type StickerFormat } from "@/shared/sticker-format";
 import { CatalogError } from "./errors";
 import {
   assertVariants,
@@ -28,10 +29,16 @@ export interface Product {
   description: string;
   categoryId: string | null;
   imageUrl: string | null;
+  /** Formato que a arte respeita (N6); o tamanho da variante é o lado maior. */
+  format: StickerFormat;
   featured: boolean;
   status: ProductStatus;
   /** Primeira publicação: base do selo "Novo". */
   publishedAt: Date | null;
+  /** Artista dono da arte (conta do identity); null = produto da casa. */
+  artistId: string | null;
+  /** Arte aprovada na curadoria que originou o produto. */
+  artworkId: string | null;
   variants: Variant[];
 }
 
@@ -40,6 +47,7 @@ export interface ProductInput {
   description: string;
   categoryId: string | null;
   imageUrl: string | null;
+  format: StickerFormat;
   featured: boolean;
   variants: VariantInput[];
 }
@@ -56,6 +64,9 @@ export function assertProductInput(input: ProductInput): void {
     throw new CatalogError(
       "A imagem deve ser um endereço https:// ou um caminho do site.",
     );
+  }
+  if (!isStickerFormat(input.format)) {
+    throw new CatalogError("Escolha o formato do adesivo.");
   }
   assertVariants(input.variants);
 }
@@ -83,6 +94,7 @@ export function applyInput(
     description: input.description.trim(),
     categoryId: input.categoryId,
     imageUrl: input.imageUrl,
+    format: input.format,
     featured: input.featured,
     variants,
   };

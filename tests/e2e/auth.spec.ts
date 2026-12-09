@@ -57,9 +57,9 @@ test("artista aprovado acessa a creatorzone", async ({ page }) => {
   await setRoles(email, ["CLIENTE", "ARTISTA"]);
   await page.goto("/creatorzone");
   await expect(
-    page.getByRole("heading", { name: "Sua área de artista" }),
+    page.getByRole("heading", { name: "Boas-vindas à Creatorzone" }),
   ).toBeVisible();
-  await expect(page.getByText("Creator")).toBeVisible();
+  await expect(page.getByText("Creator", { exact: true })).toBeVisible();
 });
 
 test("equipe precisa de 2FA para entrar no /adm", async ({ page }) => {

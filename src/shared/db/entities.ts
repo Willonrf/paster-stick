@@ -2,6 +2,8 @@ import type { EntitySchema } from "typeorm";
 import { AuditLogSchema } from "@/modules/audit";
 import { cartSchemas } from "@/modules/cart";
 import { catalogSchemas } from "@/modules/catalog";
+import { creatorSchemas } from "@/modules/creator";
+import { curationSchemas } from "@/modules/curation";
 import { NotificationSchema } from "@/modules/notification";
 import { orderingSchemas } from "@/modules/ordering";
 import { paymentSchemas } from "@/modules/payment";
@@ -30,4 +32,6 @@ export const entities = (): EntitySchema<any>[] => [
   ...orderingSchemas,
   ...paymentSchemas,
   ...productionSchemas,
+  ...creatorSchemas,
+  ...curationSchemas,
 ];

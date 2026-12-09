@@ -11,12 +11,19 @@ import {
   type ProductInput,
 } from "../domain/product";
 import { assertSettings, type CatalogSettings } from "../domain/settings";
-import { slugify, uniqueSlug } from "../domain/slug";
+import type { EventBus } from "@/shared/events";
+import { slugify, uniqueSlug } from "@/shared/slug";
+import {
+  PRODUTO_DESPUBLICADO,
+  PRODUTO_PUBLICADO,
+  type ProdutoPublicacaoV1,
+} from "../events";
 import type { CatalogRepository, RecordAuditLog } from "./ports";
 
 interface Deps {
   repository: CatalogRepository;
   recordAuditLog: RecordAuditLog;
+  events: EventBus;
   now?: () => Date;
 }
 
@@ -27,6 +34,7 @@ const snapshot = (product: Product) => ({
   featured: product.featured,
   categoryId: product.categoryId,
   imageUrl: product.imageUrl,
+  format: product.format,
   variants: product.variants.map((v) => ({
     sku: v.sku,
     priceCents: v.priceCents,
@@ -35,7 +43,12 @@ const snapshot = (product: Product) => ({
 });
 
 /** Casos de uso do /adm/catalogo: só ADMIN (com 2FA), sempre auditados. */
-export function makeCatalogAdmin({ repository, recordAuditLog, now }: Deps) {
+export function makeCatalogAdmin({
+  repository,
+  recordAuditLog,
+  events,
+  now,
+}: Deps) {
   const clock = now ?? (() => new Date());
 
   async function load(manager: EntityManager, id: string) {
@@ -61,6 +74,24 @@ export function makeCatalogAdmin({ repository, recordAuditLog, now }: Deps) {
     const before = await load(manager, id);
     const after = change(before);
     await repository.updateProduct(manager, after);
+    const payload: ProdutoPublicacaoV1 = {
+      productId: after.id,
+      slug: after.slug,
+      name: after.name,
+      artistId: after.artistId,
+      artworkId: after.artworkId,
+    };
+    await events.publish(manager, [
+      {
+        type:
+          after.status === "PUBLICADO"
+            ? PRODUTO_PUBLICADO
+            : PRODUTO_DESPUBLICADO,
+        version: 1,
+        aggregateId: after.id,
+        payload,
+      },
+    ]);
     await recordAuditLog(manager, {
       actorId: actor.id,
       action,
@@ -91,9 +122,12 @@ export function makeCatalogAdmin({ repository, recordAuditLog, now }: Deps) {
           description: "",
           categoryId: null,
           imageUrl: null,
+          format: "QUADRADO",
           featured: false,
           status: "RASCUNHO",
           publishedAt: null,
+          artistId: null,
+          artworkId: null,
         },
         input,
       );

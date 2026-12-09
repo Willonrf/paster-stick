@@ -65,6 +65,7 @@ beforeAll(async () => {
     description: "",
     categoryId: category.id,
     imageUrl: null,
+    format: "QUADRADO",
     featured: false,
     variants: [
       { size: "8x8", material: "VINIL_BRILHO", priceCents: 1000, active: true },

@@ -30,6 +30,8 @@ export interface PrintJob {
   orderNumber: number;
   sku: string;
   productName: string;
+  /** Formato do produto (N6): define o corte e as medidas reais. */
+  format: string;
   size: string;
   material: string;
   quantity: number;

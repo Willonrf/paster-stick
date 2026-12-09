@@ -82,7 +82,7 @@ Banco de dados (copie `.env.example` para `.env` antes):
 - `npm run db:migration:generate -- src/shared/db/migrations/<Nome>`: gera migração a partir das diferenças entre os `EntitySchema` e o banco
 - `npm run db:migration:create -- src/shared/db/migrations/<Nome>`: cria migração vazia para SQL escrito à mão
 
-Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações pendentes (todas numa transação) antes do `next build`, usando `MIGRATION_DATABASE_URL`. A variável é obrigatória no ambiente Production (sem ela o build falha) e opcional nos previews (sem ela as migrações são puladas; não a aponte para o banco de produção, senão um preview aplica migrações ainda não revisadas). No Supabase: `DATABASE_URL` = pooler em modo transação (porta 6543), `MIGRATION_DATABASE_URL` = pooler em modo sessão (porta 5432; a conexão direta é só IPv6 e o build da Vercel não alcança), ambas com `?sslmode=require&uselibpqcompat=true`. Desative a Data API do Supabase: as tabelas ficam no schema `public` sem RLS.
+Deploy (Vercel + Supabase): o script `vercel-build` aplica as migrações pendentes (todas numa transação) antes do `next build`, usando `MIGRATION_DATABASE_URL`. A variável é obrigatória no ambiente Production (sem ela o build falha) e opcional nos previews (sem ela as migrações são puladas; não a aponte para o banco de produção, senão um preview aplica migrações ainda não revisadas). No Supabase: `DATABASE_URL` = pooler em modo transação (porta 6543), `MIGRATION_DATABASE_URL` = pooler em modo sessão (porta 5432; a conexão direta é só IPv6 e o build da Vercel não alcança), ambas com `?sslmode=require&uselibpqcompat=true`. Desative a Data API do Supabase: as tabelas ficam no schema `public` sem RLS. `DATA_ENCRYPTION_KEY` (32 bytes em base64, `openssl rand -base64 32`) é obrigatória em produção e precisa ser a mesma em todos os ambientes que leem o mesmo banco: trocá-la deixa ilegíveis os CPF/CNPJ e chaves Pix já gravados.
 
 Worker (Render, plano gratuito): o `render.yaml` (Blueprint) cria o Web Service `paster-stick-worker`. O plano gratuito não tem Background Worker, então o worker roda como Web Service e responde `GET /health` na `PORT` do Render. Deploy automático só depois dos checks do commit no `master` passarem (`autoDeployTrigger: checksPass`; por isso o CI roda também em push para o `master`), e só quando mudam `worker/`, `src/` ou as dependências. O Web Service gratuito hiberna após 15 min sem tráfego; o workflow `keepalive-worker.yml` chama o `/health` a cada 10 min se a variável de repositório `RENDER_WORKER_URL` estiver definida (750 h/mês por workspace: dá para um serviço ligado o mês todo). Hibernado, nada se perde: os eventos esperam no outbox. Segredos (`DATABASE_URL`, `MP_ACCESS_TOKEN`, `RESEND_API_KEY`, `MAIL_FROM`, `BETTER_AUTH_URL`) são preenchidos no painel do Render.
 
@@ -91,6 +91,7 @@ Aplicação:
 - `npm run worker`: processo consumidor da fila de eventos e do job de expiração de pedidos (rode junto com o `npm run dev` para os e-mails saírem e os pedidos pagos serem confirmados). `WORKER_HEALTH_PORT` (ou `PORT`, no Render) liga um `GET /health` (o Playwright sobe o worker na porta 3099)
 - `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
+- `npm run storage:check`: envia, lê e apaga um arquivo pequeno no R2 configurado no `.env` (confere credenciais e assinatura)
 
 No Codespaces, o navegador em `localhost:3000` passa por um encaminhamento que muda o `x-forwarded-host`: suba com `TRUSTED_ORIGINS=http://localhost:3000,https://<codespace>-3000.app.github.dev npm run dev`, senão as Server Actions são recusadas por proteção CSRF.
 
@@ -185,6 +186,8 @@ src/
     events/                     # outbox, EventBus, dispatcher, tipos base
     auth/                       # sessão e RBAC
     money.ts
+    crypto.ts                   # cifra de coluna (AES-256-GCM)
+    documents.ts  slug.ts       # CPF/CNPJ (inclusive alfanumérico) e slugs
 worker/index.ts                 # processo consumidor da fila
 tests/e2e/                      # Playwright
 ```
@@ -196,7 +199,7 @@ tests/e2e/                      # Playwright
 | `PaymentGateway` | Mercado Pago      | Webhook assinado, idempotência por `payment_id` |
 | `ShippingQuoter` | Melhor Envio      | Cotação no produto/carrinho; etiqueta no `/adm` |
 | `Mailer`         | Resend / SES      | Só chamado por handlers de eventos              |
-| `FileStorage`    | S3/R2             | Upload direto do navegador com URL assinada     |
+| `FileStorage`    | Cloudflare R2     | Upload direto do navegador com URL assinada     |
 | `InvoiceIssuer`  | Manual (registro) | Integração automática pós-MVP                   |
 
 Toda porta tem um **fake em memória** usado nos testes.
@@ -245,24 +248,26 @@ Toda porta tem um **fake em memória** usado nos testes.
 
 Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Eventos são **versionados**: mudar payload exige nova versão, sem quebrar a anterior.
 
-| Evento                   | Publicado por | Consumidores                                                                                         |
-| ------------------------ | ------------- | ---------------------------------------------------------------------------------------------------- |
-| `usuario.cadastrado`     | identity      | notification                                                                                         |
-| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                              |
-| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                    |
-| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                             |
-| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                                                             |
-| `pagamento.reembolsado`  | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                   |
-| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                                                                       |
-| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente)                                          |
-| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)                                                        |
-| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                                                                    |
-| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                               |
-| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                             |
-| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7) |
-| `arte.enviada`           | curation      | notification (equipe), audit                                                                         |
-| `arte.status_alterado`   | curation      | notification (artista)                                                                               |
-| `arte.aprovada`          | curation      | catalog (cria produto em rascunho)                                                                   |
+| Evento                   | Publicado por | Consumidores                                                                                           |
+| ------------------------ | ------------- | ------------------------------------------------------------------------------------------------------ |
+| `usuario.cadastrado`     | identity      | notification                                                                                           |
+| `pedido.criado`          | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                                |
+| `pagamento.criado`       | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                      |
+| `pagamento.aprovado`     | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                               |
+| `pagamento.recusado`     | payment       | ordering, notification (cartão recusado)                                                               |
+| `pagamento.reembolsado`  | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                     |
+| `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                                                                         |
+| `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente). v2 traz o `format` do item; v1 = QUADRADO |
+| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)                                                          |
+| `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                                                                      |
+| `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                                 |
+| `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                               |
+| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7)   |
+| `arte.enviada`           | curation      | notification (equipe: contas ADMIN; ações da curadoria vão direto para `audit_logs`)                   |
+| `arte.status_alterado`   | curation      | notification (artista)                                                                                 |
+| `arte.aprovada`          | curation      | catalog (cria produto em rascunho ligado ao artista)                                                   |
+| `produto.publicado`      | catalog       | curation (arte → PUBLICADA)                                                                            |
+| `produto.despublicado`   | catalog       | curation (arte → DESPUBLICADA)                                                                         |
 
 O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão). A cobrança é criada **na hora**, pela Server Action (`placeOrder` e depois `payWithPix`/`payWithCard`, APIs públicas): o QR Code e a resposta do cartão não podem esperar o worker. O pagamento publica `pagamento.criado`, e o pedido vira AGUARDANDO_PAGAMENTO pelo evento. O e-mail de "pagamento confirmado" sai do `pedido.status_alterado` (não do `pedido.pago`), para não duplicar.
 
@@ -278,8 +283,10 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - O desconto total é rateado entre as linhas com `allocate` (sem perder centavos), base do snapshot do item no pedido.
 - Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`, cujo adapter lê `topSellingProductIds` do `ordering` (quantidade em pedidos pagos); sem vendas, a seção "Mais vendidos" fica oculta.
 - Status do produto: `RASCUNHO → PUBLICADO ⇄ DESPUBLICADO`. Publicar exige ao menos uma variante ativa; `published_at` guarda a primeira publicação (base do selo "Novo").
+- Formato (`products.format`, `src/shared/sticker-format.ts`): o tamanho da variante (`5x5`, `8x8`, `12x12`, código do SKU) é o **lado maior**; as medidas reais vêm de `variantDimensions`/`describeVariant` ("6 × 8 cm", "⌀ 12 cm") e aparecem no produto, carrinho, checkout, pedido e quadro de produção. Filtros e grade de preços mostram só o lado maior ("8 cm"). O item do pedido e o `print_job` gravam o formato (snapshot; os anteriores ficam QUADRADO).
 - Slug e SKU (`PS-<SLUG>-<TAMANHO>-<MATERIAL>`) são definidos na criação e não mudam ao renomear. Variantes nunca são apagadas: as retiradas ficam inativas com o último preço.
-- Imagem do produto: endereço `https://` (ou caminho do site) informado no `/adm` até o `FileStorage` da Sprint 6; sem imagem, a loja mostra um selo com a inicial.
+- Imagem do produto: endereço `https://` (ou caminho do site) da imagem de vitrine (mockup), informado no `/adm`; sem imagem, a loja mostra um selo com a inicial. O arquivo de impressão do artista (privado, em resolução de impressão) nunca vai para a loja.
+- Produto de artista (`products.artist_id`, `artwork_id` único): nasce do `arte.aprovada` no worker (`catalog.cria_produto_da_arte`, idempotente pela arte), em RASCUNHO, com nome, descrição, formato e as variantes e preços da curadoria; auditado como Sistema. A equipe completa imagem de vitrine e categoria no `/adm/catalogo` e publica. Publicar e despublicar qualquer produto publica `produto.publicado`/`produto.despublicado` v1 (com `artworkId`, nulo nos produtos da casa); a arte acompanha (`curation.arte_publicada`/`arte_despublicada`, ator SISTEMA) e o artista recebe e-mail. Em "Minhas artes", a arte publicada leva à página do produto na loja.
 - A loja só lista categorias com produto publicado; o `/adm/catalogo` (só `ADMIN`) mostra todas.
 - Invariantes: total nunca negativo; desconto nunca maior que o subtotal; total = itens − descontos + frete (testes de propriedade em `pricing/domain/price.test.ts`).
 
@@ -318,7 +325,7 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 | \* → CANCELADO                  | Cliente ou equipe                          | Até FATURADO e sem item impresso; se pago, reembolsa    |
 | PAGO/FATURADO → REEMBOLSADO     | Sistema (`pagamento.reembolsado`)          | Reembolso feito fora (painel) ou chargeback             |
 
-- Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` ficam nulos até a Sprint 6.
+- Número do pedido visível ao cliente: `#1001`, `#1002`… (sequência de `orders.number`). Itens gravam o desconto rateado (`discount_cents`) e o valor líquido (`total_cents`, base da comissão); `artist_id`/`commission_bps` são o artista do produto e a comissão do perfil dele **no momento da venda** (N2; porta `ArtistsPort`: `getProductArtists` do catalog + `getArtistCommissions` do creator), nulos nos produtos da casa.
 - O checkout exige o carrinho sem itens indisponíveis, frete calculado e o CEP do endereço igual ao do frete. Criado o pedido, o carrinho é esvaziado e o cupom sai dele.
 - **Idempotência do checkout**: o formulário leva uma `checkoutKey` (UUID gerado ao renderizar o checkout), única por cliente em `orders` (`UQ_orders_checkout_key`, `INSERT … ON CONFLICT DO NOTHING`). Reenvio (duplo clique, duas abas, retry do navegador) devolve o pedido já criado, sem tocar no carrinho; se a criação falhar porque um envio concorrente com a mesma chave venceu, vale o pedido dele.
 - `/adm/pedidos`: ADMIN e OPERADOR_PRODUCAO leem (lista com busca por `#número`, nome ou e-mail e atalhos por status); transições só pela equipe com permissão, com confirmação na tela e a `version` que a pessoa viu (mudou no meio do caminho = recusa, sem gravar). Toda transição feita pela equipe grava o autor no histórico e em `audit_logs`.
@@ -373,12 +380,35 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 
 - Folhas de impressão A4 e A3 (proporção 1:√2; a A3 equivale a duas A4). Margem da folha (marcas da plotter, ~10 mm) e espaço entre adesivos (~4 mm) configuráveis no `/adm`, a confirmar com o equipamento. A produção escolhe a folha pelo tamanho: o quadrado de 12 cm aproveita 46% da A4 (2 por folha) e 69% da A3 (6 por folha).
 - O artista declara autoria humana e aceita a licença (versão registrada) antes de ENVIADA. A curadoria pode recusar por suspeita de geração automatizada, plágio, violação de marca ou conteúdo proibido.
-- Na aprovação o admin define variantes e preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
+- Quem move cada transição (`curation/domain/artwork.ts`): o **artista** envia (RASCUNHO → ENVIADA, criadas juntas no primeiro envio) e reenvia após ajustes (AJUSTES_SOLICITADOS → EM_REVISAO); a **curadoria** revisa, aprova, pede ajustes ou rejeita (ajustes e rejeição exigem comentário de 3 a 1000 caracteres); o **sistema** publica e despublica junto com o produto (PUBLICADA ⇄ DESPUBLICADA). REJEITADA é final.
+- Cada envio é uma linha em `artwork_submissions` (arquivo, licença `ARTWORK_LICENSE_VERSION` e data da declaração de autoria); arquivos antigos ficam guardados. A chave do arquivo é única: o mesmo envio repetido (duplo clique) devolve a arte já criada. O reenvio leva a `version` vista na tela (concorrência otimista) e mantém o formato da arte.
+- `/creatorzone/artes` ("Minhas artes"): status, último comentário da curadoria, prévia (URL assinada de 5 min; PDF vira download), histórico e envios. Arte de outra pessoa é tratada como inexistente (404). Toda mudança publica `arte.status_alterado` (e-mail ao artista); envio e reenvio publicam `arte.enviada` (e-mail às contas ADMIN, `listUsersWithRole` do identity).
+- `/adm/curadoria` (só ADMIN com 2FA, `curation/domain/review.ts`): filas "Para revisar" (ENVIADA e EM_REVISAO, mais antigas primeiro), "Aguardando ajustes", "Aprovadas" e "Rejeitadas". Na arte: prévia, download de cada envio, arte-mestre esperada e histórico. A pessoa **inicia a revisão** (ENVIADA → EM_REVISAO) e então aprova, pede ajustes ou rejeita, sempre com confirmação e a `version` vista. Aprovar exige o **checklist** inteiro (arquivo de impressão, sem indício de IA, originalidade, conteúdo permitido) e o preço de ao menos uma variante (tamanho × material do catálogo, R$ 0,01 a R$ 1.000,00), guardados em `artworks.approval` (jsonb). Rejeição tem motivo fixo (`REJECTION_REASONS`, gravado em `artwork_status_history.reason` para medir por que as artes não entram) mais a explicação ao artista; o comentário que ele lê é "motivo. explicação".
+- Toda ação da curadoria grava `audit_logs` (`curation.revisao_iniciada`, `curation.arte_aprovada`, `curation.ajustes_solicitados`, `curation.arte_rejeitada`) e publica `arte.status_alterado` (o e-mail do artista vem do `identity`). A aprovação publica também `arte.aprovada` v1 com título, descrição, formato, arquivo aprovado e variantes com preço; a publicação cria o `Product` ligado ao artista. Toda transição notifica o artista com o comentário.
 
 ### Comissão e repasse
 
 - Em `pedido.faturado`, cada item com artista gera `CREDITO_PENDENTE`; após o prazo de arrependimento/entrega vira `DISPONIVEL`; cancelamento/reembolso gera `ESTORNO`; pagamento gera `REPASSE`.
 - O extrato é um **ledger somente de inserção**: saldo é derivado, nunca editado. Repasse ≤ saldo disponível.
+
+### Arquivos (`FileStorage`)
+
+- Porta em `src/shared/storage` (usada por mais de um módulo). Adapter **R2** pela API S3 (path-style, região `auto`) via `fetch`, sem SDK: a assinatura SigV4 por query string está em `sigv4.ts`, conferida com o exemplo oficial da AWS. O servidor também fala com o R2 por URL assinada curta (HEAD, leitura parcial, DELETE).
+- Upload **direto do navegador**: o servidor assina um `PUT` (10 min) com `content-type` e `content-length` na assinatura, então o arquivo não passa pelo nosso servidor e não pode ter outro tamanho ou tipo. O R2 não aceita upload por POST com política, por isso o tamanho vai na assinatura. Download e prévia por `GET` assinado (5 min); com nome, vira anexo.
+- Depois do upload, o arquivo é conferido **pelo conteúdo** (256 KB iniciais): `detectFileKind` (PNG, PDF, SVG pelos magic bytes) e as dimensões (`pngInfo` do IHDR, `svgSize` do `viewBox`/`width`×`height`, `pdfPageSize` do primeiro `/MediaBox`). Recusado, é apagado.
+- Arte (módulo `curation`, `inspectArtworkUpload(actor, key, format)`): PNG, PDF ou SVG, até 50 MB, na proporção da arte-mestre do formato com sangria (±1%: `matchesFormat`); PNG com a resolução da arte-mestre (1465 × 1465 px no quadrado, 1111 × 1465 no retrato; PDF e SVG são vetoriais, só a proporção). PDF sem `/MediaBox` legível é recusado com orientação. Chave `artes/<userId>/<uuid>.<ext>`: só o dono confirma. Só envia quem tem o cadastro de artista completo (`canSubmitArtwork`).
+- Sem `R2_ACCOUNT_ID` fora de produção (ou com `FILE_STORAGE=local`, usado no E2E e recusado com `VERCEL_ENV=production`), os arquivos ficam em disco (`LOCAL_STORAGE_DIR`, padrão `.storage`) e o navegador usa `/api/storage/<chave>` com URL assinada por HMAC, no mesmo formato do R2. Em produção o R2 é obrigatório.
+- R2: bucket privado; token com Object Read & Write só nele; CORS do bucket com `AllowedOrigins` = domínio do site, `AllowedMethods` = `PUT`, `GET` e `AllowedHeaders` = `content-type`. Variáveis `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
+
+### Cadastro do artista (módulo `creator`)
+
+- O papel `ARTISTA` é concedido pela equipe (`identity:grant` por enquanto; `/adm/artistas` na Sprint 7). Com ele a pessoa entra na `/creatorzone`, mas só envia artes depois do **cadastro** (`/creatorzone/cadastro`): nome artístico, CPF ou CNPJ, chave Pix (CPF, CNPJ, e-mail, celular ou aleatória, normalizada como o Banco Central registra) e aceite do termo de parceria.
+- `artist_profiles` (um por conta, referência ao usuário só por id): sem linha = cadastro pendente; `status` ATIVO ou SUSPENSO. O slug nasce do nome artístico e não muda ao renomear. Comissão padrão 20% (`commission_bps`).
+- CPF/CNPJ e chave Pix ficam em `document_enc` e `pix_key_enc` (`src/shared/crypto.ts`: AES-256-GCM com `DATA_ENCRYPTION_KEY`, dado associado `artist_profiles:<id>:<coluna>`, então o cifrado copiado para outra linha não abre). A tela e a auditoria só mostram o valor mascarado (`•••.•••.247-25`). Trocar os dados de repasse pede os dois de novo e o aceite do termo.
+- Termo de parceria versionado em `creator/domain/terms.ts` (`PARTNERSHIP_TERMS_VERSION`): mudou o texto, nova versão, e a `/creatorzone` pede o aceite de novo. Cadastro e troca de repasse vão para `audit_logs` (`creator.cadastro_concluido`, `creator.dados_repasse_alterados`).
+- Perfil público (`/creatorzone/perfil`): nome, bio (até 1000), foto (`https://` ou caminho do site até o `FileStorage`), Instagram e TikTok (só o usuário) e site (`https://`).
+- **Artistas Parceiros** (`/clientzone/artistas` e `/clientzone/artistas/[slug]`, públicas): só artistas ATIVOS com ao menos um produto à venda, publicação mais recente primeiro (`listArtistsInStore` do catalog + `getPublicArtists` do creator, compostos em `app/_lib/partner-artists.ts`). A página do artista mostra foto (ou inicial), nome, bio, redes e os adesivos à venda; o perfil público nunca traz documento, chave Pix ou comissão. Artista SUSPENSO sai das páginas (404). O produto mostra "Arte de <artista>" com link, e a vitrine tem a seção "Artistas Parceiros".
+- CNPJ alfanumérico (Receita, desde julho de 2026) aceito em `src/shared/documents.ts`, também no remetente das etiquetas.
 
 ### Conta e identidade
 
@@ -403,8 +433,8 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Zod em toda entrada; preço sempre calculado no servidor; CSRF nativo das Server Actions; cabeçalhos CSP, HSTS e `X-Content-Type-Options`; rate limit em login, cadastro, cupom e webhooks.
 - Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; bloqueio progressivo após falhas de login.
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (cliente não vê pedido de outro).
-- Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação.
-- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco.
+- Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação (R2; no armazenamento local de dev, com `Content-Security-Policy: sandbox`).
+- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`), com chave fora do banco (`DATA_ENCRYPTION_KEY`, ver [Cadastro do artista](#cadastro-do-artista-módulo-creator)).
 - Pedidos e ledger nunca são apagados; na exclusão de conta (LGPD) o usuário é anonimizado.
 - Toda ação administrativa gravada em `audit_logs` (imutável), consultada em `/adm/auditoria` (só ADMIN): mais recentes primeiro, 50 por página, filtro por área (prefixo da ação) e busca pelo id do registro ou trecho da ação; mostra autor (nome e e-mail, "Sistema" sem autor) e o antes/depois.
 - LGPD: consentimento de marketing separado, exportação e exclusão de dados pela conta, políticas de privacidade e cookies.
@@ -531,14 +561,14 @@ Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notifi
 
 Objetivo: artista envia arte e a vê publicada.
 
-- [ ] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
-- [ ] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
-- [ ] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
-- [ ] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
-- [ ] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
-- [ ] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
-- [ ] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
-- [ ] E2E: submissão → curadoria → publicação
+- [x] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
+- [x] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
+- [x] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
+- [x] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
+- [x] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
+- [x] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
+- [x] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
+- [x] E2E: submissão → curadoria → publicação
 
 Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele após aprovação.
 
@@ -587,7 +617,7 @@ Toda tarefa, em qualquer sprint:
 
 A cada implementação que crie ou altere telas, meça as Web Vitals com o Chrome DevTools MCP antes de abrir o PR.
 
-1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela PAYMENT_GATEWAY=simulado npx next start -p 3001` (com `npm run worker` ao lado para telas que dependem da fila, como o pedido pago).
+1. Meça o build de produção, nunca o `npm run dev` (a compilação sob demanda distorce LCP e TTFB): `npm run build` e `BETTER_AUTH_URL=http://localhost:3001 MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela PAYMENT_GATEWAY=simulado FILE_STORAGE=local npx next start -p 3001` (com `npm run worker` ao lado para telas que dependem da fila, como o pedido pago).
 2. Abra a tela em contexto isolado e emule celular: viewport `412x915x2.625,mobile,touch`, rede **Slow 4G** e CPU **4x**.
 3. Rode `performance_start_trace` com cache limpo para ver LCP, CLS e os insights (causas de deslocamento, fases do LCP).
 4. Para cada tela, recarregue com `ignoreCache` e rode `evaluate_script` com `sourcePath: scripts/web-vitals.js` (TTFB, FCP, LCP, CLS e o elemento do LCP).

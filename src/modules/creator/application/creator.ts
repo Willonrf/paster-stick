@@ -1,0 +1,210 @@
+import { randomUUID } from "node:crypto";
+import type { EntityManager } from "typeorm";
+import { authorize, type CurrentUser } from "@/modules/identity";
+import { slugify, uniqueSlug } from "@/shared/slug";
+import { CreatorError } from "../domain/errors";
+import {
+  maskDocument,
+  maskPixKey,
+  parseDocument,
+  parsePixKey,
+  type PixKeyType,
+} from "../domain/payout";
+import {
+  DEFAULT_COMMISSION_BPS,
+  hasCurrentTerms,
+  parseDisplayName,
+  parsePublicProfile,
+  type ArtistProfile,
+  type PublicProfileInput,
+} from "../domain/profile";
+import { PARTNERSHIP_TERMS_VERSION } from "../domain/terms";
+import type {
+  ArtistRepository,
+  FieldCipher,
+  RecordAuditLog,
+  StoredArtist,
+} from "./ports";
+
+/** Perfil para o próprio artista: dados de repasse só mascarados. */
+export interface MyArtistProfile extends ArtistProfile {
+  maskedDocument: string;
+  maskedPixKey: string;
+  termsCurrent: boolean;
+}
+
+export interface OnboardInput {
+  /** Só no primeiro cadastro; depois muda no perfil. */
+  displayName?: string;
+  document: string;
+  pixKeyType: PixKeyType;
+  pixKey: string;
+  acceptTerms: boolean;
+}
+
+/** O AAD amarra o cifrado à linha e à coluna (src/shared/crypto.ts). */
+const context = (id: string, column: "document" | "pix_key") =>
+  `artist_profiles:${id}:${column}`;
+
+export function makeCreator(deps: {
+  repository: ArtistRepository;
+  cipher: () => FieldCipher;
+  recordAuditLog: RecordAuditLog;
+  read: () => Promise<EntityManager>;
+  write: <T>(run: (manager: EntityManager) => Promise<T>) => Promise<T>;
+  now?: () => Date;
+}) {
+  const { repository, recordAuditLog, read, write } = deps;
+  const now = deps.now ?? (() => new Date());
+
+  const masked = (artist: StoredArtist) => {
+    const cipher = deps.cipher();
+    return {
+      document: maskDocument({
+        kind: artist.documentKind,
+        value: cipher.decrypt(
+          artist.documentEnc,
+          context(artist.id, "document"),
+        ),
+      }),
+      pixKey: maskPixKey({
+        type: artist.pixKeyType,
+        value: cipher.decrypt(artist.pixKeyEnc, context(artist.id, "pix_key")),
+      }),
+    };
+  };
+
+  const view = (artist: StoredArtist): MyArtistProfile => {
+    const { document, pixKey } = masked(artist);
+    const profile: Partial<StoredArtist> = { ...artist };
+    delete profile.documentEnc;
+    delete profile.pixKeyEnc;
+    return {
+      ...(profile as ArtistProfile),
+      maskedDocument: document,
+      maskedPixKey: pixKey,
+      termsCurrent: hasCurrentTerms(artist),
+    };
+  };
+
+  return {
+    /**
+     * Pode enviar artes? Cadastro feito, termo na versão atual e perfil
+     * ativo. Não decifra nada (uso de outros módulos).
+     */
+    async canSubmit(actor: CurrentUser): Promise<boolean> {
+      authorize(actor, "creatorzone");
+      const artist = await repository.findByUser(await read(), actor.id);
+      return (
+        artist !== null && artist.status === "ATIVO" && hasCurrentTerms(artist)
+      );
+    },
+
+    /** Perfil do artista logado; null = ainda não fez o cadastro. */
+    async mine(actor: CurrentUser): Promise<MyArtistProfile | null> {
+      authorize(actor, "creatorzone");
+      const artist = await repository.findByUser(await read(), actor.id);
+      return artist ? view(artist) : null;
+    },
+
+    /**
+     * Cadastro (primeira vez) ou troca dos dados de repasse, sempre com o
+     * aceite do termo na versão atual. Documento e chave Pix vão cifrados.
+     */
+    async onboard(actor: CurrentUser, input: OnboardInput) {
+      authorize(actor, "creatorzone");
+      if (!input.acceptTerms) {
+        throw new CreatorError("Leia e aceite o termo de parceria.");
+      }
+      const document = parseDocument(input.document);
+      const pixKey = parsePixKey(input.pixKeyType, input.pixKey);
+      const cipher = deps.cipher();
+      const at = now();
+
+      return write(async (manager) => {
+        const existing = await repository.findByUser(manager, actor.id, true);
+        const id = existing?.id ?? randomUUID();
+        const payout = {
+          documentKind: document.kind,
+          documentEnc: cipher.encrypt(document.value, context(id, "document")),
+          pixKeyType: pixKey.type,
+          pixKeyEnc: cipher.encrypt(pixKey.value, context(id, "pix_key")),
+          termsVersion: PARTNERSHIP_TERMS_VERSION,
+          termsAcceptedAt: at,
+        };
+        // Na auditoria, só o que o artista vê: nunca o valor completo
+        const after = {
+          document: maskDocument(document),
+          pixKeyType: pixKey.type,
+          pixKey: maskPixKey(pixKey),
+          termsVersion: PARTNERSHIP_TERMS_VERSION,
+        };
+
+        if (existing) {
+          const before = masked(existing);
+          await repository.updatePayout(manager, id, payout);
+          await recordAuditLog(manager, {
+            actorId: actor.id,
+            action: "creator.dados_repasse_alterados",
+            entityType: "artist_profile",
+            entityId: id,
+            before: {
+              document: before.document,
+              pixKeyType: existing.pixKeyType,
+              pixKey: before.pixKey,
+              termsVersion: existing.termsVersion,
+            },
+            after,
+          });
+          return view({ ...existing, ...payout });
+        }
+
+        const displayName = parseDisplayName(input.displayName ?? "");
+        const slug = await uniqueSlug(slugify(displayName) || "artista", (s) =>
+          repository.slugTaken(manager, s),
+        );
+        const artist: StoredArtist = {
+          id,
+          userId: actor.id,
+          slug,
+          displayName,
+          bio: null,
+          avatarUrl: null,
+          socialLinks: {},
+          commissionBps: DEFAULT_COMMISSION_BPS,
+          status: "ATIVO",
+          ...payout,
+        };
+        if (!(await repository.insert(manager, artist))) {
+          throw new CreatorError(
+            "Seu cadastro já foi enviado. Recarregue a página.",
+          );
+        }
+        await recordAuditLog(manager, {
+          actorId: actor.id,
+          action: "creator.cadastro_concluido",
+          entityType: "artist_profile",
+          entityId: id,
+          after: { slug, displayName, ...after },
+        });
+        return view(artist);
+      });
+    },
+
+    /** Dados públicos (nome, bio, foto, redes); exige o cadastro feito. */
+    async updateProfile(actor: CurrentUser, input: PublicProfileInput) {
+      authorize(actor, "creatorzone");
+      const fields = parsePublicProfile(input);
+      return write(async (manager) => {
+        const artist = await repository.findByUser(manager, actor.id, true);
+        if (!artist) {
+          throw new CreatorError(
+            "Complete o cadastro antes de editar o perfil.",
+          );
+        }
+        await repository.updatePublic(manager, artist.id, fields);
+        return { ...artist, ...fields };
+      });
+    },
+  };
+}

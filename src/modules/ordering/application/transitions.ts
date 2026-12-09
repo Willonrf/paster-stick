@@ -9,7 +9,7 @@ import {
   PEDIDO_PAGO,
   PEDIDO_STATUS_ALTERADO,
   type PedidoCanceladoV1,
-  type PedidoFaturadoV1,
+  type PedidoFaturadoV2,
   type PedidoPagoV1,
   type PedidoStatusAlteradoV1,
 } from "../events";
@@ -77,7 +77,7 @@ export async function changeStatus(
   }
   if (to === "FATURADO") {
     if (!updated.invoice) throw new OrderError("Nota fiscal não informada.");
-    const invoiced: PedidoFaturadoV1 = {
+    const invoiced: PedidoFaturadoV2 = {
       orderId: order.id,
       number: order.number,
       customerId: order.customerId,
@@ -86,6 +86,7 @@ export async function changeStatus(
         sku: item.sku,
         productId: item.productId,
         productName: item.productName,
+        format: item.format,
         size: item.size,
         material: item.material,
         quantity: item.quantity,
@@ -96,7 +97,7 @@ export async function changeStatus(
     };
     events.push({
       type: PEDIDO_FATURADO,
-      version: 1,
+      version: 2,
       aggregateId: order.id,
       payload: invoiced,
     });

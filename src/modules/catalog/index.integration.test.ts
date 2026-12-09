@@ -11,6 +11,7 @@ import {
   getCatalogSettings,
   getProduct,
   getProductForAdmin,
+  getVariantsBySku,
   getShowcase,
   listCategories,
   listStoreCategories,
@@ -52,6 +53,7 @@ describe("API pública de catalog", () => {
       description: "",
       categoryId: category.id,
       imageUrl: "/adesivos/pizza.png",
+      format: "QUADRADO" as const,
       featured: true,
       variants: [
         {
@@ -63,7 +65,11 @@ describe("API pública de catalog", () => {
       ],
     };
     const id = await createProduct(admin, input);
-    await updateProduct(admin, id, { ...input, description: "Feliz!" });
+    await updateProduct(admin, id, {
+      ...input,
+      description: "Feliz!",
+      format: "RETANGULAR_RETRATO",
+    });
     await publishProduct(admin, id);
 
     expect((await getShowcase()).featured.map((p) => p.slug)).toEqual([
@@ -75,12 +81,16 @@ describe("API pública de catalog", () => {
     expect(await getProduct("pizza-sorridente")).toMatchObject({
       description: "Feliz!",
       imageUrl: "/adesivos/pizza.png",
+      format: "RETANGULAR_RETRATO",
       leadTime: "Produção em até 5 dias úteis",
     });
     expect(await listCategories()).toHaveLength(1);
     expect(await listStoreCategories()).toHaveLength(1);
     expect((await listProductsForAdmin(admin))[0].status).toBe("PUBLICADO");
     expect((await getProductForAdmin(admin, id))?.featured).toBe(true);
+    expect(await getVariantsBySku(["PS-PIZZA-SORRIDENTE-8x8-VB"])).toEqual([
+      expect.objectContaining({ format: "RETANGULAR_RETRATO", size: "8x8" }),
+    ]);
 
     await unpublishProduct(admin, id);
     expect(await getProduct("pizza-sorridente")).toBeNull();

@@ -16,4 +16,13 @@ describe("documentos", () => {
     expect(isValidCnpj("00000000000000")).toBe(false);
     expect(isValidCnpj("1122233300018")).toBe(false);
   });
+
+  it("aceita o CNPJ alfanumérico (exemplo da Receita)", () => {
+    expect(isValidCnpj("12.ABC.345/01DE-35")).toBe(true);
+    expect(isValidCnpj("12abc34501de35")).toBe(true);
+    expect(isValidCnpj("12.ABC.345/01DE-36")).toBe(false);
+    // Os dois verificadores são sempre dígitos
+    expect(isValidCnpj("12.ABC.345/01DE-3A")).toBe(false);
+    expect(isValidCnpj("AAAAAAAAAAAAAA")).toBe(false);
+  });
 });

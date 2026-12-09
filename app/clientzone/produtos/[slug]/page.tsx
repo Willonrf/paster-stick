@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import {
   MATERIAL_LABELS,
-  SIZE_LABELS,
   getProduct as loadProduct,
+  variantDimensions,
 } from "@/modules/catalog";
+import { getPublicArtists } from "@/modules/creator";
 import { formatBRL } from "@/shared/money";
 import { Badges, ProductArt } from "../../../_components/product-card";
 import { lastPostalCode } from "../../../_lib/cart";
@@ -41,6 +42,9 @@ export default async function ProductPage({
 }: PageProps<"/clientzone/produtos/[slug]">) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
+  const [artist] = product.artistId
+    ? await getPublicArtists([product.artistId])
+    : [];
 
   const prices = product.variants.map((v) => v.priceCents);
   // Dados estruturados para buscadores (schema.org/Product)
@@ -93,6 +97,14 @@ export default async function ProductPage({
         </nav>
         <Badges badges={product.badges} />
         <h1>{product.name}</h1>
+        {artist && (
+          <p className="product-artist">
+            Arte de{" "}
+            <Link href={`/clientzone/artistas/${artist.slug}`}>
+              {artist.displayName}
+            </Link>
+          </p>
+        )}
         <p className="product-price-lg">
           <span className="product-meta">a partir de </span>
           {formatBRL(product.priceFromCents)}
@@ -104,7 +116,7 @@ export default async function ProductPage({
             <caption>Tamanhos, materiais e preços</caption>
             <thead>
               <tr>
-                <th scope="col">Tamanho</th>
+                <th scope="col">Medidas</th>
                 <th scope="col">Material</th>
                 <th scope="col" className="num">
                   Preço
@@ -114,7 +126,7 @@ export default async function ProductPage({
             <tbody>
               {product.variants.map((v) => (
                 <tr key={v.sku}>
-                  <td>{SIZE_LABELS[v.size]}</td>
+                  <td>{variantDimensions(product.format, v.size)}</td>
                   <td>{MATERIAL_LABELS[v.material]}</td>
                   <td className="num">{formatBRL(v.priceCents)}</td>
                 </tr>
@@ -126,7 +138,7 @@ export default async function ProductPage({
         <BuyBox
           options={product.variants.map((v) => ({
             sku: v.sku,
-            label: `${SIZE_LABELS[v.size]} · ${MATERIAL_LABELS[v.material]}`,
+            label: `${variantDimensions(product.format, v.size)} · ${MATERIAL_LABELS[v.material]}`,
             priceCents: v.priceCents,
           }))}
           postalCode={await lastPostalCode()}

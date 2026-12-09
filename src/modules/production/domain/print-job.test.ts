@@ -18,6 +18,7 @@ const job = (overrides: Partial<PrintJob> = {}): PrintJob => ({
   orderNumber: 1001,
   sku: "PS-PIZZA-8-VB",
   productName: "Pizza",
+  format: "QUADRADO",
   size: "8",
   material: "VINIL_BRILHO",
   quantity: 10,

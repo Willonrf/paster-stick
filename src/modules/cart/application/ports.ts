@@ -37,6 +37,8 @@ export interface CartVariant {
   slug: string;
   name: string;
   imageUrl: string | null;
+  /** Formato do produto (N6): com o tamanho, dá as medidas reais. */
+  format: string;
   size: string;
   material: string;
   priceCents: Cents;

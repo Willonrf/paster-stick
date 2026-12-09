@@ -142,6 +142,7 @@ beforeAll(async () => {
     description: "",
     categoryId: null,
     imageUrl: null,
+    format: "REDONDO",
     featured: false,
     variants: [
       { size: "8x8", material: "VINIL_BRILHO", priceCents: 1000, active: true },
@@ -203,6 +204,7 @@ describe("compra com Pix", () => {
         sku: SKU,
         productId,
         productName: "Pipoca",
+        format: "REDONDO",
         unitPriceCents: 1000,
         quantity: 10,
         discountCents: 1500,
@@ -664,13 +666,17 @@ describe("operação no /adm", () => {
       reason: `NF-e nº ${invoice.number}`,
     });
     const [event] = await db.query(
-      `SELECT payload FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
+      `SELECT version, payload FROM outbox_events WHERE type = 'pedido.faturado' AND aggregate_id = $1`,
       [order.id],
     );
+    // v2: o item leva o formato do produto (N6)
+    expect(event.version).toBe(2);
     expect(event.payload).toMatchObject({
       orderId: order.id,
       invoiceNumber: invoice.number,
-      items: [expect.objectContaining({ sku: SKU, quantity: 10 })],
+      items: [
+        expect.objectContaining({ sku: SKU, quantity: 10, format: "REDONDO" }),
+      ],
     });
     const [audit] = await db.query(
       `SELECT actor_id, after FROM audit_logs WHERE action = 'ordering.nota_fiscal_registrada' AND entity_id = $1`,
@@ -763,6 +769,7 @@ describe("produção", () => {
         sku: SKU,
         quantity: 10,
         stage: "NA_FILA",
+        format: "REDONDO",
         size: "8x8",
         material: "VINIL_BRILHO",
       }),
@@ -1369,5 +1376,45 @@ describe("cancelamento e reembolso (saga de compensação)", () => {
     expect(sentTo(sol.email)).toContain(
       `Pedido #${paid.number}: pedido reembolsado`,
     );
+  });
+});
+
+describe("comissão do artista (N2)", () => {
+  it("o item grava o artista e a comissão vigente na venda", async () => {
+    const artistId = randomUUID();
+    await db.query(`UPDATE products SET artist_id = $1 WHERE id = $2`, [
+      artistId,
+      productId,
+    ]);
+    try {
+      // Sem perfil (não deveria acontecer): vale a comissão padrão
+      let order = await checkout(user("bia"));
+      expect(order.items[0]).toMatchObject({ artistId, commissionBps: 2000 });
+
+      await db.query(
+        `INSERT INTO artist_profiles (id, user_id, slug, display_name, commission_bps, document_kind, document_enc, pix_key_type, pix_key_enc, terms_version, terms_accepted_at)
+         VALUES ($1, $2, 'bia-arte', 'Bia Arte', 1500, 'CPF', 'x', 'EMAIL', 'x', 'v1', now())`,
+        [randomUUID(), artistId],
+      );
+      order = await checkout(user("caio"));
+      expect(order.items[0]).toMatchObject({ artistId, commissionBps: 1500 });
+      const [row] = await db.query(
+        `SELECT artist_id, commission_bps FROM order_items WHERE order_id = $1`,
+        [order.id],
+      );
+      expect(row).toEqual({ artist_id: artistId, commission_bps: 1500 });
+    } finally {
+      await db.query(`UPDATE products SET artist_id = NULL WHERE id = $1`, [
+        productId,
+      ]);
+    }
+  });
+
+  it("produto da casa fica sem artista", async () => {
+    const order = await checkout(user("davi"));
+    expect(order.items[0]).toMatchObject({
+      artistId: null,
+      commissionBps: null,
+    });
   });
 });

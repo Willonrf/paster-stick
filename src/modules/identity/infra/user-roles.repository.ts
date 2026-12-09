@@ -38,6 +38,12 @@ export const sqlUserRolesRepository: UserRolesRepository = {
       );
     return new Map(rows.map((r) => [r.id, { name: r.name, email: r.email }]));
   },
+  async findByRole(manager, role) {
+    return manager.query(
+      "SELECT id, name, email FROM users WHERE roles ? $1 ORDER BY created_at",
+      [role],
+    );
+  },
   async setRoles(manager, userId, roles) {
     await manager.query(
       "UPDATE users SET roles = $1::jsonb, updated_at = now() WHERE id = $2",

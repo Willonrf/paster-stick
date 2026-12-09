@@ -1,6 +1,7 @@
 import type { DataSource, EntityManager } from "typeorm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { recordAuditLog } from "@/modules/audit";
+import { outboxEventBus } from "@/shared/events";
 import type { CurrentUser } from "@/modules/identity";
 import { openTestDatabase } from "../../../tests/support/database";
 import { makeCatalogAdmin } from "./application/admin";
@@ -24,6 +25,7 @@ let ranked: string[] = [];
 const catalog = makeCatalogAdmin({
   repository,
   recordAuditLog,
+  events: outboxEventBus,
   now: () => now,
 });
 const queries = makeCatalogQueries({
@@ -53,6 +55,7 @@ const input = (overrides: Partial<ProductInput> = {}): ProductInput => ({
   description: "Um gato flutuando no espaço.",
   categoryId: null,
   imageUrl: null,
+  format: "QUADRADO",
   featured: false,
   variants: [variant("5x5", "VINIL_FOSCO", 790)],
   ...overrides,

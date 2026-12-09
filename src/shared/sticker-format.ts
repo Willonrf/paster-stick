@@ -1,0 +1,81 @@
+/**
+ * Formatos do adesivo (N6). O tamanho do catálogo (5, 8 ou 12 cm) é o lado
+ * maior; o formato define o outro lado e a proporção que a arte respeita.
+ */
+export const FORMATS = [
+  "QUADRADO",
+  "RETANGULAR_RETRATO",
+  "RETANGULAR_PAISAGEM",
+  "REDONDO",
+] as const;
+export type StickerFormat = (typeof FORMATS)[number];
+
+export const FORMAT_LABELS: Record<StickerFormat, string> = {
+  QUADRADO: "Quadrado",
+  RETANGULAR_RETRATO: "Retangular (retrato)",
+  RETANGULAR_PAISAGEM: "Retangular (paisagem)",
+  REDONDO: "Redondo",
+};
+
+export const isStickerFormat = (value: unknown): value is StickerFormat =>
+  FORMATS.includes(value as StickerFormat);
+
+/** Proporção largura : altura do formato (3:4 no retrato, 4:3 na paisagem). */
+const RATIO: Record<StickerFormat, [number, number]> = {
+  QUADRADO: [1, 1],
+  RETANGULAR_RETRATO: [3, 4],
+  RETANGULAR_PAISAGEM: [4, 3],
+  REDONDO: [1, 1],
+};
+
+/** Medidas reais em milímetros para o lado maior `longSideMm`. */
+export function dimensionsMm(format: StickerFormat, longSideMm: number) {
+  const [w, h] = RATIO[format];
+  const unit = longSideMm / Math.max(w, h);
+  return { width: w * unit, height: h * unit };
+}
+
+const cm = (mm: number) =>
+  (mm / 10).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+
+/** "8 × 8 cm", "6 × 8 cm", "8 × 6 cm" ou "⌀ 8 cm". */
+export function dimensionsLabel(format: StickerFormat, longSideMm: number) {
+  if (format === "REDONDO") return `⌀ ${cm(longSideMm)} cm`;
+  const { width, height } = dimensionsMm(format, longSideMm);
+  return `${cm(width)} × ${cm(height)} cm`;
+}
+
+/** Sangria por lado da arte (corte sem filete branco). */
+export const BLEED_MM = 2;
+/** Resolução de impressão. */
+export const PRINT_DPI = 300;
+/** Maior tamanho oferecido: a arte-mestre é feita para ele. */
+export const LARGEST_SIZE_MM = 120;
+/** Diferença aceita entre a proporção da arte e a do formato. */
+export const RATIO_TOLERANCE = 0.01;
+
+/** Pixels para `mm` milímetros em 300 dpi, arredondado para cima. */
+export const pixelsFor = (mm: number) => Math.ceil((mm / 25.4) * PRINT_DPI);
+
+/**
+ * Arte-mestre do formato: o maior tamanho mais a sangria, com a resolução
+ * mínima em pixels (ex.: 1465 × 1465 no quadrado, 1111 × 1465 no retrato).
+ */
+export function masterArtwork(format: StickerFormat) {
+  const { width, height } = dimensionsMm(format, LARGEST_SIZE_MM);
+  const mm = { width: width + 2 * BLEED_MM, height: height + 2 * BLEED_MM };
+  return {
+    mm,
+    px: { width: pixelsFor(mm.width), height: pixelsFor(mm.height) },
+    ratio: mm.width / mm.height,
+  };
+}
+
+/** A proporção largura/altura bate com a da arte-mestre (tolerância de 1%)? */
+export function matchesFormat(
+  format: StickerFormat,
+  size: { width: number; height: number },
+) {
+  const expected = masterArtwork(format).ratio;
+  return Math.abs(size.width / size.height / expected - 1) <= RATIO_TOLERANCE;
+}

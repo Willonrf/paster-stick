@@ -8,6 +8,7 @@ export interface PrintJobRow {
   position: number;
   sku: string;
   productName: string;
+  format: string;
   size: string;
   material: string;
   quantity: number;
@@ -44,6 +45,8 @@ export const PrintJobSchema = new EntitySchema<PrintJobRow>({
     position: { type: "smallint" },
     sku: { type: "text" },
     productName: { type: "text", name: "product_name" },
+    // Trabalhos anteriores ao formato (N6) eram todos quadrados
+    format: { type: "text", default: "QUADRADO" },
     size: { type: "text" },
     material: { type: "text" },
     quantity: { type: "integer" },

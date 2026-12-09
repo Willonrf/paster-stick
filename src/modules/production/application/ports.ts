@@ -9,6 +9,7 @@ export type NewPrintJob = Pick<
   | "orderNumber"
   | "sku"
   | "productName"
+  | "format"
   | "size"
   | "material"
   | "quantity"

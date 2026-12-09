@@ -10,7 +10,12 @@ export default async function CreatorLayout({
       <AreaHeader
         user={user}
         area="creatorzone"
-        links={[{ href: "/creatorzone", label: "Início" }]}
+        links={[
+          { href: "/creatorzone", label: "Início" },
+          { href: "/creatorzone/artes", label: "Minhas artes" },
+          { href: "/creatorzone/perfil", label: "Perfil" },
+          { href: "/creatorzone/cadastro", label: "Repasse e termo" },
+        ]}
       />
       <main className="area-main">{children}</main>
     </>

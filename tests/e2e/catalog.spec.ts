@@ -39,17 +39,19 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   await page.getByLabel("Nome").fill(name);
   await page.getByLabel("Descrição").fill("Um gato flutuando entre planetas.");
   await page.getByLabel("Categoria").selectOption({ label: category });
+  await page.getByLabel("Formato").selectOption("Retangular (retrato)");
   await page.getByLabel("Mostrar nos destaques da loja").check();
-  await page.getByLabel("Preço 5 × 5 cm, Vinil fosco").fill("7,90");
-  await page.getByLabel("Preço 8 × 8 cm, Holográfico").fill("14,90");
+  await page.getByLabel("Preço 5 cm, Vinil fosco").fill("7,90");
+  await page.getByLabel("Preço 8 cm, Holográfico").fill("14,90");
   // erro de validação mantém o que foi digitado
-  await page.getByLabel("Preço 12 × 12 cm, Vinil brilho").fill("abc");
+  await page.getByLabel("Preço 12 cm, Vinil brilho").fill("abc");
   await page.getByRole("button", { name: "Criar produto" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Preço inválido em 12 × 12 cm, Vinil brilho",
+    "Preço inválido em 12 cm, Vinil brilho",
   );
   await expect(page.getByLabel("Nome")).toHaveValue(name);
-  await page.getByLabel("Preço 12 × 12 cm, Vinil brilho").fill("");
+  await expect(page.getByLabel("Formato")).toHaveValue("RETANGULAR_RETRATO");
+  await page.getByLabel("Preço 12 cm, Vinil brilho").fill("");
   await page.getByRole("button", { name: "Criar produto" }).click();
 
   await expect(page).toHaveURL(/\/adm\/catalogo\/[0-9a-f-]+\?criado=1$/);
@@ -89,7 +91,7 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   await expect(
     page.getByRole("link", { name: new RegExp(name) }),
   ).toContainText("R$ 14,90");
-  await page.getByLabel("Tamanho").selectOption("12 × 12 cm");
+  await page.getByLabel("Tamanho").selectOption("12 cm");
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect(
     page.getByText("Nenhum adesivo com esses filtros."),
@@ -104,7 +106,9 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
     name: "Tamanhos, materiais e preços",
   });
   await expect(prices.getByRole("row")).toHaveCount(3);
-  await expect(prices).toContainText("8 × 8 cmHolográficoR$ 14,90");
+  // retangular em retrato: o tamanho é o lado maior
+  await expect(prices).toContainText("6 × 8 cmHolográficoR$ 14,90");
+  await expect(prices).toContainText("3,75 × 5 cmVinil foscoR$ 7,90");
   await expect(
     page.getByText(/Produção em (até \d+ dias úteis|1 dia útil)/),
   ).toBeVisible();

@@ -16,6 +16,7 @@ const item = (overrides: Partial<OrderItem> = {}): OrderItem => ({
   sku: "PS-PIZZA-8x8-VB",
   productId: "00000000-0000-0000-0000-000000000001",
   productName: "Pizza",
+  format: "QUADRADO",
   size: "8x8",
   material: "VINIL_BRILHO",
   unitPriceCents: 1000,

@@ -37,6 +37,10 @@ export const getUserRegisteredAt = async (userId: string) =>
 export const getUserNames = async (userIds: string[]) =>
   sqlUserRolesRepository.findNames((await getDataSource()).manager, userIds);
 
+/** Contas com o papel, para avisos à equipe (ex.: arte enviada à curadoria). */
+export const listUsersWithRole = async (role: Role) =>
+  sqlUserRolesRepository.findByRole((await getDataSource()).manager, role);
+
 /** Handlers GET/POST de /api/auth/[...all]. */
 export const authRouteHandlers = {
   GET: (request: Request) => toNextJsHandler(getAuth()).GET(request),
