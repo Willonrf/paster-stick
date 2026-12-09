@@ -491,6 +491,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 - **Confiança**: pagamento seguro, CNPJ visível, política de troca clara, contador de vendidos.
 - **`/adm`** segue as heurísticas de Nielsen: status visível (linha do tempo), confirmação em transições irreversíveis, filtros e ações em lote.
 - **Artistas como protagonistas**: página por artista com história e rosto.
+- **Navegação da loja** (`StoreHeader`): menu (gaveta à esquerda, só no celular, com categorias, materiais e páginas institucionais), logo, busca sempre visível e ícones de conta e carrinho; no desktop, barra de categorias ("Principal"). Painéis laterais pelo `<Drawer>` (`<dialog>` com `showModal()`: foco preso, Esc e clique no fundo fecham, link dentro do painel fecha ao navegar); o gatilho é um link que funciona sem JavaScript. O "Entrar" do painel volta para a página atual (`proximo`). O checkout fica em `app/(compra)`, com cabeçalho reduzido (logo, "Compra segura", "Voltar ao carrinho") e o rodapé legal.
 
 ## SEO
 

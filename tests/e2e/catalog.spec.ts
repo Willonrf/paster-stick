@@ -183,19 +183,31 @@ test("cabeçalho da loja: navegação e entrada para quem não tem conta", async
   page,
 }) => {
   await page.goto("/manifesto");
-  await page.getByRole("link", { name: "Loja", exact: true }).click();
+  await page.getByRole("link", { name: "Paster Stick", exact: true }).click();
   await expect(page).toHaveURL("/");
-  const nav = page.getByRole("navigation", { name: "Principal" });
-  await expect(nav.getByRole("link", { name: "Loja" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await nav.getByRole("link", { name: "Adesivos" }).click();
+  if (test.info().project.name === "mobile") {
+    // no celular a navegação fica no painel do menu
+    await page.getByRole("link", { name: "Abrir o menu" }).click();
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    await expectNoSeriousA11yViolations(page);
+    await menu.getByRole("link", { name: "Todos os adesivos" }).click();
+    await expect(menu).toBeHidden();
+  } else {
+    const nav = page.getByRole("navigation", { name: "Principal" });
+    await expect(nav.getByRole("link", { name: "Loja" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await nav.getByRole("link", { name: "Adesivos" }).click();
+  }
   await expect(
     page.getByRole("heading", { name: "Adesivos", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Entrar" }).click();
-  await expect(page).toHaveURL("/entrar?proximo=%2F");
+  await page.getByRole("link", { name: "Entrar ou criar conta" }).click();
+  const account = page.getByRole("dialog", { name: "Entrar" });
+  await expectNoSeriousA11yViolations(page);
+  await account.getByRole("link", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL("/entrar?proximo=%2Fadesivos");
 });
 
 for (const path of ["/", "/adesivos"]) {

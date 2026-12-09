@@ -16,7 +16,7 @@ import {
   PostalCodeForm,
   QuantityForm,
   ShippingForm,
-} from "./cart-forms";
+} from "../../_components/cart-forms";
 
 export const metadata: Metadata = {
   title: "Carrinho | Paster Stick",

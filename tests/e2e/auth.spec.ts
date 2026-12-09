@@ -4,6 +4,7 @@ import {
   authenticator,
   setRoles,
   signIn,
+  signOut,
   signUp,
   uniqueEmail,
 } from "./support/accounts";
@@ -33,7 +34,7 @@ test("cliente cria conta e não acessa as áreas de artista e da equipe", async 
   }
 
   await page.getByRole("link", { name: "Ir para minha conta" }).click();
-  await page.getByRole("button", { name: "Sair" }).click();
+  await signOut(page);
   await expect(page).toHaveURL("/entrar");
   await page.goto("/conta");
   await expect(page).toHaveURL(/\/entrar\?proximo=/);
@@ -108,7 +109,7 @@ test("equipe precisa de 2FA para entrar no /adm", async ({ page }) => {
   ).toBeVisible();
 
   // próximo login pede o código
-  await page.getByRole("button", { name: "Sair" }).click();
+  await signOut(page);
   await signIn(page, email, "/adm");
   await expect(page).toHaveURL("/entrar/verificar?proximo=%2Fadm");
   await page.getByLabel("Código").fill("000000");

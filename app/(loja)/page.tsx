@@ -58,18 +58,6 @@ export default async function StorePage() {
           adesivo tem um artista de verdade por trás, impresso em vinil fosco,
           brilho ou holográfico.
         </p>
-        <form action="/adesivos" role="search" className="search">
-          <label htmlFor="busca" className="visually-hidden">
-            Buscar adesivos
-          </label>
-          <input
-            id="busca"
-            name="busca"
-            type="search"
-            placeholder="Buscar adesivos"
-          />
-          <button className="btn btn-outline">Buscar</button>
-        </form>
         {categories.length > 0 && (
           <nav aria-label="Categorias" className="chips">
             {categories.map((c) => (

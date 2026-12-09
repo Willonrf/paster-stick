@@ -9,7 +9,7 @@ import {
   placeOrderAction,
   type PostalCodeState,
 } from "../../_lib/checkout-actions";
-import { ShippingForm } from "../carrinho/cart-forms";
+import { ShippingForm } from "../../_components/cart-forms";
 
 const UFS = [
   "AC",
