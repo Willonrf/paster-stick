@@ -17,6 +17,9 @@ import {
   typeormShipmentRepository,
 } from "./infra/shipment.repository";
 import { typeormShippingSettings } from "./infra/shipping.repository";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("shipping");
 
 export { shippingSchemas } from "./infra/shipping.schema";
 export { ShippingError, ShippingUnavailableError } from "./domain/errors";
@@ -76,7 +79,7 @@ export async function lookupAddress(postalCode: string) {
   try {
     return await addressLookup.find(cep);
   } catch (error) {
-    console.error("Falha na busca de CEP", error);
+    log.error({ error }, "Falha na busca de CEP");
     return null;
   }
 }

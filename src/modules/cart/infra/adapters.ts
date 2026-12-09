@@ -6,6 +6,9 @@ import type {
   PricingPort,
   ShippingPort,
 } from "../application/ports";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("cart");
 
 // Funções embrulhadas (e não referências diretas): os módulos se carregam em
 // ciclo pelo registro de entidades, e a referência seria lida antes de existir.
@@ -35,7 +38,7 @@ export const shippingAdapter: ShippingPort = {
       if (error instanceof Error && error.name === "ShippingError") {
         return { ok: false, message: error.message };
       }
-      console.error("Falha na cotação de frete", error);
+      log.error({ error }, "Falha na cotação de frete");
       return {
         ok: false,
         message:

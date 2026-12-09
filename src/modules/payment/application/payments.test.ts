@@ -151,14 +151,10 @@ describe("sync (webhook)", () => {
     const { payments, find, repository } = setup({
       gp: gatewayPayment({ orderId: "diag-sandbox", method: "PIX" }),
     });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
     expect(await payments.sync("ORDTST01M99254VTQDYEY4AKY3BZFPQP")).toBeNull();
     // Nem consulta o banco: "diag-sandbox" não tem formato de id de pedido
     expect(find).not.toHaveBeenCalled();
     expect(repository.lockOrInsert).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("ignorado"));
-    warn.mockRestore();
   });
 });
 

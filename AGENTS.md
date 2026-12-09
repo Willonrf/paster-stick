@@ -436,7 +436,10 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 ## Segurança e conformidade
 
 - Dados de cartão nunca tocam o servidor (Bricks do Mercado Pago).
-- Zod em toda entrada; preço sempre calculado no servidor; CSRF nativo das Server Actions; cabeçalhos CSP, HSTS e `X-Content-Type-Options`; rate limit em login, cadastro, cupom e webhooks.
+- Zod em toda entrada; preço sempre calculado no servidor; CSRF nativo das Server Actions.
+- **Cabeçalhos** (`src/shared/http/security-headers.ts`, aplicados no `next.config.ts` a todas as respostas): CSP, HSTS (2 anos), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` e `Permissions-Policy`. A CSP fecha tudo em `'self'` e libera só o Mercado Pago (Brick, `security.js`, iframes), o R2 (upload direto) e o Sentry; scripts e estilos inline ficam liberados (o Next.js injeta os dados do RSC sem nonce nas páginas estáticas). Novo serviço no navegador = nova origem na CSP, senão ele é bloqueado em silêncio.
+- **Rate limit**: login e cadastro pelo Better Auth (tabela `rate_limits`); o resto por `rateLimit(nome, sujeito)` de `src/shared/rate-limit` (janela fixa em `rate_limit_counters`, upsert atômico, limpa pelo worker), por IP (`clientIp`): cupom (10 em 10 min), CEP e frete (40 em 10 min, cada consulta custa uma chamada externa), webhook de pagamento (300/min, antes da assinatura) e, por conta, exportação LGPD (5/h). Ligado só em produção; `AUTH_RATE_LIMIT=off` desliga os dois (E2E).
+- **OWASP ZAP baseline** no CI, depois do E2E, contra o build de produção já com dados; os alertas aceitos (e o motivo de cada um) ficam em `.zap/rules.tsv`, e qualquer aviso novo quebra o build.
 - Sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; bloqueio progressivo após falhas de login.
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (cliente não vê pedido de outro).
 - Uploads em bucket privado, URL assinada de curta duração, servidos fora do domínio da aplicação (R2; no armazenamento local de dev, com `Content-Security-Policy: sandbox`).
@@ -447,6 +450,12 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 - Políticas em `/clientzone/politicas/trocas|privacidade|cookies` (texto em `app/clientzone/politicas/[politica]/page.tsx`, com a data de atualização); só cookies necessários (sessão do Better Auth, `ps_cart`, `ps_cep`), sem banner de consentimento. O rodapé da loja mostra as políticas e a identificação da empresa (nome, CNPJ, endereço e e-mail) a partir do remetente do `/adm/frete`: sem ele cadastrado, o rodapé fica sem CNPJ.
 - CDC e Decreto 7.962/2013: CNPJ e endereço no rodapé, resumo do pedido antes da confirmação, confirmação imediata, canal de atendimento, direito de arrependimento.
 - Segredos apenas em variáveis de ambiente; `.env*` nunca commitado (manter `.env.example` atualizado); `npm audit` e Dependabot no CI.
+
+## Observabilidade
+
+- Logs estruturados (pino, JSON por linha) com `loggerFor("<módulo>")` de `src/shared/log.ts`, no Next.js e no worker; segredos e dados pessoais (senha, token, cookie, e-mail, documento, chave Pix) saem como `[omitido]`. Nada de `console.*` no servidor (exceção: o `Mailer` de console do desenvolvimento). `LOG_LEVEL` muda o nível; silencioso nos testes.
+- Erros de requisição (render, Server Action, rota) passam por `onRequestError` em `instrumentation.ts`: log + Sentry. Sentry só com `SENTRY_DSN` (servidor e worker, `@sentry/node`) e `NEXT_PUBLIC_SENTRY_DSN` (navegador, carregado depois da página por import dinâmico para não pesar na vitrine); sem tracing e sem dados pessoais.
+- Métricas da fila (`queueMetrics` de `src/shared/events`): prontos, em retry, dead letter, idade do pendente mais antigo e processados na última hora. O worker loga a cada minuto (aviso se houver dead letter) e responde `GET /metrics` em JSON na mesma porta do `/health`.
 
 ## Testes
 
@@ -587,7 +596,7 @@ Objetivo: MVP em produção.
 - [x] `/creatorzone`: vendas, extrato e repasses
 - [x] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [x] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
-- [ ] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`, ainda ausentes no `next.config.ts`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
+- [x] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
 - [ ] Bloqueio progressivo no login por senha, por conta (hoje só há o rate limit por janela, e só em produção; o 2FA já bloqueia sozinho)
 - [ ] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)
 - [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado

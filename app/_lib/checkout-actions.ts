@@ -15,7 +15,11 @@ import {
 } from "@/modules/shipping";
 import type { ActionState } from "../_components/action-form";
 import { cartOwner, rememberCart, rememberPostalCode } from "./cart";
+import { tooManyAttempts } from "./rate-limit";
 import { parseDeviceId } from "./device-id";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("checkout");
 
 export interface PostalCodeState extends ActionState {
   address?: FoundAddress | null;
@@ -28,6 +32,8 @@ export async function checkoutPostalCodeAction(
 ): Promise<PostalCodeState> {
   const cep = normalizePostalCode(String(form.get("postalCode") ?? ""));
   if (!cep) return { error: "Informe um CEP válido, com 8 dígitos." };
+  const limited = await tooManyAttempts("frete");
+  if (limited) return { error: limited };
   const owner = await cartOwner();
   const [cartId, address] = await Promise.all([
     setCartPostalCode(owner, cep),
@@ -103,7 +109,7 @@ export async function placeOrderAction(
     const deviceId = parseDeviceId(form.get("deviceId"));
     await payWithPix(user, orderId, deviceId).catch((error: unknown) => {
       pixFailed = true;
-      console.error("Falha ao gerar o Pix do pedido", orderId, error);
+      log.error({ error, orderId }, "Falha ao gerar o Pix do pedido");
     });
   }
   revalidatePath("/clientzone", "layout");

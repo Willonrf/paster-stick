@@ -13,6 +13,9 @@ import {
 } from "@/modules/payment";
 import type { ActionState } from "../_components/action-form";
 import { parseDeviceId } from "./device-id";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("payment");
 
 const orderId = z.uuid();
 
@@ -36,7 +39,7 @@ async function attempt(
     if (error instanceof Error && error.name === "PaymentError") {
       return { error: error.message };
     }
-    console.error("Falha no pagamento", error);
+    log.error({ error }, "Falha no pagamento");
     return {
       error: "Não foi possível falar com o meio de pagamento. Tente de novo.",
     };

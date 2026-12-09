@@ -1,0 +1,17 @@
+# OWASP ZAP baseline (CI): alertas aceitos, com o motivo. Qualquer outro WARN ou FAIL quebra o build.
+# 10019: o redirect 307 do proxy para /entrar não tem corpo
+10019	IGNORE	(Content-Type Header Missing)
+# 10031: parâmetro refletido em atributo é escapado pelo React
+10031	IGNORE	(User Controllable HTML Element Attribute)
+# 10049: páginas dinâmicas com sessão não devem ir para cache
+10049	IGNORE	(Non-Storable Content)
+# 10055: unsafe-inline (scripts do RSC sem nonce em páginas estáticas), *.mercadopago.com (Brick) e img https: (mockups por endereço)
+10055	IGNORE	(CSP)
+10109	IGNORE	(Modern Web Application)
+10111	IGNORE	(Authentication Request Identified)
+# 10202: Server Actions conferem a origem (CSRF nativo do Next.js), sem token no formulário
+10202	IGNORE	(Absence of Anti-CSRF Tokens)
+# 90003: scripts do Mercado Pago mudam sem versão; SRI os quebraria
+90003	IGNORE	(Sub Resource Integrity Attribute Missing)
+# 90004: COEP bloquearia os iframes do Mercado Pago
+90004	IGNORE	(Cross-Origin-Embedder-Policy Header Missing or Invalid)

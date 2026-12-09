@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { closeMyAccount, getCurrentUser } from "@/modules/identity";
 import type { ActionState } from "../_components/action-form";
+import { tooManyAttempts } from "./rate-limit";
 import { collectPersonalData } from "./personal-data";
 
 export interface ExportResult {
@@ -19,6 +20,8 @@ export interface ExportResult {
 export async function exportMyDataAction(): Promise<ExportResult> {
   const user = await getCurrentUser(await headers());
   if (!user) return { error: "Sua sessão expirou. Entre de novo." };
+  const limited = await tooManyAttempts("exportacao", user.id);
+  if (limited) return { error: limited };
   const now = new Date();
   const data = await collectPersonalData(user, now);
   return {

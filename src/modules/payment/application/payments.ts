@@ -23,6 +23,9 @@ import type {
   PaymentGateway,
   PaymentRepository,
 } from "./ports";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("payment");
 
 const PAYABLE = ["CRIADO", "AGUARDANDO_PAGAMENTO"];
 
@@ -256,8 +259,9 @@ export function makePayments(deps: {
         ? await orders.find(gp.orderId)
         : null;
       if (!order) {
-        console.warn(
-          `Pagamento ${providerPaymentId} ignorado: pedido ${gp.orderId} não existe`,
+        log.warn(
+          { providerPaymentId, orderId: gp.orderId },
+          "Pagamento ignorado: pedido não existe",
         );
         return null;
       }
