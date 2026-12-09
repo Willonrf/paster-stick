@@ -79,3 +79,18 @@ export async function signUpStaff(
   await expect(page).toHaveURL("/adm");
   return email;
 }
+
+/** Artista com o cadastro feito, pronto para enviar artes. */
+export async function readyArtist(page: Page, name: string) {
+  const email = uniqueEmail("artista");
+  await signUp(page, name, email);
+  await setRoles(email, ["CLIENTE", "ARTISTA"]);
+  await page.goto("/creatorzone/cadastro");
+  await page.getByLabel("CPF ou CNPJ").fill("529.982.247-25");
+  await page.getByLabel("Tipo da chave Pix").selectOption({ label: "E-mail" });
+  await page.getByLabel("Chave Pix", { exact: true }).fill(email);
+  await page.getByLabel(/Li e aceito o termo/).check();
+  await page.getByRole("button", { name: "Concluir cadastro" }).click();
+  await expect(page).toHaveURL("/creatorzone");
+  return email;
+}

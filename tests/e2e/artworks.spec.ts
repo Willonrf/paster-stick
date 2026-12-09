@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { setRoles, signUp, signUpStaff, uniqueEmail } from "./support/accounts";
+import { readyArtist, signUpStaff } from "./support/accounts";
 import { emailsSentTo } from "./support/db";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 import { pngHeader } from "../support/files";
@@ -8,21 +8,6 @@ const svg = (size: number) =>
   Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 4}" fill="#6D28D9"/></svg>`,
   );
-
-/** Artista com o cadastro feito, pronto para enviar artes. */
-async function readyArtist(page: Page, name: string) {
-  const email = uniqueEmail("artista");
-  await signUp(page, name, email);
-  await setRoles(email, ["CLIENTE", "ARTISTA"]);
-  await page.goto("/creatorzone/cadastro");
-  await page.getByLabel("CPF ou CNPJ").fill("529.982.247-25");
-  await page.getByLabel("Tipo da chave Pix").selectOption({ label: "E-mail" });
-  await page.getByLabel("Chave Pix", { exact: true }).fill(email);
-  await page.getByLabel(/Li e aceito o termo/).check();
-  await page.getByRole("button", { name: "Concluir cadastro" }).click();
-  await expect(page).toHaveURL("/creatorzone");
-  return email;
-}
 
 test("submissão → curadoria → publicação: a arte chega à vitrine e à página do artista", async ({
   page,

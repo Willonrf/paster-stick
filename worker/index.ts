@@ -1,12 +1,13 @@
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expireOverdueOrders } from "@/modules/ordering";
+import { releaseDueCommissions } from "@/modules/payout";
 import { getDataSource } from "@/shared/db/data-source";
 import { dispatchBatch } from "@/shared/events";
 import { handlers } from "./handlers";
 
 const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1_000);
-/** Intervalo do job de expiração de pedidos sem pagamento. */
+/** Intervalo dos jobs: expiração de pedidos e liberação de comissões. */
 const EXPIRATION_EVERY_MS = 60_000;
 
 /**
@@ -41,6 +42,9 @@ async function main() {
         const expired = await expireOverdueOrders();
         if (expired > 0)
           console.info(`[worker] ${expired} pedido(s) expirado(s)`);
+        const released = await releaseDueCommissions();
+        if (released > 0)
+          console.info(`[worker] comissões liberadas em ${released} pedido(s)`);
       }
       const result = await dispatchBatch({
         dataSource,

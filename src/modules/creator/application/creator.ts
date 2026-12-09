@@ -13,6 +13,7 @@ import {
 import {
   DEFAULT_COMMISSION_BPS,
   hasCurrentTerms,
+  parseCommissionBps,
   parseDisplayName,
   parsePublicProfile,
   type ArtistProfile,
@@ -31,6 +32,14 @@ export interface MyArtistProfile extends ArtistProfile {
   maskedDocument: string;
   maskedPixKey: string;
   termsCurrent: boolean;
+}
+
+/**
+ * Artista para a administração: dados de repasse mascarados; a chave Pix
+ * completa só quando pedida (para fazer o Pix), e a consulta é auditada.
+ */
+export interface AdminArtistView extends MyArtistProfile {
+  pixKey: string | null;
 }
 
 export interface OnboardInput {
@@ -188,6 +197,66 @@ export function makeCreator(deps: {
           after: { slug, displayName, ...after },
         });
         return view(artist);
+      });
+    },
+
+    /** Todos os artistas (ativos e suspensos), por nome. Só ADMIN. */
+    async listForAdmin(actor: CurrentUser) {
+      authorize(actor, ["ADMIN"]);
+      return repository.listAll(await read());
+    },
+
+    /**
+     * Artista da conta `userId` para o /adm; null se não existe. Com
+     * `revealPixKey`, devolve a chave completa e grava a consulta.
+     */
+    async adminView(
+      actor: CurrentUser,
+      userId: string,
+      revealPixKey = false,
+    ): Promise<AdminArtistView | null> {
+      authorize(actor, ["ADMIN"]);
+      if (!revealPixKey) {
+        const artist = await repository.findByUser(await read(), userId);
+        return artist ? { ...view(artist), pixKey: null } : null;
+      }
+      return write(async (manager) => {
+        const artist = await repository.findByUser(manager, userId);
+        if (!artist) return null;
+        const pixKey = deps
+          .cipher()
+          .decrypt(artist.pixKeyEnc, context(artist.id, "pix_key"));
+        await recordAuditLog(manager, {
+          actorId: actor.id,
+          action: "creator.chave_pix_consultada",
+          entityType: "artist_profile",
+          entityId: artist.id,
+        });
+        return { ...view(artist), pixKey };
+      });
+    },
+
+    /** Comissão das próximas vendas (N2); as já feitas não mudam. Só ADMIN. */
+    async setCommission(
+      actor: CurrentUser,
+      userId: string,
+      commissionBps: number,
+    ) {
+      authorize(actor, ["ADMIN"]);
+      const bps = parseCommissionBps(commissionBps);
+      await write(async (manager) => {
+        const artist = await repository.findByUser(manager, userId, true);
+        if (!artist) throw new CreatorError("Artista não encontrado.");
+        if (artist.commissionBps === bps) return;
+        await repository.updateCommission(manager, artist.id, bps);
+        await recordAuditLog(manager, {
+          actorId: actor.id,
+          action: "creator.comissao_alterada",
+          entityType: "artist_profile",
+          entityId: artist.id,
+          before: { commissionBps: artist.commissionBps },
+          after: { commissionBps: bps },
+        });
       });
     },
 

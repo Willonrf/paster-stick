@@ -258,11 +258,11 @@ Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Even
 | `pagamento.reembolsado`  | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                     |
 | `pedido.pago`            | ordering      | pricing (grava o uso do cupom)                                                                         |
 | `pedido.faturado`        | ordering      | **production** (cria print_jobs), payout (crédito pendente). v2 traz o `format` do item; v1 = QUADRADO |
-| `pedido.status_alterado` | ordering      | notification (toda mudança), audit (Sprint 5)                                                          |
+| `pedido.status_alterado` | ordering      | notification (toda mudança), payout (ENTREGUE inicia o prazo; REEMBOLSADO estorna)                     |
 | `impressao.iniciada`     | production    | ordering (FATURADO → EM_PRODUCAO)                                                                      |
 | `impressao.concluida`    | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                                 |
 | `pedido.enviado`         | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                               |
-| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno, Sprint 7)   |
+| `pedido.cancelado`       | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno)             |
 | `arte.enviada`           | curation      | notification (equipe: contas ADMIN; ações da curadoria vão direto para `audit_logs`)                   |
 | `arte.status_alterado`   | curation      | notification (artista)                                                                                 |
 | `arte.aprovada`          | curation      | catalog (cria produto em rascunho ligado ao artista)                                                   |
@@ -388,8 +388,12 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 
 ### Comissão e repasse
 
-- Em `pedido.faturado`, cada item com artista gera `CREDITO_PENDENTE`; após o prazo de arrependimento/entrega vira `DISPONIVEL`; cancelamento/reembolso gera `ESTORNO`; pagamento gera `REPASSE`.
-- O extrato é um **ledger somente de inserção**: saldo é derivado, nunca editado. Repasse ≤ saldo disponível.
+- Módulo `payout`, extrato em `ledger_entries` (**somente INSERT**, trigger na migração, como `payouts`). Cada lançamento diz quanto mexe no saldo pendente e no disponível (`pending_cents`, `available_cents`, com sinal); saldo = soma, nunca editado. Um lançamento de cada tipo por item do pedido (`UQ_ledger_entries_item`): reentrega do evento não duplica.
+- `pedido.faturado` → `CREDITO_PENDENTE` por item com artista: `percentOf(total líquido do item, commission_bps gravado na venda)`; produto da casa não gera. Nasce também o prazo do pedido em `commission_holds`.
+- `pedido.status_alterado` para ENTREGUE marca `release_at` = entrega + 7 dias (arrependimento, CDC art. 49); o job do worker (a cada minuto, `releaseDueCommissions`, `SKIP LOCKED`) lança `DISPONIVEL` (−pendente, +disponível) dos itens não estornados. Sem a confirmação de ENTREGUE o crédito fica pendente.
+- `pedido.cancelado` e `pedido.status_alterado` para REEMBOLSADO → `ESTORNO` de cada crédito, de onde ele estiver (pendente ou disponível; o disponível pode ficar negativo e o próximo repasse desconta). Créditos, liberações e estornos de um pedido são serializados por trava consultiva do pedido.
+- Repasse (N3) em `/adm/artistas/[id]` (só ADMIN com 2FA): a equipe faz o Pix fora e registra valor (de R$ 50 até o disponível), data (não futura, horário de Brasília) e o identificador E2E do Pix; gera `REPASSE` (−disponível), linha em `payouts` e `audit_logs` (`payout.repasse_registrado`). Os repasses do artista são serializados (trava consultiva), então dois registros simultâneos não passam do saldo.
+- `/adm/artistas`: lista com comissão, pendente, disponível e repassado (filtro "A repassar"); no artista, a chave Pix fica mascarada e só aparece completa pelo botão "Mostrar chave Pix" (consulta auditada, `creator.chave_pix_consultada`), e a comissão das próximas vendas é editável (`creator.comissao_alterada`; as vendas já feitas não mudam).
 
 ### Arquivos (`FileStorage`)
 
@@ -402,7 +406,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 
 ### Cadastro do artista (módulo `creator`)
 
-- O papel `ARTISTA` é concedido pela equipe (`identity:grant` por enquanto; `/adm/artistas` na Sprint 7). Com ele a pessoa entra na `/creatorzone`, mas só envia artes depois do **cadastro** (`/creatorzone/cadastro`): nome artístico, CPF ou CNPJ, chave Pix (CPF, CNPJ, e-mail, celular ou aleatória, normalizada como o Banco Central registra) e aceite do termo de parceria.
+- O papel `ARTISTA` é concedido pela equipe (`identity:grant`); comissão, extrato e repasses ficam em `/adm/artistas`. Com ele a pessoa entra na `/creatorzone`, mas só envia artes depois do **cadastro** (`/creatorzone/cadastro`): nome artístico, CPF ou CNPJ, chave Pix (CPF, CNPJ, e-mail, celular ou aleatória, normalizada como o Banco Central registra) e aceite do termo de parceria.
 - `artist_profiles` (um por conta, referência ao usuário só por id): sem linha = cadastro pendente; `status` ATIVO ou SUSPENSO. O slug nasce do nome artístico e não muda ao renomear. Comissão padrão 20% (`commission_bps`).
 - CPF/CNPJ e chave Pix ficam em `document_enc` e `pix_key_enc` (`src/shared/crypto.ts`: AES-256-GCM com `DATA_ENCRYPTION_KEY`, dado associado `artist_profiles:<id>:<coluna>`, então o cifrado copiado para outra linha não abre). A tela e a auditoria só mostram o valor mascarado (`•••.•••.247-25`). Trocar os dados de repasse pede os dois de novo e o aceite do termo.
 - Termo de parceria versionado em `creator/domain/terms.ts` (`PARTNERSHIP_TERMS_VERSION`): mudou o texto, nova versão, e a `/creatorzone` pede o aceite de novo. Cadastro e troca de repasse vão para `audit_logs` (`creator.cadastro_concluido`, `creator.dados_repasse_alterados`).
@@ -576,7 +580,7 @@ Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele 
 
 Objetivo: MVP em produção.
 
-- [ ] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
+- [x] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
 - [ ] `/creatorzone`: vendas, extrato e repasses
 - [ ] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
 - [ ] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca

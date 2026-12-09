@@ -10,7 +10,11 @@ import {
   PARTNERSHIP_TERMS_VERSION,
   canSubmitArtwork,
   completeArtistOnboarding,
+  getArtistForAdmin,
+  getArtistCommissions,
   getMyArtistProfile,
+  listArtistsForAdmin,
+  setArtistCommission,
   updateArtistProfile,
 } from ".";
 
@@ -236,5 +240,67 @@ describe("perfil público", () => {
     await expect(
       updateArtistProfile(user, { ...profile, site: "http://ana.art" }),
     ).rejects.toThrow("https://");
+  });
+});
+
+describe("administração dos artistas (/adm/artistas)", () => {
+  const admin: CurrentUser = {
+    id: randomUUID(),
+    email: "admin@exemplo.com",
+    name: "Admin",
+    roles: ["ADMIN"],
+    twoFactorEnabled: true,
+  };
+
+  it("lista, mostra a chave Pix com auditoria e muda a comissão", async () => {
+    const user = artist();
+    const created = await completeArtistOnboarding(user, onboarding);
+    const listed = await listArtistsForAdmin(admin);
+    expect(listed.find((a) => a.userId === user.id)).not.toHaveProperty(
+      "pixKeyEnc",
+    );
+
+    expect(await getArtistForAdmin(admin, user.id)).toMatchObject({
+      maskedPixKey: "a•••@exemplo.com",
+      pixKey: null,
+    });
+    const revealed = await getArtistForAdmin(admin, user.id, true);
+    expect(revealed?.pixKey).toBe("ana@exemplo.com");
+    const audit = async (action: string) =>
+      db.query(
+        `SELECT actor_id, before, after FROM audit_logs WHERE action = $1 AND entity_id = $2`,
+        [action, created.id],
+      );
+    expect(await audit("creator.chave_pix_consultada")).toEqual([
+      expect.objectContaining({ actor_id: admin.id }),
+    ]);
+    expect(await getArtistForAdmin(admin, randomUUID(), true)).toBeNull();
+
+    await setArtistCommission(admin, user.id, 1750);
+    await setArtistCommission(admin, user.id, 1750); // sem mudança, sem log
+    expect((await getArtistCommissions([user.id])).get(user.id)).toBe(1750);
+    expect(await audit("creator.comissao_alterada")).toEqual([
+      expect.objectContaining({
+        before: { commissionBps: 2000 },
+        after: { commissionBps: 1750 },
+      }),
+    ]);
+    await expect(setArtistCommission(admin, user.id, 10_001)).rejects.toThrow(
+      "0% a 100%",
+    );
+    await expect(
+      setArtistCommission(admin, randomUUID(), 1000),
+    ).rejects.toThrow("não encontrado");
+  });
+
+  it("só ADMIN com 2FA", async () => {
+    const operador = { ...admin, roles: ["OPERADOR_PRODUCAO" as const] };
+    await expect(listArtistsForAdmin(operador)).rejects.toThrow("forbidden");
+    await expect(
+      getArtistForAdmin(artist(), randomUUID(), true),
+    ).rejects.toThrow("forbidden");
+    await expect(
+      setArtistCommission({ ...admin, twoFactorEnabled: false }, admin.id, 1),
+    ).rejects.toThrow("two-factor");
   });
 });

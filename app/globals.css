@@ -1561,3 +1561,32 @@ details.terms ul {
   color: #be185d;
   border-color: #be185d;
 }
+
+/* ---------- Números em destaque (saldos, painel) ---------- */
+.metrics {
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.metrics > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.metrics dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.metrics dd {
+  margin: 0;
+  font-family: var(--font-heading), sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Chave Pix e identificadores longos quebram em qualquer ponto */
+.pix-key {
+  overflow-wrap: anywhere;
+}

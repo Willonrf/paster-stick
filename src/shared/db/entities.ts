@@ -7,6 +7,7 @@ import { curationSchemas } from "@/modules/curation";
 import { NotificationSchema } from "@/modules/notification";
 import { orderingSchemas } from "@/modules/ordering";
 import { paymentSchemas } from "@/modules/payment";
+import { payoutSchemas } from "@/modules/payout";
 import { pricingSchemas } from "@/modules/pricing";
 import { productionSchemas } from "@/modules/production";
 import { shippingSchemas } from "@/modules/shipping";
@@ -34,4 +35,5 @@ export const entities = (): EntitySchema<any>[] => [
   ...productionSchemas,
   ...creatorSchemas,
   ...curationSchemas,
+  ...payoutSchemas,
 ];

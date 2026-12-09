@@ -40,6 +40,13 @@ export interface ArtistRepository {
     manager: EntityManager,
     userIds: readonly string[],
   ): Promise<Map<string, number>>;
+  /** Todos os perfis (ativos e suspensos), por nome: lista do /adm. */
+  listAll(manager: EntityManager): Promise<ArtistProfile[]>;
+  updateCommission(
+    manager: EntityManager,
+    id: string,
+    commissionBps: number,
+  ): Promise<void>;
   /** false: a conta (ou o slug) já tem perfil (envio repetido). */
   insert(manager: EntityManager, artist: StoredArtist): Promise<boolean>;
   updatePayout(
