@@ -36,6 +36,8 @@ export interface FileStorage {
     range?: { start: number; end: number },
   ): Promise<Uint8Array>;
   delete(key: string): Promise<void>;
+  /** Grava pelo servidor (arquivos gerados no worker, como os derivados da arte). */
+  write(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
 }
 
 /** Chave de objeto: pastas e nome sem "..", espaços ou barra inicial. */

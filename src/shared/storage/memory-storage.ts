@@ -35,6 +35,10 @@ export function createMemoryStorage() {
       if (!file) throw new Error(`Arquivo inexistente: ${key}`);
       return range ? file.bytes.slice(range.start, range.end + 1) : file.bytes;
     },
+    async write(key, bytes, contentType) {
+      assertObjectKey(key);
+      files.set(key, { bytes, contentType });
+    },
     async delete(key) {
       files.delete(key);
     },

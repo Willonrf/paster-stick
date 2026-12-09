@@ -85,6 +85,19 @@ describe("armazenamento local (dev e E2E)", () => {
     expect(await local.storage.head("artes/u1/b.png")).toBeNull();
   });
 
+  it("o servidor grava direto no disco, com o tipo", async () => {
+    const { storage } = local;
+    await storage.write(
+      "derivados/s1/a.png",
+      new Uint8Array([1, 2]),
+      "image/png",
+    );
+    expect(await storage.head("derivados/s1/a.png")).toEqual({
+      size: 2,
+      contentType: "image/png",
+    });
+  });
+
   it("recusa URL vencida e chave com ..", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-08T12:00:00Z") });
     const target = await local.storage.uploadUrl({
@@ -168,6 +181,24 @@ describe("Cloudflare R2", () => {
       "DELETE",
       "DELETE",
     ]);
+  });
+
+  it("o servidor grava por PUT assinado com tipo e tamanho", async () => {
+    responses.push(new Response(null, { status: 200 }));
+    await r2.write(
+      "derivados/s1/vitrine.webp",
+      new Uint8Array(5),
+      "image/webp",
+    );
+    const call = calls.at(-1)!;
+    expect(call.init?.method).toBe("PUT");
+    expect(new URL(call.url).searchParams.get("X-Amz-SignedHeaders")).toBe(
+      "content-length;content-type;host",
+    );
+    responses.push(new Response("no", { status: 403 }));
+    await expect(
+      r2.write("derivados/s1/vitrine.webp", new Uint8Array(5), "image/webp"),
+    ).rejects.toThrow("R2 PUT: HTTP 403");
   });
 
   it("erro do R2 vira exceção com o status", async () => {

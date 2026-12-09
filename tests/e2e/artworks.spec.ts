@@ -234,6 +234,12 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
   await page.getByRole("link", { name: "Ver na loja" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
   await expect(page.getByText("⌀ 12 cm").first()).toBeVisible();
+  // A imagem da loja é a vitrine gerada no worker (com a marca d'água)
+  const art = page.locator('img[src^="/imagens/artes/"]').first();
+  await expect(art).toBeVisible();
+  await expect
+    .poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
   await expect
     .poll(() => emailsSentTo(email), { timeout: 15_000 })
     .toContain("arte_publicada");

@@ -91,6 +91,21 @@ export function createR2Storage(config: R2Config): FileStorage {
       return new Uint8Array(await response.arrayBuffer());
     },
 
+    async write(key, bytes, contentType) {
+      const headers = {
+        "Content-Type": contentType,
+        "Content-Length": String(bytes.length),
+      };
+      const response = await doFetch(
+        sign("PUT", key, 60, { signedHeaders: headers }),
+        {
+          method: "PUT",
+          headers: { "Content-Type": contentType },
+          body: new Uint8Array(bytes),
+        },
+      );
+      if (!response.ok) await fail("PUT", response);
+    },
     async delete(key) {
       const response = await doFetch(sign("DELETE", key, 60), {
         method: "DELETE",

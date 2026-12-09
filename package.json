@@ -23,7 +23,8 @@
     "worker": "node --env-file-if-exists=.env --import tsx worker/index.ts",
     "auth:schema": "node --env-file-if-exists=.env --import tsx scripts/auth-schema.ts",
     "identity:grant": "node --env-file-if-exists=.env --import tsx scripts/grant-roles.ts",
-    "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts"
+    "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts",
+    "curation:derivados": "node --env-file-if-exists=.env --import tsx scripts/derive-artworks.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

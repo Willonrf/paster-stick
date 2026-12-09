@@ -1,8 +1,14 @@
 import type { EntityManager } from "typeorm";
+import type { Framing } from "@/shared/framing";
+import type { StickerFormat } from "@/shared/sticker-format";
 import type { Artwork, ArtworkFile, StatusChange } from "../domain/artwork";
 
 export interface Submission extends ArtworkFile {
   number: number;
+  /** Arquivo de impressão gerado no worker (PDF: o próprio arquivo). */
+  printKey: string | null;
+  /** Imagem de vitrine com a marca d'água (não há no PDF). */
+  showcaseKey: string | null;
   licenseVersion: string;
   authorshipDeclaredAt: Date;
   submittedAt: Date;
@@ -73,6 +79,21 @@ export interface ArtworkRepository {
   countByStatus(
     manager: EntityManager,
   ): Promise<Partial<Record<Artwork["status"], number>>>;
+  /** Envio `number` da arte, com o id (base das chaves dos derivados). */
+  findSubmission(
+    manager: EntityManager,
+    artworkId: string,
+    number: number,
+  ): Promise<{ id: string; submission: Submission } | null>;
+  setDerivatives(
+    manager: EntityManager,
+    submissionId: string,
+    files: { printKey: string; showcaseKey: string | null; at: Date },
+  ): Promise<void>;
+  /** Último envio de cada arte ainda sem derivados (artes antigas). */
+  pendingDerivatives(
+    manager: EntityManager,
+  ): Promise<{ artworkId: string; number: number }[]>;
 }
 
 /** Porta para a auditoria (API pública do módulo audit). */
@@ -97,4 +118,14 @@ export type UserContacts = (
 export interface VariantOptions {
   isSize(value: string): boolean;
   isMaterial(value: string): boolean;
+}
+
+/** Gera o arquivo de impressão (PNG) e a imagem de vitrine (WebP) do envio. */
+export interface ArtworkRenderer {
+  render(input: {
+    bytes: Uint8Array;
+    kind: "PNG" | "SVG";
+    framing: Framing | null;
+    format: StickerFormat;
+  }): Promise<{ print: Uint8Array; showcase: Uint8Array }>;
 }

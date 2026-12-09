@@ -27,7 +27,7 @@ import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
-import { pngHeader, svgFile } from "../../../tests/support/files";
+import { pngHeader, realPng, svgFile } from "../../../tests/support/files";
 import {
   ARTWORK_LICENSE_VERSION,
   REVIEW_CHECKLIST,
@@ -35,6 +35,7 @@ import {
   curationHandlers,
   getArtworkForReview,
   getMyArtwork,
+  getArtworkShowcase,
   countReviewQueues,
   listReviewQueue,
   rejectArtwork,
@@ -170,7 +171,7 @@ describe("envio para a curadoria", () => {
     await db.query(
       `INSERT INTO users (name, email, email_verified, roles) VALUES ('Cura Dora', 'curadoria@exemplo.com', true, '["ADMIN"]')`,
     );
-    const key = await upload(artist, pngHeader(1465, 1465, 4096), "image/png");
+    const key = await upload(artist, await realPng(1465, 1465), "image/png");
     const input = {
       title: "  Cacto   zen ",
       description: "Um cacto meditando.",
@@ -246,7 +247,7 @@ describe("envio para a curadoria", () => {
     const framed = await submitArtwork(artist, {
       ...input,
       title: "Cacto enquadrado",
-      fileKey: await upload(artist, pngHeader(2000, 3000, 4096), "image/png"),
+      fileKey: await upload(artist, await realPng(2000, 3000), "image/png"),
       framing,
     });
     expect((await getMyArtwork(artist, framed)).files[0]).toMatchObject({
@@ -522,8 +523,11 @@ describe("curadoria no /adm", () => {
       format: "QUADRADO",
       artistId: artist.id,
       artworkId: id,
-      imageUrl: null,
+      // a vitrine gerada do envio vira a imagem padrão do produto
+      imageUrl: `/imagens/artes/${id}`,
     });
+    const showcase = (await getArtworkShowcase(id))!;
+    expect(new TextDecoder().decode(showcase.bytes.slice(8, 12))).toBe("WEBP");
     expect(
       product.variants.map((v) => [v.sku, v.priceCents, v.active]),
     ).toEqual([

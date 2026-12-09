@@ -129,6 +129,8 @@ export function makeArtworks(deps: Deps) {
     width: file.width,
     height: file.height,
     framing: file.framing,
+    printKey: null,
+    showcaseKey: null,
     licenseVersion,
     authorshipDeclaredAt: at,
     submittedAt: at,

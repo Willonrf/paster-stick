@@ -21,3 +21,15 @@ export const pdfFile = (mediaBox = "[0 0 351.5 351.5]") =>
   text(
     `%PDF-1.7\n%âãÏÓ\n1 0 obj\n<< /Type /Page /MediaBox ${mediaBox} >>\nendobj\n`,
   );
+
+/** PNG de verdade (decodificável), para o que passa pelo sharp no worker. */
+export async function realPng(width: number, height: number) {
+  const { default: sharp } = await import("sharp");
+  return new Uint8Array(
+    await sharp({
+      create: { width, height, channels: 3, background: "#6D28D9" },
+    })
+      .png()
+      .toBuffer(),
+  );
+}

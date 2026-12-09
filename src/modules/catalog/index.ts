@@ -1,4 +1,5 @@
 import { recordAuditLog } from "@/modules/audit";
+import { artworkShowcaseUrl } from "@/modules/curation";
 import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
 import { outboxEventBus, type EventHandler } from "@/shared/events";
@@ -81,6 +82,8 @@ export const catalogHandlers = (): EventHandler[] =>
   makeCatalogHandlers({
     repository: typeormCatalogRepository,
     recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+    // Embrulhada: curation e catalog se carregam em ciclo
+    showcaseUrl: (artworkId) => artworkShowcaseUrl(artworkId),
   }) as EventHandler[];
 const queries = makeCatalogQueries({
   repository: typeormCatalogRepository,

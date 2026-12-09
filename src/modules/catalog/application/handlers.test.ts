@@ -34,7 +34,11 @@ function setup(existing: boolean) {
     insertProduct: vi.fn(async () => "p1"),
   } as unknown as CatalogRepository;
   const recordAuditLog = vi.fn(async () => {});
-  const [handler] = makeCatalogHandlers({ repository, recordAuditLog });
+  const [handler] = makeCatalogHandlers({
+    repository,
+    recordAuditLog,
+    showcaseUrl: async (id) => `/imagens/artes/${id}`,
+  });
   return { handler, repository, recordAuditLog };
 }
 
@@ -49,6 +53,8 @@ describe("arte.aprovada → produto em rascunho", () => {
         status: "RASCUNHO",
         artistId: "artista-1",
         artworkId: "arte-1",
+        // a vitrine gerada da arte vira a imagem padrão
+        imageUrl: "/imagens/artes/arte-1",
       }),
     );
     expect(recordAuditLog).toHaveBeenCalledWith(

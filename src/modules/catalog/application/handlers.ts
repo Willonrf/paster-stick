@@ -18,12 +18,15 @@ interface ArteAprovadaV1 {
 
 /**
  * Arte aprovada vira produto em RASCUNHO ligado ao artista, com as variantes
- * e os preços da curadoria. A equipe completa a imagem de vitrine e a
- * categoria e publica no /adm/catalogo.
+ * e os preços da curadoria. A imagem de vitrine é a gerada da arte (com a
+ * marca d'água), se já existe; a equipe completa a categoria (e a imagem,
+ * no PDF) e publica no /adm/catalogo.
  */
 export function makeCatalogHandlers(deps: {
   repository: CatalogRepository;
   recordAuditLog: RecordAuditLog;
+  /** Endereço da vitrine gerada da arte (API pública do curation). */
+  showcaseUrl: (artworkId: string) => Promise<string | null>;
 }): EventHandler<ArteAprovadaV1>[] {
   return [
     {
@@ -41,6 +44,7 @@ export function makeCatalogHandlers(deps: {
         if (!isStickerFormat(art.format)) {
           throw new Error(`Formato desconhecido: ${art.format}`);
         }
+        const imageUrl = await deps.showcaseUrl(art.artworkId);
         const slug = await uniqueSlug(slugify(art.title), (s) =>
           deps.repository.slugTaken(manager, s),
         );
@@ -51,7 +55,7 @@ export function makeCatalogHandlers(deps: {
             name: "",
             description: "",
             categoryId: null,
-            imageUrl: null,
+            imageUrl,
             format: art.format,
             featured: false,
             status: "RASCUNHO",
@@ -63,7 +67,7 @@ export function makeCatalogHandlers(deps: {
             name: art.title,
             description: art.description,
             categoryId: null,
-            imageUrl: null,
+            imageUrl,
             format: art.format,
             featured: false,
             variants: art.variants.map((v) => {
