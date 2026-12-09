@@ -19,7 +19,14 @@ const R2 = "https://*.r2.cloudflarestorage.com";
 /** Envio de erros do navegador ao Sentry (NEXT_PUBLIC_SENTRY_DSN). */
 const SENTRY = ["https://*.ingest.sentry.io", "https://*.ingest.us.sentry.io"];
 
-export function contentSecurityPolicy({ dev }: { dev: boolean }) {
+export function contentSecurityPolicy({
+  dev,
+  framedBySelf = false,
+}: {
+  dev: boolean;
+  /** Arquivo aberto num iframe do próprio site (PDF do lote). */
+  framedBySelf?: boolean;
+}) {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     // 'unsafe-eval' só no desenvolvimento (React Refresh)
@@ -34,12 +41,13 @@ export function contentSecurityPolicy({ dev }: { dev: boolean }) {
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "font-src": ["'self'", "data:", ...MERCADO_PAGO],
     "connect-src": ["'self'", R2, ...SENTRY, ...MERCADO_PAGO],
-    "frame-src": [...MERCADO_PAGO],
+    // 'self': a tela do lote imprime o PDF num iframe do próprio site
+    "frame-src": ["'self'", ...MERCADO_PAGO],
     "worker-src": ["'self'", "blob:"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
-    "frame-ancestors": ["'none'"],
+    "frame-ancestors": [framedBySelf ? "'self'" : "'none'"],
   };
   // Sem upgrade-insecure-requests: o build roda em http://localhost no E2E e
   // nas medições; em produção o HSTS já força https
@@ -48,16 +56,25 @@ export function contentSecurityPolicy({ dev }: { dev: boolean }) {
     .join("; ");
 }
 
-export function securityHeaders({ dev }: { dev: boolean }) {
+export function securityHeaders({
+  dev,
+  framedBySelf = false,
+}: {
+  dev: boolean;
+  framedBySelf?: boolean;
+}) {
   return [
-    { key: "Content-Security-Policy", value: contentSecurityPolicy({ dev }) },
+    {
+      key: "Content-Security-Policy",
+      value: contentSecurityPolicy({ dev, framedBySelf }),
+    },
     // 2 anos, com subdomínios (o navegador ignora em http://localhost)
     {
       key: "Strict-Transport-Security",
       value: "max-age=63072000; includeSubDomains; preload",
     },
     { key: "X-Content-Type-Options", value: "nosniff" },
-    { key: "X-Frame-Options", value: "DENY" },
+    { key: "X-Frame-Options", value: framedBySelf ? "SAMEORIGIN" : "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     {
       key: "Permissions-Policy",

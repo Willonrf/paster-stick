@@ -2,21 +2,11 @@ import { expect, test } from "@playwright/test";
 import { signUpStaff } from "./support/accounts";
 import { configureShipping, emailsSentTo } from "./support/db";
 import {
+  accessKey,
   buyWithPix,
   expectNoSeriousA11yViolations,
   orderStatus,
 } from "./support/shop";
-
-/** Chave de NF-e válida (modelo 55, dígito verificador) para o número dado. */
-function accessKey(number: number) {
-  const first43 = `43261212345678000195550010${String(number).padStart(8, "0")}112345678`;
-  let sum = 0;
-  for (let i = 0; i < 43; i++) {
-    sum += Number(first43[i]) * (2 + ((42 - i) % 8));
-  }
-  const rest = sum % 11;
-  return first43 + (rest < 2 ? 0 : 11 - rest);
-}
 
 test.beforeAll(configureShipping);
 // Compra, conta da equipe com 2FA e as transições: mais longo que o padrão

@@ -7,6 +7,17 @@ import type { ArtworkRenderer, ArtworkRepository } from "./ports";
 
 /** A vitrine só aparece fora da curadoria depois da aprovação. */
 const SHOWN = new Set(["APROVADA", "PUBLICADA"]);
+/** Arte que pode ir para a produção (já virou produto). */
+const PRINTABLE = new Set(["APROVADA", "PUBLICADA", "DESPUBLICADA"]);
+
+/** Arquivo de impressão da arte para montar o lote. */
+export interface PrintFile {
+  /** PNG em 300 dpi (com a sangria) ou o PDF enviado pelo artista. */
+  kind: "PNG" | "PDF";
+  key: string;
+  /** Arquivo de corte (contorno, SVG em mm na origem do PNG), ou null. */
+  cutKey: string | null;
+}
 
 /**
  * Arquivos derivados de cada envio, gerados no worker a partir do original
@@ -116,6 +127,29 @@ export function makeArtworkDerivatives(deps: {
         bytes: await deps.storage().read(key),
         updatedAt: artwork.updatedAt,
       };
+    },
+
+    /** Arquivos de impressão das artes (produção); sem arquivo, fica de fora. */
+    async printFiles(artworkIds: readonly string[]) {
+      const manager = await deps.read();
+      const out = new Map<string, PrintFile>();
+      for (const artworkId of new Set(artworkIds)) {
+        const artwork = await repo.find(manager, artworkId);
+        if (!artwork || !PRINTABLE.has(artwork.status)) continue;
+        const found = await repo.findSubmission(
+          manager,
+          artworkId,
+          artwork.submissions,
+        );
+        const key = found?.submission.printKey;
+        if (!key) continue;
+        out.set(artworkId, {
+          kind: key.toLowerCase().endsWith(".pdf") ? "PDF" : "PNG",
+          key,
+          cutKey: found.submission.cutKey,
+        });
+      }
+      return out;
     },
 
     /** Endereço da vitrine na loja, se a arte já tem a imagem gerada. */

@@ -1,4 +1,9 @@
 import { EntitySchema } from "typeorm";
+import {
+  BATCH_STATUSES,
+  type BatchSheet,
+  type BatchStatus,
+} from "../domain/batch";
 import { STAGES, type Stage } from "../domain/print-job";
 
 export interface PrintJobRow {
@@ -19,6 +24,22 @@ export interface PrintJobRow {
   updatedAt: Date;
   completedAt: Date | null;
   canceledAt: Date | null;
+  batchId: string | null;
+  version: number;
+}
+
+export interface PrintBatchRow {
+  id: string;
+  number: number;
+  material: string;
+  status: BatchStatus;
+  sheets: BatchSheet[];
+  pdfKey: string | null;
+  cutKeys: string[];
+  filesAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
   version: number;
 }
 
@@ -62,6 +83,8 @@ export const PrintJobSchema = new EntitySchema<PrintJobRow>({
     completedAt: { type: "timestamptz", name: "completed_at", nullable: true },
     // Pedido cancelado antes da impressão (saga de compensação)
     canceledAt: { type: "timestamptz", name: "canceled_at", nullable: true },
+    // Lote de impressão em que está (etapa 14); a falha devolve à fila sem lote
+    batchId: { type: "uuid", name: "batch_id", nullable: true },
     version: { type: "integer", default: 1 },
   },
   checks: [
@@ -77,6 +100,7 @@ export const PrintJobSchema = new EntitySchema<PrintJobRow>({
   ],
   indices: [
     { name: "IDX_print_jobs_board", columns: ["stage", "material", "size"] },
+    { name: "IDX_print_jobs_batch", columns: ["batchId"] },
   ],
 });
 
@@ -105,4 +129,36 @@ export const PrintJobHistorySchema = new EntitySchema<PrintJobHistoryRow>({
   ],
 });
 
-export const productionSchemas = [PrintJobSchema, PrintJobHistorySchema];
+const batchStatusList = BATCH_STATUSES.map((s) => `'${s}'`).join(", ");
+
+export const PrintBatchSchema = new EntitySchema<PrintBatchRow>({
+  name: "PrintBatch",
+  tableName: "print_batches",
+  columns: {
+    id: { type: "uuid", primary: true, generated: "uuid" },
+    number: { type: "integer", generated: "increment", unique: true },
+    material: { type: "text" },
+    status: { type: "text", default: "MONTADO" },
+    // Montagem das folhas (posições em mm na A4)
+    sheets: { type: "jsonb" },
+    pdfKey: { type: "text", name: "pdf_key", nullable: true },
+    cutKeys: { type: "text", name: "cut_keys", array: true, default: "{}" },
+    filesAt: { type: "timestamptz", name: "files_at", nullable: true },
+    createdBy: { type: "text", name: "created_by" },
+    createdAt: { type: "timestamptz", name: "created_at", createDate: true },
+    updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
+    version: { type: "integer", default: 1 },
+  },
+  checks: [
+    {
+      name: "CHK_print_batches_status",
+      expression: `"status" IN (${batchStatusList})`,
+    },
+  ],
+});
+
+export const productionSchemas = [
+  PrintJobSchema,
+  PrintJobHistorySchema,
+  PrintBatchSchema,
+];

@@ -11,6 +11,7 @@ import { formatOrderNumber } from "@/modules/ordering";
 import {
   CAN_FAIL,
   STAGE_LABELS,
+  getBatchNumbers,
   getProductionBoard,
   nextStage,
   parseBoardFilters,
@@ -31,13 +32,26 @@ export default async function ProductionBoardPage({
   const user = await guardArea("adm", "/adm/producao");
   const filters = parseBoardFilters(await searchParams);
   const columns = await getProductionBoard(user, filters);
+  const batchIds = [
+    ...new Set(
+      columns.flatMap((c) =>
+        c.jobs.map((j) => j.batchId).filter((b): b is string => !!b),
+      ),
+    ),
+  ];
+  const batchNumbers = await getBatchNumbers(user, batchIds);
   const filtered = filters.material || filters.size;
 
   return (
     <div className="stack">
       <div className="page-head">
         <h1>Produção</h1>
-        <Link href="/adm/producao/calibracao">Folha de calibração</Link>
+        <div className="actions-row">
+          <Link href="/adm/producao/lotes" className="btn btn-primary btn-sm">
+            Lotes de impressão
+          </Link>
+          <Link href="/adm/producao/calibracao">Folha de calibração</Link>
+        </div>
       </div>
       <form className="filter-bar" action="/adm/producao">
         <div className="field">
@@ -120,7 +134,16 @@ export default async function ProductionBoardPage({
                               `: ${job.lastFailureReason}`}
                           </p>
                         )}
-                        {next && (
+                        {job.batchId && (
+                          <p className="product-meta">
+                            No{" "}
+                            <Link href={`/adm/producao/lotes/${job.batchId}`}>
+                              lote #{batchNumbers.get(job.batchId)}
+                            </Link>
+                            : anda junto com o lote.
+                          </p>
+                        )}
+                        {next && !job.batchId && (
                           <InlineAction
                             action={advancePrintJobAction}
                             fields={{ ...fields, to: next }}

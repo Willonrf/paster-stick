@@ -1,10 +1,17 @@
 "use server";
 
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
-import { STAGES, advancePrintJob, failPrintJob } from "@/modules/production";
+import {
+  STAGES,
+  advancePrintBatch,
+  advancePrintJob,
+  assemblePrintBatch,
+  failPrintJob,
+} from "@/modules/production";
 import type { ActionState } from "../_components/action-form";
 
 const moveFields = z.object({
@@ -74,6 +81,45 @@ export async function failPrintJobAction(
     }
     await failPrintJob(user, input.data);
     return "Falha registrada; o item voltou para a fila.";
+  });
+}
+
+const batchItems = z.array(z.uuid()).min(1).max(100);
+
+/** Monta o lote com os itens da prévia e abre a página dele. */
+export async function assemblePrintBatchAction(
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  let batchId: string | null = null;
+  const state = await run(form, async (user) => {
+    const items = batchItems.safeParse(form.getAll("item"));
+    if (!items.success) throw invalid();
+    batchId = (await assemblePrintBatch(user, items.data)).id;
+  });
+  if (batchId) redirect(`/adm/producao/lotes/${batchId}`);
+  return state;
+}
+
+const batchFields = z.object({
+  batchId: z.uuid(),
+  version: z.coerce.number().int().min(1),
+});
+
+/** Próximo status do lote (move os itens dele). */
+export async function advancePrintBatchAction(
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  return run(form, async (user, values) => {
+    const input = batchFields.safeParse(values);
+    if (!input.success) throw invalid();
+    const { label } = await advancePrintBatch(user, {
+      id: input.data.batchId,
+      version: input.data.version,
+    });
+    revalidatePath(`/adm/producao/lotes/${input.data.batchId}`);
+    return `Lote ${label.toLowerCase()}.`;
   });
 }
 

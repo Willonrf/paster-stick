@@ -353,6 +353,17 @@ export const typeormCatalogRepository: CatalogRepository = {
     return new Map(rows.map((r) => [r.id, r.artist_id]));
   },
 
+  async artworksBySku(manager, skus) {
+    if (skus.length === 0) return new Map();
+    const rows: { sku: string; artwork_id: string | null }[] =
+      await manager.query(
+        `SELECT v.sku, p.artwork_id FROM product_variants v
+         JOIN products p ON p.id = v.product_id WHERE v.sku = ANY($1)`,
+        [[...skus]],
+      );
+    return new Map(rows.map((r) => [r.sku, r.artwork_id]));
+  },
+
   async findVariantsBySku(manager, skus) {
     if (skus.length === 0) return [];
     const rows: (VariantSqlRow & {

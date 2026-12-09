@@ -19,6 +19,14 @@ const nextConfig: NextConfig = {
           dev: process.env.NODE_ENV !== "production",
         }),
       },
+      // PDF do lote: a tela do lote imprime num iframe (a última regra vale)
+      {
+        source: "/adm/producao/lotes/:id/arquivos/:nome",
+        headers: securityHeaders({
+          dev: process.env.NODE_ENV !== "production",
+          framedBySelf: true,
+        }),
+      },
     ];
   },
   // A loja saiu de /clientzone (D3): links antigos e indexados continuam valendo

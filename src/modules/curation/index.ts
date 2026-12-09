@@ -180,6 +180,10 @@ export const getArtworkShowcase = (artworkId: string) =>
 export const artworkShowcaseUrl = (artworkId: string) =>
   derivatives.showcaseUrl(artworkId);
 
+/** Arquivos de impressão das artes aprovadas (lotes da produção). */
+export const getArtworkPrintFiles = (artworkIds: readonly string[]) =>
+  derivatives.printFiles(artworkIds);
+
 /** Gera os derivados das artes enviadas antes do editor (script). */
 export const deriveMissingArtworkFiles = (log?: (message: string) => void) =>
   derivatives.backfill(log);

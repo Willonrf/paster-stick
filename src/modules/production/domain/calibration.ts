@@ -11,7 +11,7 @@ export const A4 = { width: 210, height: 297 } as const;
 
 /** Distância das marcas de registro até a borda (candidata; o teste confirma). */
 export const MARK_INSET_MM = 10;
-const MARK_SIZE = 5;
+export const MARK_SIZE = 5;
 
 export interface SampleSticker {
   label: string;
@@ -68,7 +68,7 @@ function bleedShape(s: SampleSticker, fill: string): string {
 }
 
 /** Marcas de registro: quadrado cheio no canto superior esquerdo e "L" nos outros. */
-function registrationMarks(): string {
+export function registrationMarks(): string {
   const i = MARK_INSET_MM;
   const right = A4.width - i;
   const bottom = A4.height - i;

@@ -1,0 +1,133 @@
+import { expect, test } from "@playwright/test";
+import { signUpStaff } from "./support/accounts";
+import {
+  configureShipping,
+  seedArtworkProduct,
+  uniqueSuffix,
+} from "./support/db";
+import {
+  accessKey,
+  buyWithPix,
+  expectNoSeriousA11yViolations,
+  orderStatus,
+} from "./support/shop";
+
+test.beforeAll(configureShipping);
+test.describe.configure({ timeout: 120_000 });
+
+test("lote de impressão: checklist, prévia das folhas, PDF e itens andando com o lote", async ({
+  page,
+  browser,
+}) => {
+  const product = await seedArtworkProduct(`Lua Cheia ${uniqueSuffix()}`);
+  const customer = await (await browser.newContext()).newPage();
+  const order = await buyWithPix(customer, "Rui Lote", product);
+  const number = Number(order.number.slice(1));
+
+  // Equipe fatura: o worker cria o item de impressão
+  const staff = page;
+  await signUpStaff(staff, "Iara Produção", ["ADMIN"]);
+  await staff.goto(`/adm/pedidos?q=${encodeURIComponent(order.number)}`);
+  await staff
+    .getByRole("row", { name: new RegExp(order.number) })
+    .getByRole("link", { name: order.number })
+    .click();
+  await staff.getByLabel("Número da NF-e").fill(String(number));
+  await staff.getByLabel("Chave de acesso").fill(accessKey(number));
+  await staff.getByRole("button", { name: "Registrar NF-e e faturar" }).click();
+  await staff
+    .getByRole("dialog", { name: /Faturar o pedido/ })
+    .getByRole("button", { name: "Confirmar" })
+    .click();
+  await expect(staff.locator(".status")).toHaveText("Nota fiscal emitida");
+
+  // Checklist das impressões pendentes
+  await staff.goto("/adm/producao");
+  await staff.getByRole("link", { name: "Lotes de impressão" }).click();
+  await expect(staff).toHaveURL("/adm/producao/lotes");
+  const item = staff.getByRole("checkbox", {
+    name: new RegExp(`${order.number} ${product.name}`),
+  });
+  await expect(async () => {
+    await staff.reload();
+    await expect(item).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  await expectNoSeriousA11yViolations(staff);
+  await item.check();
+  await staff.getByRole("button", { name: "Ver prévia do lote" }).click();
+
+  // Prévia: 2 adesivos de 8 cm numa folha A4
+  await expect(
+    staff.getByRole("heading", { name: "Prévia do lote" }),
+  ).toBeVisible();
+  await expect(staff.getByRole("main")).toContainText("2 adesivos");
+  await expect(staff.getByRole("main")).toContainText("1 folha A4");
+  await expect(staff.getByRole("img", { name: "Folha 1 de 1" })).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+  await staff.getByRole("button", { name: "Montar lote" }).click();
+  await expect(staff).toHaveURL(/\/adm\/producao\/lotes\/[0-9a-f-]{36}$/);
+  const batchUrl = new URL(staff.url()).pathname;
+  await expect(
+    staff.getByRole("heading", { name: /^Lote #\d+$/ }),
+  ).toBeVisible();
+
+  // O worker gera o PDF e o corte
+  await expect(async () => {
+    await staff.reload();
+    await expect(staff.getByRole("button", { name: "Imprimir" })).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 20_000 });
+  await expectNoSeriousA11yViolations(staff);
+  const pdf = await staff.request.get(`${batchUrl}/arquivos/impressao.pdf`);
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect(pdf.headers()["x-frame-options"]).toBe("SAMEORIGIN");
+  expect((await pdf.body()).subarray(0, 8).toString()).toBe("%PDF-1.7");
+  const cut = await staff.request.get(`${batchUrl}/arquivos/corte-1.svg`);
+  expect(await cut.text()).toContain('width="210mm" height="297mm"');
+  // Fora da equipe, nada
+  expect(
+    (await customer.request.get(`${batchUrl}/arquivos/impressao.pdf`)).status(),
+  ).toBe(403);
+
+  // O item sai da fila do checklist e só anda pelo lote
+  const advance = async (action: string, status: string) => {
+    await staff.getByRole("button", { name: action }).click();
+    await staff
+      .getByRole("dialog", { name: `${action}?` })
+      .getByRole("button", { name: "Confirmar" })
+      .click();
+    await expect(staff.getByRole("main").locator(".badge").first()).toHaveText(
+      status,
+    );
+  };
+  await advance("Marcar como impresso", "Impresso");
+  const map = staff.getByRole("table", { name: "Folha 1" });
+  await expect(map.getByRole("row")).toHaveCount(3);
+  await expect(map).toContainText("Imprimindo");
+  // O pedido entra em produção pelo evento (worker)
+  await customer.goto(order.path);
+  await expect(async () => {
+    await customer.reload();
+    await expect(orderStatus(customer)).toHaveText("Em produção", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 20_000 });
+
+  await advance("Marcar como laminado", "Laminado");
+  await advance("Marcar como cortado", "Cortado");
+  await advance("Marcar como conferido", "Conferido");
+  await expect(map).toContainText("Concluído");
+  await expect(staff.getByRole("button", { name: /^Marcar como/ })).toHaveCount(
+    0,
+  );
+
+  // Todos os itens do pedido conferidos: pronto para envio
+  await expect(async () => {
+    await customer.reload();
+    await expect(orderStatus(customer)).toHaveText("Pronto para envio", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 20_000 });
+});

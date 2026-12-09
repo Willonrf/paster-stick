@@ -1,0 +1,265 @@
+import type { Point } from "@/shared/contour";
+import {
+  BLEED_MM,
+  LARGEST_SIZE_MM,
+  dimensionsMm,
+  isStickerFormat,
+  type StickerFormat,
+} from "@/shared/sticker-format";
+import { A4, registrationMarks } from "./calibration";
+import type { SheetArea } from "./nesting";
+import type { Stage } from "./print-job";
+
+/**
+ * Lote de impressão (etapa 14): peças de um material, montadas em folhas A4
+ * com as marcas de registro da ScanNCut. Medidas em mm, origem no canto
+ * superior esquerdo da folha.
+ */
+
+export const BATCH_STATUSES = [
+  "MONTADO",
+  "IMPRESSO",
+  "LAMINADO",
+  "CORTADO",
+  "CONFERIDO",
+] as const;
+export type BatchStatus = (typeof BATCH_STATUSES)[number];
+
+export const BATCH_STATUS_LABELS: Record<BatchStatus, string> = {
+  MONTADO: "Montado",
+  IMPRESSO: "Impresso",
+  LAMINADO: "Laminado",
+  CORTADO: "Cortado",
+  CONFERIDO: "Conferido",
+};
+
+/** Ação que leva o lote ao status (texto do botão). */
+export const BATCH_ACTIONS: Record<Exclude<BatchStatus, "MONTADO">, string> = {
+  IMPRESSO: "Marcar como impresso",
+  LAMINADO: "Marcar como laminado",
+  CORTADO: "Marcar como cortado",
+  CONFERIDO: "Marcar como conferido",
+};
+
+/** Mover o lote move os itens dele para a etapa correspondente. */
+export const JOB_STAGE_FOR: Record<Exclude<BatchStatus, "MONTADO">, Stage> = {
+  IMPRESSO: "IMPRIMINDO",
+  LAMINADO: "CORTE_E_ACABAMENTO",
+  CORTADO: "CONFERENCIA",
+  CONFERIDO: "CONCLUIDO",
+};
+
+export function nextBatchStatus(status: BatchStatus) {
+  const i = BATCH_STATUSES.indexOf(status);
+  return i < BATCH_STATUSES.length - 1
+    ? (BATCH_STATUSES[i + 1] as Exclude<BatchStatus, "MONTADO">)
+    : null;
+}
+
+/**
+ * Área útil da A4: dentro das marcas de registro (10 mm da borda + 5 mm de
+ * marca + folga), com o cabeçalho em cima e a régua embaixo, entre as
+ * marcas. 174 × 260 mm: cabem 6 adesivos de 8 cm (84 mm com a sangria).
+ * Valores provisórios até o teste do equipamento (etapa 12).
+ */
+export const SHEET = {
+  ...A4,
+  left: 18,
+  top: 19,
+  right: 18,
+  bottom: 18,
+  gap: 4,
+} as const;
+
+export const sheetArea = (): SheetArea => ({
+  width: SHEET.width - SHEET.left - SHEET.right,
+  height: SHEET.height - SHEET.top - SHEET.bottom,
+  gap: SHEET.gap,
+});
+
+/** Contorno (D1) do arquivo de impressão, no tamanho de 12 cm, em mm. */
+export interface ContourShape {
+  widthMm: number;
+  heightMm: number;
+  /** Linha de corte, na origem do arquivo de impressão. */
+  points: Point[];
+}
+
+/** "8x8" → 80 mm (lado maior). */
+export function sizeMm(size: string): number | null {
+  const match = /^(\d+)x\1$/.exec(size);
+  return match ? Number(match[1]) * 10 : null;
+}
+
+/**
+ * Medida da peça na folha (com a sangria). No contorno, o arquivo de
+ * impressão (feito para 12 cm) é reduzido ao tamanho do item.
+ */
+export function pieceSize(
+  item: { format: string; size: string },
+  contour: Pick<ContourShape, "widthMm" | "heightMm"> | null,
+): { width: number; height: number } | null {
+  const long = sizeMm(item.size);
+  if (!long || !isStickerFormat(item.format)) return null;
+  if (item.format === "CONTORNO") {
+    if (!contour) return null;
+    const k = long / LARGEST_SIZE_MM;
+    return { width: contour.widthMm * k, height: contour.heightMm * k };
+  }
+  const { width, height } = dimensionsMm(item.format, long);
+  return { width: width + 2 * BLEED_MM, height: height + 2 * BLEED_MM };
+}
+
+/** Peça posta na folha (posição absoluta na A4). */
+export interface BatchPlacement {
+  jobId: string;
+  /** Unidade do item (1…quantidade). */
+  unit: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Girada 90° no sentido horário. */
+  rotated: boolean;
+}
+
+export interface BatchSheet {
+  placements: BatchPlacement[];
+}
+
+/** Como cortar cada item: formato e, no contorno, a linha de corte. */
+export interface CutShape {
+  format: StickerFormat;
+  contour: ContourShape | null;
+}
+
+const n = (v: number) => Number(v.toFixed(3));
+
+/** Leva um ponto da peça (sem girar) para a folha, girando se preciso. */
+export function toSheet(p: BatchPlacement, x: number, y: number): Point {
+  // Peça girada: (x, y) → (altura original − y, x)
+  return p.rotated
+    ? { x: p.x + (p.width - y), y: p.y + x }
+    : { x: p.x + x, y: p.y + y };
+}
+
+/** Linha de corte de uma peça na folha (SVG, em mm). */
+export function cutOutline(p: BatchPlacement, shape: CutShape): string {
+  const w0 = p.rotated ? p.height : p.width;
+  const h0 = p.rotated ? p.width : p.height;
+  if (shape.format === "CONTORNO" && shape.contour) {
+    const k = w0 / shape.contour.widthMm;
+    const pts = shape.contour.points.map((q) => toSheet(p, q.x * k, q.y * k));
+    return `<path d="M${pts.map((q) => `${n(q.x)} ${n(q.y)}`).join("L")}Z"/>`;
+  }
+  const b = BLEED_MM;
+  if (shape.format === "REDONDO") {
+    const r = Math.min(w0, h0) / 2 - b;
+    return `<circle cx="${n(p.x + p.width / 2)}" cy="${n(p.y + p.height / 2)}" r="${n(r)}"/>`;
+  }
+  return `<rect x="${n(p.x + b)}" y="${n(p.y + b)}" width="${n(p.width - 2 * b)}" height="${n(p.height - 2 * b)}"/>`;
+}
+
+/** Arquivo de corte da folha: marcas de registro e linhas de corte, em mm. */
+export function sheetCutSvg(
+  sheet: BatchSheet,
+  shapes: (jobId: string) => CutShape,
+): string {
+  const cuts = sheet.placements.map((p) => cutOutline(p, shapes(p.jobId)));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET.width}mm" height="${SHEET.height}mm" viewBox="0 0 ${SHEET.width} ${SHEET.height}"><g fill="none" stroke="#000" stroke-width="0.3">${registrationMarks()}${cuts.join("")}</g></svg>`;
+}
+
+/** Peças por item no lote: uma por unidade, com id "<item>:<unidade>". */
+export const pieceId = (jobId: string, unit: number) => `${jobId}:${unit}`;
+export function parsePieceId(id: string) {
+  const at = id.lastIndexOf(":");
+  return { jobId: id.slice(0, at), unit: Number(id.slice(at + 1)) };
+}
+
+/** Texto do cabeçalho da folha. */
+export const sheetHeader = (
+  batchNumber: number,
+  material: string,
+  index: number,
+  total: number,
+) => `Lote #${batchNumber} · ${material} · folha ${index}/${total}`;
+
+/** Lote gravado. */
+export interface PrintBatch {
+  id: string;
+  number: number;
+  material: string;
+  status: BatchStatus;
+  sheets: BatchSheet[];
+  /** PDF de impressão (uma página por folha), gerado no worker. */
+  pdfKey: string | null;
+  /** Arquivo de corte de cada folha, na ordem. */
+  cutKeys: string[];
+  filesAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  version: number;
+}
+
+/**
+ * Lê o arquivo de corte do contorno (gerado pela curadoria: SVG em mm, um
+ * `<path>` fechado na origem do arquivo de impressão).
+ */
+export function parseCutSvg(svg: string): ContourShape | null {
+  const width = /width="([\d.]+)mm"/.exec(svg);
+  const height = /height="([\d.]+)mm"/.exec(svg);
+  const path = /<path d="M([^"]+?)Z"/.exec(svg);
+  if (!width || !height || !path) return null;
+  const points = path[1].split("L").map((pair) => {
+    const [x, y] = pair.trim().split(/\s+/).map(Number);
+    return { x, y };
+  });
+  if (
+    points.length < 3 ||
+    points.some((p) => !isFinite(p.x) || !isFinite(p.y))
+  ) {
+    return null;
+  }
+  return { widthMm: Number(width[1]), heightMm: Number(height[1]), points };
+}
+
+/** Por que o item não pode entrar num lote (null = pode). */
+export type PrintBlocker =
+  "SEM_ARQUIVO" | "ARQUIVO_PDF" | "SEM_CORTE" | "FORMATO";
+
+export const PRINT_BLOCKER_LABELS: Record<PrintBlocker, string> = {
+  SEM_ARQUIVO:
+    "Sem arquivo de impressão (produto da casa ou arte sem derivados)",
+  ARQUIVO_PDF: "Arte em PDF: imprima à parte",
+  SEM_CORTE: "Contorno sem arquivo de corte",
+  FORMATO: "Formato ou tamanho desconhecido",
+};
+
+/**
+ * Configuração da impressora e da ScanNCut por mídia (ficha do lote).
+ * Provisória até o teste do equipamento (etapa 12).
+ */
+export const MEDIA_SETTINGS: Record<
+  string,
+  { printer: string; cutter: string; lamination: string }
+> = {
+  VINIL_FOSCO: {
+    printer: "Papel fotográfico fosco, qualidade alta (a confirmar)",
+    cutter: "Lâmina 4, pressão 0, velocidade 2 (a confirmar)",
+    lamination: "BOPP fosco",
+  },
+  VINIL_BRILHO: {
+    printer: "Papel fotográfico brilhante, qualidade alta (a confirmar)",
+    cutter: "Lâmina 4, pressão 0, velocidade 2 (a confirmar)",
+    lamination: "BOPP brilho",
+  },
+  HOLOGRAFICO: {
+    printer: "Papel fotográfico brilhante, qualidade alta (a confirmar)",
+    cutter: "Lâmina 5, pressão 1, velocidade 1 (a confirmar)",
+    lamination: "BOPP brilho",
+  },
+};
+
+/** Formato gravado no item (snapshot); desconhecido vale como quadrado. */
+export const asStickerFormat = (format: string): StickerFormat =>
+  isStickerFormat(format) ? format : "QUADRADO";

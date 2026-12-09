@@ -26,4 +26,17 @@ describe("cabeçalhos de segurança", () => {
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
     expect(headers["X-Frame-Options"]).toBe("DENY");
   });
+
+  it("arquivos do lote podem abrir num iframe do próprio site", () => {
+    const headers = Object.fromEntries(
+      securityHeaders({ dev: false, framedBySelf: true }).map((h) => [
+        h.key,
+        h.value,
+      ]),
+    );
+    expect(headers["X-Frame-Options"]).toBe("SAMEORIGIN");
+    expect(headers["Content-Security-Policy"]).toContain(
+      "frame-ancestors 'self'",
+    );
+  });
 });

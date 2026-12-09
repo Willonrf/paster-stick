@@ -1,11 +1,17 @@
 import { recordAuditLog } from "@/modules/audit";
+import { MATERIAL_LABELS, getArtworksBySku } from "@/modules/catalog";
+import { getArtworkPrintFiles } from "@/modules/curation";
 import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
 import { outboxEventBus, type EventHandler } from "@/shared/events";
+import { storageFromEnv } from "@/shared/storage";
+import { makeBatches } from "./application/batches";
+import type { PrintSource } from "./application/ports";
 import { makeProductionHandlers } from "./application/handlers";
 import { makeProduction, type MoveInput } from "./application/production";
 import type { BoardFilters } from "./domain/board";
 import type { Stage } from "./domain/print-job";
+import { typeormBatchRepository } from "./infra/batch.repository";
 import { typeormPrintJobRepository } from "./infra/print-job.repository";
 
 export { productionSchemas } from "./infra/production.schema";
@@ -21,6 +27,17 @@ export {
 } from "./domain/print-job";
 export { calibrationCutSvg, calibrationPrintSvg } from "./domain/calibration";
 export {
+  BATCH_ACTIONS,
+  BATCH_STATUS_LABELS,
+  MEDIA_SETTINGS,
+  PRINT_BLOCKER_LABELS,
+  SHEET,
+  nextBatchStatus,
+  type BatchSheet,
+  type PrintBatch,
+} from "./domain/batch";
+export type { BatchPlan, PendingItem } from "./application/batches";
+export {
   boardSearchParams,
   parseBoardFilters,
   type BoardFilters,
@@ -28,6 +45,7 @@ export {
 export {
   IMPRESSAO_CONCLUIDA,
   IMPRESSAO_INICIADA,
+  LOTE_MONTADO,
   type ImpressaoConcluidaV1,
   type ImpressaoIniciadaV1,
 } from "./events";
@@ -74,8 +92,75 @@ export const hasPrintingStarted = async (orderId: string) =>
     orderId,
   );
 
-/** Handlers de `pedido.faturado` (cria os print_jobs) e `pedido.cancelado`. */
-export const productionHandlers = (): EventHandler[] =>
-  makeProductionHandlers({
+/** Arquivo de impressão de cada SKU: arte do produto (catalog) + derivados (curation). */
+async function printSources(skus: readonly string[]) {
+  const artworks = await getArtworksBySku(skus);
+  const files = await getArtworkPrintFiles(
+    [...artworks.values()].filter((id): id is string => !!id),
+  );
+  return new Map<string, PrintSource | null>(
+    skus.map((sku) => {
+      const artworkId = artworks.get(sku);
+      return [sku, (artworkId && files.get(artworkId)) || null];
+    }),
+  );
+}
+
+const batches = makeBatches({
+  repository: typeormBatchRepository,
+  sources: (skus) => printSources(skus),
+  readFile: (key) => storageFromEnv().read(key),
+  storage: () => storageFromEnv(),
+  // sharp só no worker (quem gera os arquivos)
+  renderer: async () =>
+    (await import("./infra/sharp-pdf-renderer")).sharpPdfRenderer,
+  advanceJob: (manager, actor, jobId, to) =>
+    production.advanceInBatch(manager, actor, jobId, to),
+  materialLabel: (m) => MATERIAL_LABELS[m as keyof typeof MATERIAL_LABELS] ?? m,
+  events: outboxEventBus,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/** Checklist do lote: itens na fila, fora de lote, com o que impede cada um. */
+export const listPendingPrints = (actor: CurrentUser, filters: BoardFilters) =>
+  batches.pending(actor, filters);
+
+/** Prévia das folhas do lote (nada é gravado). */
+export const previewPrintBatch = (actor: CurrentUser, jobIds: string[]) =>
+  batches.preview(actor, jobIds);
+
+/** Monta o lote com os itens marcados; o worker gera o PDF e o corte. */
+export const assemblePrintBatch = (actor: CurrentUser, jobIds: string[]) =>
+  batches.assemble(actor, jobIds);
+
+export const listPrintBatches = (actor: CurrentUser) => batches.list(actor);
+
+export const getPrintBatch = (actor: CurrentUser, id: string) =>
+  batches.get(actor, id);
+
+/** Número do lote de cada item (quadro de produção). */
+export const getBatchNumbers = (actor: CurrentUser, ids: string[]) =>
+  batches.numbers(actor, ids);
+
+/** Próximo status do lote, movendo os itens dele. */
+export const advancePrintBatch = (
+  actor: CurrentUser,
+  input: { id: string; version: number },
+) => batches.advance(actor, input);
+
+/** PDF de impressão ou arquivo de corte de uma folha do lote. */
+export const readPrintBatchFile = (
+  actor: CurrentUser,
+  id: string,
+  name: string,
+) => batches.file(actor, id, name);
+
+/** Handlers de `pedido.faturado` (cria os print_jobs), `pedido.cancelado` e `lote.montado`. */
+export const productionHandlers = (): EventHandler[] => [
+  ...(makeProductionHandlers({
     repository: typeormPrintJobRepository,
-  }) as EventHandler[];
+  }) as EventHandler[]),
+  ...(batches.handlers() as EventHandler[]),
+];
