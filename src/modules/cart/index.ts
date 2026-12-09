@@ -1,11 +1,14 @@
 import { getDataSource } from "@/shared/db/data-source";
+import type { EventHandler } from "@/shared/events";
 import { makeCart, type CartOwner } from "./application/cart";
+import { makeCartHandlers } from "./application/handlers";
 import {
   catalogAdapter,
   pricingAdapter,
   shippingAdapter,
 } from "./infra/adapters";
 import { typeormCartRepository } from "./infra/cart.repository";
+import { CartSchema } from "./infra/cart.schema";
 
 export { cartSchemas } from "./infra/cart.schema";
 export { CartError, MAX_LINE_QUANTITY } from "./domain/cart";
@@ -55,3 +58,12 @@ export const estimateShipping = (input: {
   quantity: number;
   postalCode: string;
 }) => cart.estimate(input);
+
+/** Handler de `usuario.anonimizado`: apaga o carrinho da conta excluída. */
+export const cartHandlers = (): EventHandler[] =>
+  makeCartHandlers({
+    // Itens saem junto (ON DELETE CASCADE)
+    deleteCustomerCarts: async (manager, customerId) => {
+      await manager.delete(CartSchema, { customerId });
+    },
+  }) as EventHandler[];

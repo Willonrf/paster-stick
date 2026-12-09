@@ -3,6 +3,7 @@ import { countCartItems } from "@/modules/cart";
 import { getCurrentUser } from "@/modules/identity";
 import { AreaHeader } from "../_components/area-header";
 import type { NavLink } from "../_components/nav-links";
+import { StoreFooter } from "../_components/store-footer";
 import { cartOwner } from "../_lib/cart";
 
 export default async function StoreLayout({
@@ -35,10 +36,7 @@ export default async function StoreLayout({
         loginNext="/clientzone"
       />
       <main className="area-main">{children}</main>
-      <footer className="footer">
-        © {new Date().getFullYear()} Paster Stick · Arte humana, impressa com
-        cuidado.
-      </footer>
+      <StoreFooter />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { EntityManager } from "typeorm";
 import type { EventBus } from "@/shared/events";
 import type { BoardFilters } from "../domain/board";
-import type { PrintJob, StageChange } from "../domain/print-job";
+import type { PrintJob, Stage, StageChange } from "../domain/print-job";
 
 export type NewPrintJob = Pick<
   PrintJob,
@@ -37,6 +37,10 @@ export interface PrintJobRepository {
   listByOrder(manager: EntityManager, orderId: string): Promise<PrintJob[]>;
   /** Algum item já saiu da fila ou falhou (a impressão começou)? */
   hasStarted(manager: EntityManager, orderId: string): Promise<boolean>;
+  /** Itens na fila (não concluídos nem cancelados) por etapa. */
+  countActiveByStage(
+    manager: EntityManager,
+  ): Promise<Partial<Record<Stage, number>>>;
   /** Marca como cancelados os itens ainda não concluídos; devolve os afetados. */
   cancelOrder(
     manager: EntityManager,

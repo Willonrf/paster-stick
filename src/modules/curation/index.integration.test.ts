@@ -35,6 +35,7 @@ import {
   curationHandlers,
   getArtworkForReview,
   getMyArtwork,
+  countReviewQueues,
   listReviewQueue,
   rejectArtwork,
   requestArtworkChanges,
@@ -390,6 +391,9 @@ describe("curadoria no /adm", () => {
       status: "ENVIADA",
     });
     expect(totals.revisar).toBeGreaterThanOrEqual(2);
+    // Painel do /adm: as mesmas contagens, sem a lista
+    expect(await countReviewQueues(admin)).toEqual(totals);
+    await expect(countReviewQueues(artist)).rejects.toThrow();
     expect(await getArtworkForReview(admin, randomUUID())).toBeNull();
     expect(await getArtworkForReview(admin, "x")).toBeNull();
 

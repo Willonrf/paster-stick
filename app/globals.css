@@ -1561,3 +1561,73 @@ details.terms ul {
   color: #be185d;
   border-color: #be185d;
 }
+
+/* ---------- Números em destaque (saldos, painel) ---------- */
+.metrics {
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.metrics > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.metrics dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.metrics dd {
+  margin: 0;
+  font-family: var(--font-heading), sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Chave Pix e identificadores longos quebram em qualquer ponto */
+.pix-key {
+  overflow-wrap: anywhere;
+}
+
+/* Painel do /adm: cartões com contagens */
+.dashboard-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+}
+.count-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.count-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
+}
+.count-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* Rodapé da loja: políticas e identificação da empresa */
+.footer a {
+  color: #fff;
+}
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+}
+.footer-company {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

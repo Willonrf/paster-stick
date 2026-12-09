@@ -68,6 +68,14 @@ export const CANCELLABLE: readonly OrderStatus[] = [
 ];
 
 /** Pagos (contam como venda: selo "Mais Vendido"). */
+/** Pedidos que não mudam mais (a conta do cliente pode ser excluída). */
+export const FINISHED: readonly OrderStatus[] = [
+  "ENTREGUE",
+  "CANCELADO",
+  "EXPIRADO",
+  "REEMBOLSADO",
+];
+
 export const SOLD: readonly OrderStatus[] = [
   "PAGO",
   "FATURADO",

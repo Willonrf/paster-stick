@@ -109,6 +109,8 @@ export default async function CreatorHome() {
             <dd>{artist.maskedPixKey}</dd>
           </dl>
           <p>
+            <Link href="/creatorzone/vendas">Ver vendas e repasses</Link>
+            {" · "}
             <Link href="/creatorzone/cadastro">Trocar dados de repasse</Link>
           </p>
         </section>

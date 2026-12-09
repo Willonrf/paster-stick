@@ -131,6 +131,26 @@ jobs:
       - name: Playwright
         run: npm run test:e2e
 
+      # Varredura passiva (OWASP ZAP baseline) no build de produção, já com os
+      # dados do E2E. Alertas aceitos ficam em .zap/rules.tsv; qualquer outro
+      # aviso quebra o build.
+      - name: OWASP ZAP baseline
+        run: |
+          npm start > next.log 2>&1 &
+          for i in $(seq 30); do curl -sf -o /dev/null http://localhost:3000/clientzone && break; sleep 2; done
+          chmod 777 .zap
+          docker run --rm --network host -v "$PWD/.zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:3000/clientzone -c rules.tsv -m 2 -r zap-report.html
+
+      - name: Relatório do ZAP
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-report
+          path: .zap/zap-report.html
+          retention-days: 7
+
       - name: Relatório do Playwright
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7

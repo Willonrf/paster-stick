@@ -1,11 +1,17 @@
 import { toNextJsHandler } from "better-auth/next-js";
 import { recordAuditLog } from "@/modules/audit";
+import { hasOpenOrders } from "@/modules/ordering";
 import { getDataSource } from "@/shared/db/data-source";
+import { outboxEventBus } from "@/shared/events";
 import {
   makeAssignRoles,
   type AssignRolesInput,
 } from "./application/assign-roles";
 import type { Role } from "./domain/roles";
+import { makeCloseAccount } from "./application/close-account";
+import { authorize } from "./domain/access";
+import type { CurrentUser } from "./domain/roles";
+import { sqlAccountRepository } from "./infra/account.repository";
 import { authActions } from "./infra/auth-actions";
 import { getAuth } from "./infra/instance";
 import { sessionUser } from "./infra/session";
@@ -13,16 +19,26 @@ import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
 export {
   AccessDeniedError,
+  RECENT_LOGIN_MINUTES,
+  ReauthenticationRequiredError,
+  STAFF_SESSION_HOURS,
   areaFromPath,
   authorize,
   decideAccess,
+  requireRecentLogin,
   type AccessDecision,
   type AccessDenial,
   type Area,
 } from "./domain/access";
 export { ROLES, isStaff, type CurrentUser, type Role } from "./domain/roles";
 export { InvalidRolesError } from "./application/assign-roles";
-export { USUARIO_CADASTRADO, type UsuarioCadastradoV1 } from "./events";
+export {
+  USUARIO_ANONIMIZADO,
+  USUARIO_CADASTRADO,
+  type UsuarioAnonimizadoV1,
+  type UsuarioCadastradoV1,
+} from "./events";
+export { ANONYMIZED_NAME, AccountError } from "./domain/account";
 export type { ActionResult } from "./infra/auth-actions";
 
 /** Usuário da sessão atual (cookie em `headers`), ou null. */
@@ -77,3 +93,30 @@ export async function grantRolesByEmail(email: string, add: Role[]) {
     });
   });
 }
+
+// ---------- LGPD (/clientzone/conta/privacidade) ----------
+
+/** Dados da própria conta, para a exportação (sem senha nem segredo do 2FA). */
+export async function getMyAccountData(actor: CurrentUser) {
+  authorize(actor, "conta");
+  return sqlAccountRepository.find((await getDataSource()).manager, actor.id);
+}
+
+const closeAccountUseCase = makeCloseAccount({
+  repository: sqlAccountRepository,
+  // Embrulhada: ordering importa identity (ciclo na carga dos módulos)
+  hasOpenOrders: (userId) => hasOpenOrders(userId),
+  events: outboxEventBus,
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/**
+ * A pessoa exclui a própria conta: anonimiza nome e e-mail, apaga login, 2FA
+ * e sessões (sai na hora) e publica `usuario.anonimizado`. Só clientes, sem
+ * pedido em andamento, confirmando com o e-mail da conta.
+ */
+export const closeMyAccount = (
+  actor: CurrentUser,
+  input: { confirmEmail: string },
+) => closeAccountUseCase(actor, input);

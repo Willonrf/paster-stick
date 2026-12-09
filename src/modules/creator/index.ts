@@ -23,7 +23,11 @@ export type {
   PublicArtist,
   PublicProfileInput,
 } from "./domain/profile";
-export type { MyArtistProfile, OnboardInput } from "./application/creator";
+export type {
+  AdminArtistView,
+  MyArtistProfile,
+  OnboardInput,
+} from "./application/creator";
 
 const creator = makeCreator({
   repository: typeormArtistRepository,
@@ -80,3 +84,23 @@ export const updateArtistProfile = (
   actor: CurrentUser,
   input: PublicProfileInput,
 ) => creator.updateProfile(actor, input);
+
+// ---------- Administração (/adm/artistas, só ADMIN) ----------
+
+/** Todos os artistas (ativos e suspensos), por nome. */
+export const listArtistsForAdmin = (actor: CurrentUser) =>
+  creator.listForAdmin(actor);
+
+/** Artista da conta para o /adm; `revealPixKey` mostra a chave (auditado). */
+export const getArtistForAdmin = (
+  actor: CurrentUser,
+  userId: string,
+  revealPixKey = false,
+) => creator.adminView(actor, userId, revealPixKey);
+
+/** Comissão das próximas vendas do artista (N2), em basis points. */
+export const setArtistCommission = (
+  actor: CurrentUser,
+  userId: string,
+  commissionBps: number,
+) => creator.setCommission(actor, userId, commissionBps);

@@ -111,6 +111,18 @@ export const cancelOrderByStaff = (
 
 // ---------- /adm/pedidos (equipe) ----------
 
+/** Vendas, pedidos, adesivos e ticket médio desde `since`. Só ADMIN. */
+export const getSalesSummary = (actor: CurrentUser, since: Date) =>
+  admin.sales(actor, since);
+
+/** O cliente tem pedido em andamento? (exclusão da conta, LGPD) */
+export const hasOpenOrders = async (customerId: string) =>
+  deps.repository.hasOpenOrders((await getDataSource()).manager, customerId);
+
+/** Pedidos em cada status agora (painel do /adm). */
+export const countOrdersByStatus = (actor: CurrentUser) =>
+  admin.statusCounts(actor);
+
 /** Lista paginada com filtros e contagem por status (ADMIN ou OPERADOR_PRODUCAO). */
 export const listOrdersForAdmin = (
   actor: CurrentUser,

@@ -3,6 +3,7 @@ import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addToCart,
+  cartHandlers,
   getCart,
   setCartCoupon,
   setCartPostalCode,
@@ -21,6 +22,7 @@ import {
 import { createCoupon, pricingHandlers } from "@/modules/pricing";
 import {
   advancePrintJob,
+  countPrintQueue,
   failPrintJob,
   getProductionBoard,
   listOrderPrintJobs,
@@ -42,9 +44,12 @@ import {
 import {
   cancelOrderByCustomer,
   cancelOrderByStaff,
+  countOrdersByStatus,
   expireOverdueOrders,
   getCustomerOrder,
   getOrderForAdmin,
+  getSalesSummary,
+  hasOpenOrders,
   listOrdersForAdmin,
   registerInvoice,
   listCustomerOrders,
@@ -70,6 +75,7 @@ const user = (id: string, roles: CurrentUser["roles"] = ["CLIENTE"]) => ({
   name: "Ana Clara",
   roles,
   twoFactorEnabled: true,
+  authenticatedAt: new Date(),
 });
 const admin = user("admin", ["ADMIN"]);
 const SKU = "PS-PIPOCA-8x8-VB";
@@ -87,6 +93,7 @@ const address: ShippingAddress = {
 };
 
 const handlers = () => [
+  ...cartHandlers(),
   ...notificationHandlers({ mailer, siteUrl: "https://loja.exemplo" }),
   ...orderingHandlers(),
   ...paymentHandlers(),
@@ -900,6 +907,40 @@ describe("produção", () => {
       }),
     ).rejects.toMatchObject({ name: "AccessDeniedError" });
   });
+
+  it("painel do /adm: vendas, ticket médio, pedidos por status e fila", async () => {
+    const since = new Date(Date.now() - 86_400_000);
+    const [sales, statuses, queue] = await Promise.all([
+      getSalesSummary(admin, since),
+      countOrdersByStatus(admin),
+      countPrintQueue(admin),
+    ]);
+    const order = await invoicedOrder(user("paula"));
+    const after = await getSalesSummary(admin, since);
+    expect(after.orders).toBe(sales.orders + 1);
+    expect(after.revenueCents).toBe(sales.revenueCents + order.totalCents);
+    expect(after.items).toBe(sales.items + 10);
+    expect(after.averageTicketCents).toBe(
+      Math.round(after.revenueCents / after.orders),
+    );
+    // Fora do período não conta
+    expect(await getSalesSummary(admin, new Date(Date.now() + 60_000))).toEqual(
+      { revenueCents: 0, orders: 0, items: 0, averageTicketCents: 0 },
+    );
+    expect((await countOrdersByStatus(operador)).FATURADO).toBe(
+      (statuses.FATURADO ?? 0) + 1,
+    );
+    expect((await countPrintQueue(operador)).NA_FILA).toBe(
+      (queue.NA_FILA ?? 0) + 1,
+    );
+    // Vendas são só do ADMIN; a equipe de produção vê pedidos e fila
+    await expect(getSalesSummary(operador, since)).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+    await expect(countPrintQueue(user("cliente"))).rejects.toMatchObject({
+      name: "AccessDeniedError",
+    });
+  });
 });
 
 describe("expedição", () => {
@@ -1416,5 +1457,41 @@ describe("comissão do artista (N2)", () => {
       artistId: null,
       commissionBps: null,
     });
+  });
+});
+
+describe("conta excluída (LGPD)", () => {
+  it("o pedido fica sem o e-mail e o carrinho é apagado", async () => {
+    const customer = user("gil-exclui");
+    const order = await checkout(customer);
+    await addToCart({ cartId: null, customerId: customer.id }, SKU, 2);
+    expect(await hasOpenOrders(customer.id)).toBe(true);
+    await db.query(`UPDATE orders SET status = 'EXPIRADO' WHERE id = $1`, [
+      order.id,
+    ]);
+    expect(await hasOpenOrders(customer.id)).toBe(false);
+
+    const email = `excluida-${customer.id}@anonimo.invalid`;
+    await db.transaction((manager) =>
+      outboxEventBus.publish(manager, [
+        {
+          type: "usuario.anonimizado",
+          version: 1,
+          aggregateId: customer.id,
+          payload: { userId: customer.id, anonymizedEmail: email },
+        },
+      ]),
+    );
+    await drain();
+    const [row] = await db.query(
+      `SELECT customer_email, customer_name FROM orders WHERE id = $1`,
+      [order.id],
+    );
+    expect(row).toEqual({ customer_email: email, customer_name: "Ana Clara" });
+    const [{ count }] = await db.query(
+      `SELECT count(*)::int AS count FROM carts WHERE customer_id = $1`,
+      [customer.id],
+    );
+    expect(count).toBe(0);
   });
 });

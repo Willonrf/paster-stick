@@ -14,3 +14,6 @@ test-results
 
 # Armazenamento local de arquivos (dev e E2E)
 .storage
+.zap/*.html
+.zap/*.yaml
+.zap/*.json

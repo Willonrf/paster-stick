@@ -179,7 +179,21 @@ export function makeReview(deps: Deps) {
     });
   }
 
+  const totalsOf = (counts: Partial<Record<Artwork["status"], number>>) =>
+    Object.fromEntries(
+      Object.entries(REVIEW_QUEUES).map(([name, statuses]) => [
+        name,
+        statuses.reduce((sum, s) => sum + (counts[s] ?? 0), 0),
+      ]),
+    ) as Record<ReviewQueue, number>;
+
   return {
+    /** Quantas artes há em cada fila (painel do /adm). Só ADMIN. */
+    async queueTotals(actor: CurrentUser) {
+      authorize(actor, ["ADMIN"]);
+      return totalsOf(await repo.countByStatus(await deps.read()));
+    },
+
     /** Fila da curadoria, mais antigas primeiro, com a contagem de cada fila. */
     async queue(actor: CurrentUser, queue: ReviewQueue) {
       authorize(actor, ["ADMIN"]);
@@ -194,13 +208,7 @@ export function makeReview(deps: Deps) {
         artistName: names.get(r.artistId)?.name ?? "Conta removida",
         artistEmail: names.get(r.artistId)?.email ?? "",
       }));
-      const totals = Object.fromEntries(
-        Object.entries(REVIEW_QUEUES).map(([name, statuses]) => [
-          name,
-          statuses.reduce((sum, s) => sum + (counts[s] ?? 0), 0),
-        ]),
-      ) as Record<ReviewQueue, number>;
-      return { items, totals };
+      return { items, totals: totalsOf(counts) };
     },
 
     /** Arte com arquivos (download de cada envio), histórico e artista. */

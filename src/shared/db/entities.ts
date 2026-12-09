@@ -7,6 +7,7 @@ import { curationSchemas } from "@/modules/curation";
 import { NotificationSchema } from "@/modules/notification";
 import { orderingSchemas } from "@/modules/ordering";
 import { paymentSchemas } from "@/modules/payment";
+import { payoutSchemas } from "@/modules/payout";
 import { pricingSchemas } from "@/modules/pricing";
 import { productionSchemas } from "@/modules/production";
 import { shippingSchemas } from "@/modules/shipping";
@@ -14,6 +15,7 @@ import {
   OutboxEventSchema,
   ProcessedEventSchema,
 } from "../events/outbox.schema";
+import { RateLimitCounterSchema } from "../rate-limit/rate-limit.schema";
 
 // Cada módulo exporta os EntitySchemas de infra/ pela API pública e eles são registrados aqui.
 // As tabelas do Better Auth (identity) não usam EntitySchema: ver CreateIdentity.
@@ -23,6 +25,7 @@ import {
 export const entities = (): EntitySchema<any>[] => [
   OutboxEventSchema,
   ProcessedEventSchema,
+  RateLimitCounterSchema,
   AuditLogSchema,
   NotificationSchema,
   ...catalogSchemas,
@@ -34,4 +37,5 @@ export const entities = (): EntitySchema<any>[] => [
   ...productionSchemas,
   ...creatorSchemas,
   ...curationSchemas,
+  ...payoutSchemas,
 ];

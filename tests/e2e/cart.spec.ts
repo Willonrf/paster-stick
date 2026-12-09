@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectNoSeriousA11yViolations } from "./support/shop";
 import { PASSWORD, signUp, signUpStaff, uniqueEmail } from "./support/accounts";
 import {
   configureShipping,
@@ -7,16 +7,6 @@ import {
   seedProduct,
   uniqueSuffix,
 } from "./support/db";
-
-async function expectNoSeriousA11yViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  const serious = violations.filter((v) =>
-    ["serious", "critical"].includes(v.impact ?? ""),
-  );
-  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
-}
 
 const summary = (page: Page) =>
   page.getByRole("complementary", { name: "Resumo do pedido" });

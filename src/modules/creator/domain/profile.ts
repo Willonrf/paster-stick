@@ -39,6 +39,14 @@ export type PublicArtist = Pick<
 /** Comissão padrão (N2): 20% do valor líquido do item, em basis points. */
 export const DEFAULT_COMMISSION_BPS = 2000;
 
+/** Comissão editada no /adm (N2): de 0% a 100%, em basis points. */
+export function parseCommissionBps(value: number): number {
+  if (!Number.isInteger(value) || value < 0 || value > 10_000) {
+    throw new CreatorError("Comissão de 0% a 100%, com até duas casas.");
+  }
+  return value;
+}
+
 /** Termo aceito na versão atual? Se não, o artista aceita de novo. */
 export const hasCurrentTerms = (p: Pick<ArtistProfile, "termsVersion">) =>
   p.termsVersion === PARTNERSHIP_TERMS_VERSION;

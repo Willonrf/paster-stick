@@ -66,3 +66,35 @@ export function authorize(
   }
   return user;
 }
+
+/** Ações sensíveis (reembolso, papéis, repasse, chave Pix) pedem login recente. */
+export const RECENT_LOGIN_MINUTES = 15;
+/** Sessão da equipe dura um turno, contado do login (a do cliente, 7 dias). */
+export const STAFF_SESSION_HOURS = 12;
+
+export class ReauthenticationRequiredError extends Error {
+  constructor() {
+    super("Confirme seu acesso: entre de novo para continuar.");
+    this.name = "ReauthenticationRequiredError";
+  }
+}
+
+/** Login feito há no máximo RECENT_LOGIN_MINUTES; sem a data, exige de novo. */
+export function requireRecentLogin(user: CurrentUser, now = new Date()) {
+  const at = user.authenticatedAt;
+  if (!at || now.getTime() - at.getTime() > RECENT_LOGIN_MINUTES * 60_000) {
+    throw new ReauthenticationRequiredError();
+  }
+}
+
+/** Sessão da equipe aberta há mais de STAFF_SESSION_HOURS: vencida. */
+export function staffSessionExpired(
+  user: CurrentUser,
+  sessionCreatedAt: Date,
+  now = new Date(),
+): boolean {
+  return (
+    isStaff(user) &&
+    now.getTime() - sessionCreatedAt.getTime() > STAFF_SESSION_HOURS * 3_600_000
+  );
+}

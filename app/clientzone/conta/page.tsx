@@ -22,6 +22,11 @@ export default async function AccountPage() {
         </p>
         <Link href="/clientzone/conta/seguranca">Gerenciar segurança</Link>
       </div>
+      <div className="card stack">
+        <h2>Privacidade</h2>
+        <p>Baixe os seus dados ou exclua a sua conta.</p>
+        <Link href="/clientzone/conta/privacidade">Privacidade e dados</Link>
+      </div>
     </div>
   );
 }

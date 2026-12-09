@@ -16,6 +16,11 @@ import { CreateCreator1796759515277 } from "./1796759515277-CreateCreator";
 import { AddStickerFormat1796762404264 } from "./1796762404264-AddStickerFormat";
 import { CreateCuration1796763638841 } from "./1796763638841-CreateCuration";
 import { AddArtworkReview1796767662847 } from "./1796767662847-AddArtworkReview";
+import { CreateLoginFailures1796795583338 } from "./1796795583338-CreateLoginFailures";
+import { CreateRateLimitCounters1796792909035 } from "./1796792909035-CreateRateLimitCounters";
+import { AddUserAnonymizedAt1796791279242 } from "./1796791279242-AddUserAnonymizedAt";
+import { AddLedgerProduct1796789645555 } from "./1796789645555-AddLedgerProduct";
+import { CreatePayout1796788752331 } from "./1796788752331-CreatePayout";
 import { LinkProductToArtwork1796769161437 } from "./1796769161437-LinkProductToArtwork";
 
 // Registre aqui cada migração gerada, em ordem cronológica.
@@ -39,4 +44,9 @@ export const migrations: MixedList<string | (new () => unknown)> = [
   CreateCuration1796763638841,
   AddArtworkReview1796767662847,
   LinkProductToArtwork1796769161437,
+  CreatePayout1796788752331,
+  AddLedgerProduct1796789645555,
+  AddUserAnonymizedAt1796791279242,
+  CreateRateLimitCounters1796792909035,
+  CreateLoginFailures1796795583338,
 ];

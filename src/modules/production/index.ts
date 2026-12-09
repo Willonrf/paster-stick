@@ -43,6 +43,10 @@ const production = makeProduction({
 export const getProductionBoard = (actor: CurrentUser, filters: BoardFilters) =>
   production.board(actor, filters);
 
+/** Itens na fila de impressão por etapa (painel do /adm). */
+export const countPrintQueue = (actor: CurrentUser) =>
+  production.queueCounts(actor);
+
 /** Trabalhos de impressão de um pedido (detalhe no /adm/pedidos). */
 export const listOrderPrintJobs = (actor: CurrentUser, orderId: string) =>
   production.listForOrder(actor, orderId);

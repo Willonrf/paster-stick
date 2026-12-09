@@ -10,6 +10,9 @@ import {
   updateSender,
 } from "@/modules/shipping";
 import type { ActionState } from "../_components/action-form";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("shipping");
 
 /**
  * Valida a sessão (o proxy pode não cobrir a rota da action); o caso de uso
@@ -33,7 +36,7 @@ async function shippingAction(
         return { error: "Você não tem permissão para esta ação." };
       }
     }
-    console.error("Falha na expedição", error);
+    log.error({ error }, "Falha na expedição");
     revalidatePath(path, "layout");
     return {
       error:

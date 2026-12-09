@@ -1,5 +1,5 @@
 import type { EntityManager } from "typeorm";
-import { authorize } from "../domain/access";
+import { authorize, requireRecentLogin } from "../domain/access";
 import { isRole, type CurrentUser, type Role } from "../domain/roles";
 import type { RecordAuditLog, UserRolesRepository } from "./ports";
 
@@ -20,7 +20,10 @@ export function makeAssignRoles(deps: {
   recordAuditLog: RecordAuditLog;
 }) {
   return async (manager: EntityManager, input: AssignRolesInput) => {
-    if (input.actor) authorize(input.actor, ["ADMIN"]);
+    if (input.actor) {
+      authorize(input.actor, ["ADMIN"]);
+      requireRecentLogin(input.actor);
+    }
 
     const roles = [...new Set(input.roles)];
     if (roles.length === 0 || !roles.every(isRole)) {

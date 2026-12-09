@@ -10,3 +10,16 @@ export interface UsuarioCadastradoV1 {
 }
 
 export const USUARIO_CADASTRADO = "usuario.cadastrado";
+
+/**
+ * A pessoa excluiu a conta (LGPD): nome e e-mail já foram trocados, login e
+ * sessões apagados. Consumidores apagam o que não precisam guardar (cart) e
+ * tiram o e-mail dos registros que ficam por obrigação legal (ordering).
+ */
+export interface UsuarioAnonimizadoV1 {
+  userId: string;
+  /** E-mail que ficou no lugar (único, não entregável). */
+  anonymizedEmail: string;
+}
+
+export const USUARIO_ANONIMIZADO = "usuario.anonimizado";

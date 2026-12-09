@@ -13,6 +13,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/adm">) {
     links.push(
       { href: "/adm/catalogo", label: "Catálogo", prefix: true },
       { href: "/adm/curadoria", label: "Curadoria", prefix: true },
+      { href: "/adm/artistas", label: "Artistas", prefix: true },
       { href: "/adm/descontos", label: "Descontos" },
       { href: "/adm/frete", label: "Frete" },
       { href: "/adm/auditoria", label: "Auditoria" },

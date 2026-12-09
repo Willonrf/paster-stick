@@ -60,6 +60,15 @@ export async function signUpStaff(
   name: string,
   roles: string[],
 ): Promise<string> {
+  return (await signUpStaffWithAuthenticator(page, name, roles)).email;
+}
+
+/** Como signUpStaff, devolvendo também o gerador de códigos do autenticador. */
+export async function signUpStaffWithAuthenticator(
+  page: Page,
+  name: string,
+  roles: string[],
+): Promise<{ email: string; nextCode: () => Promise<string> }> {
   const email = uniqueEmail("equipe");
   await signUp(page, name, email);
   await setRoles(email, roles);
@@ -72,10 +81,39 @@ export async function signUpStaff(
     /\s/g,
     "",
   );
-  await page
-    .getByLabel("Código de 6 dígitos")
-    .fill(await authenticator(secret)());
+  const nextCode = authenticator(secret);
+  await page.getByLabel("Código de 6 dígitos").fill(await nextCode());
   await page.getByRole("button", { name: "Confirmar e concluir" }).click();
   await expect(page).toHaveURL("/adm");
+  return { email, nextCode };
+}
+
+/** Envelhece as sessões da conta (simula um login antigo). */
+export async function ageSessions(email: string, minutes: number) {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `UPDATE sessions SET created_at = created_at - make_interval(mins => $2)
+       WHERE user_id = (SELECT id FROM users WHERE email = $1)`,
+      [email, minutes],
+    );
+  } finally {
+    await client.end();
+  }
+}
+
+/** Artista com o cadastro feito, pronto para enviar artes. */
+export async function readyArtist(page: Page, name: string) {
+  const email = uniqueEmail("artista");
+  await signUp(page, name, email);
+  await setRoles(email, ["CLIENTE", "ARTISTA"]);
+  await page.goto("/creatorzone/cadastro");
+  await page.getByLabel("CPF ou CNPJ").fill("529.982.247-25");
+  await page.getByLabel("Tipo da chave Pix").selectOption({ label: "E-mail" });
+  await page.getByLabel("Chave Pix", { exact: true }).fill(email);
+  await page.getByLabel(/Li e aceito o termo/).check();
+  await page.getByRole("button", { name: "Concluir cadastro" }).click();
+  await expect(page).toHaveURL("/creatorzone");
   return email;
 }

@@ -16,6 +16,7 @@ import { normalizeCouponCode } from "@/modules/pricing";
 import { isService, normalizePostalCode } from "@/modules/shipping";
 import type { ActionState } from "../_components/action-form";
 import { cartOwner, rememberCart, rememberPostalCode } from "./cart";
+import { tooManyAttempts } from "./rate-limit";
 
 /** Regra do carrinho (ex.: indisponível, limite) vira mensagem; o resto sobe. */
 function failure(error: unknown): ActionState {
@@ -84,6 +85,10 @@ export async function couponAction(
   if (!remove && !/^[A-Z0-9-]{3,30}$/.test(code)) {
     return { error: "Digite um código de cupom válido." };
   }
+  if (!remove) {
+    const limited = await tooManyAttempts("cupom");
+    if (limited) return { error: limited };
+  }
   const owner = await cartOwner();
   return changeCart(() => setCartCoupon(owner, remove ? null : code));
 }
@@ -94,6 +99,8 @@ export async function postalCodeAction(
 ): Promise<ActionState> {
   const input = postalCode.safeParse(form.get("postalCode") ?? "");
   if (!input.success) return { error: input.error.issues[0].message };
+  const limited = await tooManyAttempts("frete");
+  if (limited) return { error: limited };
   const owner = await cartOwner();
   await rememberPostalCode(input.data!);
   return changeCart(() => setCartPostalCode(owner, input.data));
@@ -123,6 +130,8 @@ export async function estimateShippingAction(
     .object({ sku, quantity, postalCode })
     .safeParse(Object.fromEntries(form));
   if (!input.success) return { error: input.error.issues[0].message };
+  const limited = await tooManyAttempts("frete");
+  if (limited) return { error: limited };
   try {
     const result = await estimateShipping({
       ...input.data,

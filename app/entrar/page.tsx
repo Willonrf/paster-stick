@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "../_components/action-form";
+import { headers } from "next/headers";
+import { getCurrentUser } from "@/modules/identity";
 import { safeNext } from "../_lib/access";
 import { magicLinkAction, signInAction } from "../_lib/auth-actions";
 
@@ -9,14 +11,25 @@ export const metadata: Metadata = { title: "Entrar | Paster Stick" };
 export default async function SignInPage({
   searchParams,
 }: PageProps<"/entrar">) {
-  const next = safeNext((await searchParams).proximo);
+  const { proximo, reautenticar } = await searchParams;
+  const next = safeNext(proximo);
+  // Ação sensível com login antigo: confirma o acesso com a mesma conta
+  const reauth =
+    reautenticar === "1" ? await getCurrentUser(await headers()) : null;
   return (
     <main className="auth">
       <Link href="/" className="logo">
         Paster Stick
       </Link>
       <div className="card stack">
-        <h1>Entrar</h1>
+        <h1>{reauth ? "Confirme seu acesso" : "Entrar"}</h1>
+        {reauth && (
+          <p role="status" className="alert">
+            Por segurança, esta ação pede um login recente. Digite sua senha
+            {reauth.twoFactorEnabled ? " e o código do autenticador" : ""} para
+            continuar.
+          </p>
+        )}
         <ActionForm action={signInAction} submitLabel="Entrar">
           <input type="hidden" name="proximo" value={next} />
           <div className="field">
@@ -26,6 +39,7 @@ export default async function SignInPage({
               name="email"
               type="email"
               autoComplete="email"
+              defaultValue={reauth?.email}
               required
             />
           </div>

@@ -23,6 +23,31 @@ export interface UserRolesRepository {
   ): Promise<void>;
 }
 
+/** Dados da conta que a pessoa exporta (LGPD) e o encerramento. */
+export interface AccountRepository {
+  find(
+    manager: EntityManager,
+    userId: string,
+  ): Promise<{
+    id: string;
+    name: string;
+    email: string;
+    emailVerified: boolean;
+    createdAt: Date;
+    roles: Role[];
+    twoFactorEnabled: boolean;
+  } | null>;
+  /**
+   * Troca nome e e-mail, apaga foto, login (senha), 2FA e sessões e marca
+   * `anonymized_at`. Os pedidos ficam (obrigação legal), ligados pelo id.
+   */
+  anonymize(
+    manager: EntityManager,
+    userId: string,
+    fields: { name: string; email: string; at: Date },
+  ): Promise<void>;
+}
+
 /** Porta para a auditoria (implementada pela API pública do módulo audit). */
 export type RecordAuditLog = (
   manager: EntityManager,

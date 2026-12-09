@@ -1,5 +1,6 @@
 import type { EntityManager } from "typeorm";
 import type { ArtistRepository, StoredArtist } from "../application/ports";
+import type { ArtistProfile } from "../domain/profile";
 import { ArtistProfileSchema, type ArtistProfileRow } from "./creator.schema";
 
 /** Linha sem as datas de controle. */
@@ -81,6 +82,24 @@ export const typeormArtistRepository: ArtistRepository = {
 
   async updatePayout(manager: EntityManager, id, fields) {
     await manager.getRepository(ArtistProfileSchema).update({ id }, fields);
+  },
+
+  async listAll(manager) {
+    const rows = await manager
+      .getRepository(ArtistProfileSchema)
+      .find({ order: { displayName: "ASC" } });
+    return rows.map((row) => {
+      const artist: Partial<StoredArtist> = toArtist(row);
+      delete artist.documentEnc;
+      delete artist.pixKeyEnc;
+      return artist as ArtistProfile;
+    });
+  },
+
+  async updateCommission(manager: EntityManager, id, commissionBps) {
+    await manager
+      .getRepository(ArtistProfileSchema)
+      .update({ id }, { commissionBps });
   },
 
   async updatePublic(manager: EntityManager, id, fields) {
