@@ -84,7 +84,8 @@ export interface ArtworkFile {
 export interface Artwork {
   id: string;
   /** Usuário artista (referência ao identity só por id). */
-  artistId: string;
+  /** Null na arte da casa (produto sem artista, enviada pelo ADMIN). */
+  artistId: string | null;
   title: string;
   description: string;
   format: StickerFormat;

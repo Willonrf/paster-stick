@@ -157,3 +157,37 @@ describe("upload da arte", () => {
     ).rejects.toThrow("Complete o cadastro");
   });
 });
+
+describe("upload da arte da casa", () => {
+  const admin: CurrentUser = {
+    id: randomUUID(),
+    email: "adm@exemplo.com",
+    name: "Admin",
+    roles: ["ADMIN"],
+    twoFactorEnabled: true,
+  };
+
+  it("só ADMIN, na pasta casa/, com a mesma conferência", async () => {
+    await expect(
+      uploads.requestHouse(artist, { contentType: "image/png", size: 10 }),
+    ).rejects.toThrow();
+    const bytes = pngHeader(1465, 1465, 4096);
+    const target = await uploads.requestHouse(admin, {
+      contentType: "image/png",
+      size: bytes.length,
+    });
+    expect(target.key).toMatch(/^casa\/[0-9a-f-]{36}\.png$/);
+    storage.put(target.key, bytes, "image/png");
+    expect(
+      await uploads.inspectHouse(admin, target.key, "QUADRADO"),
+    ).toMatchObject({ kind: "PNG", width: 1465 });
+    // Arquivo do artista não serve como arte da casa, nem o contrário
+    const own = await upload(bytes, "image/png");
+    await expect(uploads.inspectHouse(admin, own, "QUADRADO")).rejects.toThrow(
+      "Arquivo não encontrado",
+    );
+    await expect(
+      uploads.inspect(artist, target.key, "QUADRADO"),
+    ).rejects.toThrow("Arquivo não encontrado");
+  });
+});

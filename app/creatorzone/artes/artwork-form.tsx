@@ -18,6 +18,7 @@ import {
   resubmitArtworkAction,
   submitArtworkAction,
 } from "../../_lib/artwork-actions";
+import { uploadDirect } from "../../_lib/direct-upload";
 
 export interface FormatOption {
   value: string;
@@ -88,23 +89,10 @@ export function ArtworkForm({
     setError(null);
     startTransition(async () => {
       setProgress("Enviando o arquivo…");
-      const target = await requestArtworkUploadAction({
-        contentType: file.type,
-        size: file.size,
-      });
+      const target = await uploadDirect(file, requestArtworkUploadAction);
       if ("error" in target) {
         setProgress(null);
         setError(target.error);
-        return;
-      }
-      const put = await fetch(target.url, {
-        method: "PUT",
-        headers: target.headers,
-        body: file,
-      }).catch(() => null);
-      if (!put?.ok) {
-        setProgress(null);
-        setError("Não foi possível enviar o arquivo. Tente de novo.");
         return;
       }
       setProgress("Conferindo proporção e resolução…");

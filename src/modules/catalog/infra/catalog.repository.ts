@@ -193,6 +193,10 @@ export const typeormCatalogRepository: CatalogRepository = {
     }
   },
 
+  async setArtwork(manager, id, artworkId, imageUrl) {
+    await manager.update(ProductSchema, { id }, { artworkId, imageUrl });
+  },
+
   categoryExists: (manager, id) => manager.existsBy(CategorySchema, { id }),
 
   categorySlugTaken: (manager, slug) =>

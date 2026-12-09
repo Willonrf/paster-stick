@@ -78,6 +78,13 @@ export interface CatalogRepository {
   ): Promise<string>;
   /** Grava o produto; variantes fora da lista ficam inativas (nunca são apagadas). */
   updateProduct(manager: EntityManager, product: Product): Promise<void>;
+  /** Liga a arte (da casa) ao produto e troca a imagem de vitrine. */
+  setArtwork(
+    manager: EntityManager,
+    id: string,
+    artworkId: string,
+    imageUrl: string | null,
+  ): Promise<void>;
   categoryExists(manager: EntityManager, id: string): Promise<boolean>;
   findCategory(manager: EntityManager, id: string): Promise<Category | null>;
   updateCategoryPage(

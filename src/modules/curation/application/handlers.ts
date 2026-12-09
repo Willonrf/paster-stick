@@ -39,6 +39,8 @@ export function makeCurationHandlers(deps: {
         lock: true,
       });
       if (!artwork) throw new Error(`Arte ${artworkId} não encontrada`);
+      // Arte da casa: não tem curadoria nem artista para avisar
+      if (!artwork.artistId) return;
       if (artwork.status === to) return; // reentrega
       const { artwork: next, change } = transition(artwork, to, {
         actor: "SISTEMA",
@@ -49,13 +51,12 @@ export function makeCurationHandlers(deps: {
         throw new Error(`Arte ${artworkId} mudou durante a publicação`);
       }
       await deps.repository.appendHistory(manager, artwork.id, [change]);
-      const artist = (await deps.contacts([artwork.artistId])).get(
-        artwork.artistId,
-      );
+      const artistId = artwork.artistId;
+      const artist = (await deps.contacts([artistId])).get(artistId);
       if (!artist) return; // conta removida: sem e-mail
       const payload: ArteStatusAlteradoV1 = {
         artworkId: artwork.id,
-        artistId: artwork.artistId,
+        artistId,
         email: artist.email,
         name: artist.name,
         title: artwork.title,

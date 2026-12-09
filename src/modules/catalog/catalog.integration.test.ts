@@ -24,6 +24,7 @@ let now = new Date("2026-12-06T12:00:00Z");
 let ranked: string[] = [];
 const catalog = makeCatalogAdmin({
   repository,
+  showcasePath: (id) => `/imagens/artes/${id}`,
   recordAuditLog,
   events: outboxEventBus,
   now: () => now,

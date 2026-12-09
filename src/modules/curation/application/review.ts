@@ -82,10 +82,12 @@ export function makeReview(deps: Deps) {
   const clock = deps.now ?? (() => new Date());
   const repo = deps.repository;
 
-  async function contact(artistId: string) {
+  async function contact(artistId: string | null) {
+    // Arte da casa não passa pela curadoria
+    if (!artistId) throw new CurationError("Arte não encontrada.");
     const found = (await deps.contacts([artistId])).get(artistId);
     if (!found) throw new CurationError("Conta do artista não encontrada.");
-    return found;
+    return { ...found, id: artistId };
   }
 
   /**
@@ -133,7 +135,7 @@ export function makeReview(deps: Deps) {
       const artist = await contact(artwork.artistId);
       const changed: ArteStatusAlteradoV1 = {
         artworkId: artwork.id,
-        artistId: artwork.artistId,
+        artistId: artist.id,
         email: artist.email,
         name: artist.name,
         title: artwork.title,
@@ -153,7 +155,7 @@ export function makeReview(deps: Deps) {
         const files = await repo.submissions(manager, artwork.id);
         const approved: ArteAprovadaV1 = {
           artworkId: artwork.id,
-          artistId: artwork.artistId,
+          artistId: artist.id,
           title: artwork.title,
           description: artwork.description,
           format: artwork.format,
@@ -225,11 +227,13 @@ export function makeReview(deps: Deps) {
       if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
       const manager = await deps.read();
       const artwork = await repo.find(manager, id);
-      if (!artwork) return null;
+      // Arte da casa não aparece na curadoria
+      if (!artwork?.artistId) return null;
+      const artistId = artwork.artistId;
       const [history, submissions, names] = await Promise.all([
         repo.history(manager, id),
         repo.submissions(manager, id),
-        deps.contacts([artwork.artistId]),
+        deps.contacts([artistId]),
       ]);
       const storage = deps.storage();
       const ext = (f: Submission) => f.kind.toLowerCase();
@@ -243,7 +247,7 @@ export function makeReview(deps: Deps) {
         })),
       );
       const latest = submissions.at(-1)!;
-      const artist = names.get(artwork.artistId);
+      const artist = names.get(artistId);
       return {
         ...artwork,
         artistName: artist?.name ?? "Conta removida",
