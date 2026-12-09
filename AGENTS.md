@@ -603,7 +603,7 @@ Objetivo: MVP em produção.
 - [x] Bloqueio progressivo no login por senha, por conta
 - [x] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)
 - [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado
-- [ ] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine
+- [x] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine
 
 Pronto quando: todos os critérios de pronto do MVP abaixo forem atendidos.
 
@@ -655,3 +655,14 @@ Metas (limiar "bom" do Google, medido na emulação acima):
 CLS por troca de fonte: a fonte de reserva do `next/font` usa `local(Arial)`, que não existe no Linux nem na maioria dos Android; até a fonte chegar, o texto sai na `sans-serif` do sistema. Meça o CLS com cache frio (contexto isolado novo) e prefira textos curtos ou linhas fixas onde a quebra empurra o resto da tela (ex.: nome do item do carrinho em uma linha com reticências).
 
 Tela fora da meta não entra no PR sem correção ou justificativa registrada.
+
+**Lighthouse** (meta ≥ 90 em performance e acessibilidade na vitrine `/clientzone` e em `/clientzone/produtos`), contra o mesmo build de produção, sem dependência no projeto:
+
+```
+CHROME_PATH=$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome | tail -1) \
+  npx -y lighthouse@13 http://localhost:3001/clientzone --form-factor=mobile \
+  --only-categories=performance,accessibility --throttling.cpuSlowdownMultiplier=<m> \
+  --chrome-flags="--headless=new --no-sandbox" --output=json --output-path=lh.json
+```
+
+O 4x padrão do Lighthouse supõe uma máquina com `benchmarkIndex` ~1500 (está em `environment.benchmarkIndex` do relatório); o Codespaces fica em ~450–700 e o 4x vira um celular muito mais lento que o de referência (TBT de 3 s). Calibre `m ≈ 4 × benchmarkIndex / 1500` (1,2 no Codespaces). Medição de 09/12/2026 (m = 1,2): vitrine 96–97 e produtos 98 em performance, 100 em acessibilidade, boas práticas e SEO. Em produção, confira com o PageSpeed Insights no domínio real.
