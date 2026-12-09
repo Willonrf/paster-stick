@@ -16,6 +16,7 @@ import {
   getVariantsBySku,
   getShowcase,
   listCategories,
+  listProductsForFeed,
   listProductsForSitemap,
   listStoreCategories,
   listProductsForAdmin,
@@ -98,6 +99,16 @@ describe("API pública de catalog", () => {
 
     expect(await listProductsForSitemap()).toEqual([
       { slug: "pizza-sorridente", updatedAt: expect.any(Date) },
+    ]);
+
+    expect(await listProductsForFeed()).toEqual([
+      expect.objectContaining({
+        slug: "pizza-sorridente",
+        categoryName: "Comidas",
+        variants: [
+          expect.objectContaining({ sku: "PS-PIZZA-SORRIDENTE-8x8-VB" }),
+        ],
+      }),
     ]);
 
     // página da categoria: título e introdução editados no /adm

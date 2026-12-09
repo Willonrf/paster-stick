@@ -499,6 +499,8 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 - Toda página pública tem `title`, `description` e canonical. Em `/adesivos`, a listagem sem filtros (e as páginas dela) é indexada; com filtro, `noindex, follow` e canonical em `/adesivos`; a ordenação não conta como filtro.
 - **Páginas de entrada indexáveis** (componente `LandingListing`): `/categorias/[slug]` (só categoria com produto à venda, senão 404) com título (H1, padrão "Adesivos de <nome>") e introdução editados em `/adm/catalogo/categorias/[id]` (só ADMIN, auditado em `catalog.categoria_alterada`; colunas `categories.heading` e `description`, até 1000 caracteres, linha em branco separa parágrafos); `/materiais/vinil-fosco|vinil-brilho|holografico` com texto fixo em `app/_lib/material-pages.ts`, linkadas no rodapé. Os atalhos de categoria da vitrine e o breadcrumb do produto levam à página da categoria; o filtro `/adesivos?categoria=` continua para refinar.
 - JSON-LD montado em `app/_lib/structured-data.ts` e renderizado por `<JsonLd>`: `Organization` + `WebSite` (busca em `/adesivos?busca=`) na home; `Product` com uma `Offer` por variante (preço, `InStock` porque a produção é sob demanda, política de devolução de 7 dias) + `BreadcrumbList` no produto; `ProfilePage`/`Person` (redes em `sameAs`) + `BreadcrumbList` no artista. Mudou o bloco? Conferir no Rich Results Test.
+- `/ajuda`: guia de aplicação e perguntas frequentes (`app/_lib/faq.ts`, mesmo texto na tela e no `FAQPage`; o prazo vem da configuração do catálogo, N9). Mudou uma regra citada (prazo, parcelas, arrependimento)? Atualize o texto.
+- **Feed do Google Merchant** (`/feed/google.xml`, rota de integração fora de `app/api` para não cair no `Disallow: /api/`): um item por variante (`g:id` = SKU, `g:item_group_id` = slug), preço em BRL, `in_stock` (produção sob demanda); produto sem imagem de vitrine fica de fora. Montado por `merchantFeed` em `app/_lib/merchant-feed.ts`.
 - Compartilhamento: `app/opengraph-image.tsx` (imagem padrão da marca, `next/og`); produto e artista usam a própria imagem. Lighthouse mede também a categoria SEO (meta 100).
 
 ---
@@ -536,21 +538,15 @@ Etapas depois do MVP, na ordem sugerida. Cada uma segue a [Definição de Pronto
 | #   | Etapa                                                       | Depende de                                         |
 | --- | ----------------------------------------------------------- | -------------------------------------------------- |
 | 9   | Go-live (ver [Falta para o go-live](#falta-para-o-go-live)) | —                                                  |
-| 10  | SEO e rotas da loja                                         | D3 e D4; melhor **antes** do go-live (URLs novas)  |
+| 10  | SEO e rotas da loja (concluída)                             | D3 e D4                                            |
 | 11  | Navegação da loja em painéis laterais                       | 10 (mexe nos mesmos layouts e links)               |
 | 12  | Teste do equipamento (spike)                                | —                                                  |
 | 13  | Editor de enquadramento e arquivos da arte                  | 12 (sangria e margem de segurança medidas), D1, D5 |
 | 14  | Lotes de impressão (folha montada, imprimir e cortar)       | 12 e 13, D2, D6                                    |
 
-#### 10. SEO e rotas da loja
+#### 10. SEO e rotas da loja (concluída em 09/12/2026)
 
-Hoje: a `/` só tem o manifesto, com três botões para `/em-construcao`; a loja fica em `/clientzone` (palavra que não diz nada a quem busca); há `title`/`description` por página, canonical em produto e artistas e JSON-LD só no produto; **não há** `sitemap.xml`, `robots.txt`, imagens Open Graph nem `metadataBase`.
-
-1. **Base técnica** (vale com ou sem a troca de rotas): `app/sitemap.ts` dinâmico (vitrine, produtos publicados com `lastModified`, categorias com produto, artistas ativos, políticas); `app/robots.ts` bloqueando `/adm`, `/creatorzone`, conta, checkout, carrinho, `/entrar`, `/api`; `metadataBase` no layout raiz; canonical em todas as listagens (com filtros na URL, canonical sem os parâmetros); Open Graph e Twitter com a imagem de vitrine do produto/artista (`opengraph-image`). JSON-LD: `Organization` + `WebSite` com `SearchAction` na home; no produto, conferir `AggregateOffer` (faixa de preço das variantes), `availability`, `shippingDetails` e `hasMerchantReturnPolicy`; `BreadcrumbList` em produto, categoria e artista; `ProfilePage`/`Person` no artista; `ItemList` nas listagens. Validar no Rich Results Test.
-2. **Home que vende e inspira** (D4): hero com o manifesto em uma frase e CTA "Ver adesivos", atalhos de categoria, destaques, artistas parceiros, selos de confiança (Pix, frete, trocas) e a seção "Para artistas" com CTA real (nada de `/em-construcao`). Texto com os termos que se buscam: "adesivos de vinil", "adesivos holográficos", "adesivos de artistas independentes". O manifesto completo vai para `/manifesto`, linkado na home e no rodapé.
-3. **Rotas curtas em português** (D3): `/adesivos`, `/adesivos/[slug]`, `/categorias/[slug]`, `/artistas[/slug]`, `/carrinho`, `/checkout`, `/conta/*`, `/politicas/*`; `redirects` 301 no `next.config.ts` de cada `/clientzone/*`; atualizar `proxy.ts`, `guardArea`, links, e-mails, E2E, CSP (se mudar algo), a tabela de visões deste arquivo e o `plano.md`.
-4. **Páginas de categoria e material indexáveis**: H1 e introdução própria editados no `/adm/catalogo` ("Adesivos holográficos", "Adesivos de anime"), para busca de cauda longa.
-5. **Conteúdo e canais**: guia "Como aplicar e cuidar do seu adesivo" e FAQ (`FAQPage`); páginas de artista com a história em destaque; `alt` descritivo nas imagens ("Adesivo holográfico <nome>, arte de <artista>"); Google Search Console e Merchant Center (listagens gratuitas do Shopping) com feed gerado do catálogo (`/feed/google.xml`). Core Web Vitals também contam: a rotina de desempenho continua valendo.
+Feito: rotas curtas na raiz com 301 das antigas (D3), home como vitrine e `/manifesto` (D4), sitemap, robots, canonical, Open Graph, JSON-LD, páginas de categoria e de material, `/ajuda` (guia de aplicação e perguntas frequentes com `FAQPage`), `alt` com o artista na página do produto e feed do Google Merchant em `/feed/google.xml`; regras em [SEO](#seo). Falta só configuração, no go-live: verificar o domínio no Google Search Console e enviar o `sitemap.xml`; criar a conta no Merchant Center com o feed, o frete (PAC/SEDEX) e a política de devolução de 7 dias.
 
 #### 11. Navegação da loja em painéis laterais
 

@@ -125,6 +125,10 @@ export function makeCatalogQueries(deps: {
       return rows.map(withBadges(ctx));
     },
 
+    /** Produtos à venda com variantes, para o feed de compras. */
+    feedProducts: (manager: EntityManager) =>
+      repository.listPublishedDetails(manager),
+
     /** Produtos à venda para o sitemap. */
     sitemapProducts: (manager: EntityManager) =>
       repository.sitemapProducts(manager),

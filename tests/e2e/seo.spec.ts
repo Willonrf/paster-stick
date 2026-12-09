@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectNoSeriousA11yViolations } from "./support/shop";
 
 test("robots.txt fecha as áreas privadas e aponta o sitemap", async ({
   request,
@@ -77,4 +78,30 @@ test("páginas por material são indexáveis e linkadas no rodapé", async ({
     /\/materiais\/holografico$/,
   );
   expect((await page.goto("/materiais/papel"))?.status()).toBe(404);
+});
+
+test("ajuda traz o guia e as perguntas frequentes com FAQPage", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Ajuda e perguntas frequentes" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Como aplicar e cuidar do seu adesivo",
+  );
+  await page.getByText("Posso desistir da compra?").click();
+  await expect(page.getByText(/7 dias para desistir/)).toBeVisible();
+  const ld = JSON.parse(
+    (await page.locator('script[type="application/ld+json"]').textContent())!,
+  );
+  expect(ld["@type"]).toBe("FAQPage");
+  await expectNoSeriousA11yViolations(page);
+});
+
+test("feed do Google Merchant responde em XML", async ({ request }) => {
+  const response = await request.get("/feed/google.xml");
+  expect(response.headers()["content-type"]).toContain("application/xml");
+  const xml = await response.text();
+  expect(xml).toContain('xmlns:g="http://base.google.com/ns/1.0"');
 });

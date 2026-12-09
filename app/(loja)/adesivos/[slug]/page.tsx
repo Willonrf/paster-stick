@@ -69,6 +69,7 @@ export default async function ProductPage({
       <ProductArt
         name={product.name}
         imageUrl={product.imageUrl}
+        artistName={artist?.displayName}
         priority
         size={640}
       />

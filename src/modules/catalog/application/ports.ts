@@ -121,6 +121,8 @@ export interface CatalogRepository {
     manager: EntityManager,
     skus: readonly string[],
   ): Promise<PurchasableVariant[]>;
+  /** Produtos à venda com as variantes ativas (feed do Google Merchant). */
+  listPublishedDetails(manager: EntityManager): Promise<ProductDetailRow[]>;
   /** Produtos à venda (endereço e última alteração), para o sitemap. */
   sitemapProducts(
     manager: EntityManager,

@@ -13,9 +13,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listStoreCategories(),
     listPartnerArtists(),
   ]);
-  const pages = ["/", "/adesivos", "/artistas", "/manifesto"].map((path) => ({
-    url: absoluteUrl(path),
-  }));
+  const pages = ["/", "/adesivos", "/artistas", "/manifesto", "/ajuda"].map(
+    (path) => ({
+      url: absoluteUrl(path),
+    }),
+  );
   const policies = ["trocas", "privacidade", "cookies"].map((p) => ({
     url: absoluteUrl(`/politicas/${p}`),
   }));
