@@ -1,6 +1,7 @@
 import {
   FORMAT_LABELS,
   LARGEST_SIZE_MM,
+  OUTLINE_MM,
   PRINT_DPI,
   RATIO_TOLERANCE,
   masterArtwork,
@@ -23,6 +24,8 @@ export interface Framing {
   width: number;
   height: number;
   rotation: Rotation;
+  /** Contorno (D1): borda branca entre a arte e o corte, em mm. */
+  outlineMm?: number;
 }
 
 export interface Size {
@@ -87,6 +90,16 @@ export function framingProblem(input: {
   }
   if (!ROTATIONS.includes(framing.rotation)) {
     return "Rotação inválida: use 0°, 90°, 180° ou 270°.";
+  }
+  if (
+    framing.outlineMm !== undefined &&
+    (format !== "CONTORNO" ||
+      !(
+        framing.outlineMm >= OUTLINE_MM.min &&
+        framing.outlineMm <= OUTLINE_MM.max
+      ))
+  ) {
+    return `A borda branca do contorno vai de ${OUTLINE_MM.min} a ${OUTLINE_MM.max} mm.`;
   }
   const image = rotatedSize(input.size, framing.rotation);
   // meio pixel de folga para o arredondamento do editor

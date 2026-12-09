@@ -12,6 +12,7 @@ const ID = "0b5c1d6e-1111-4222-8333-944455556666";
 function setup(
   kind: Submission["kind"],
   status: Artwork["status"] = "ENVIADA",
+  format: Artwork["format"] = "QUADRADO",
 ) {
   const storage = createMemoryStorage();
   storage.put("artes/u/a.png", new Uint8Array([1, 2, 3]), "image/png");
@@ -25,13 +26,14 @@ function setup(
     framing: null,
     printKey: null,
     showcaseKey: null,
+    cutKey: null,
     licenseVersion: "1",
     authorshipDeclaredAt: new Date(),
     submittedAt: new Date(),
   };
   const artwork = {
     id: ID,
-    format: "QUADRADO",
+    format,
     status,
     submissions: 1,
     updatedAt: new Date("2026-12-09T12:00:00Z"),
@@ -42,6 +44,7 @@ function setup(
     setDerivatives: vi.fn(async (_m, _id, files) => {
       submission.printKey = files.printKey;
       submission.showcaseKey = files.showcaseKey;
+      submission.cutKey = files.cutKey;
     }),
     pendingDerivatives: vi.fn(async () => [
       { artworkId: ID, number: 1 },
@@ -49,9 +52,10 @@ function setup(
     ]),
   } as unknown as ArtworkRepository;
   const renderer = {
-    render: vi.fn(async () => ({
+    render: vi.fn(async (input: { format: string }) => ({
       print: new Uint8Array([9]),
       showcase: new Uint8Array([8]),
+      ...(input.format === "CONTORNO" && { cut: new Uint8Array([7]) }),
     })),
   };
   const derivatives = makeArtworkDerivatives({
@@ -119,5 +123,22 @@ describe("derivados da arte", () => {
     const log = vi.fn();
     expect(await derivatives.backfill(log)).toEqual({ pending: 2, done: 1 });
     expect(log).toHaveBeenCalledWith(expect.stringContaining("Arte x"));
+  });
+
+  it("contorno guarda também o arquivo de corte", async () => {
+    const { derivatives, storage, repository, event } = setup(
+      "PNG",
+      "ENVIADA",
+      "CONTORNO",
+    );
+    await derivatives.handlers()[0].handle(event, manager);
+    expect(storage.files.get("derivados/s1/corte.svg")?.contentType).toBe(
+      "image/svg+xml",
+    );
+    expect(repository.setDerivatives).toHaveBeenCalledWith(
+      manager,
+      "s1",
+      expect.objectContaining({ cutKey: "derivados/s1/corte.svg" }),
+    );
   });
 });

@@ -1,7 +1,15 @@
 const text = (s: string) => new TextEncoder().encode(s);
 
-/** PNG mínimo com IHDR de largura × altura (sem os dados da imagem). */
-export function pngHeader(width: number, height: number, totalBytes = 33) {
+/**
+ * PNG mínimo com IHDR de largura × altura (sem os dados da imagem); tipo de
+ * cor 2 (RGB) por padrão, 6 = RGBA.
+ */
+export function pngHeader(
+  width: number,
+  height: number,
+  totalBytes = 33,
+  colorType = 2,
+) {
   const bytes = new Uint8Array(Math.max(33, totalBytes));
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const view = new DataView(bytes.buffer);
@@ -9,6 +17,8 @@ export function pngHeader(width: number, height: number, totalBytes = 33) {
   bytes.set(text("IHDR"), 12);
   view.setUint32(16, width);
   view.setUint32(20, height);
+  bytes[24] = 8; // bits por canal
+  bytes[25] = colorType;
   return bytes;
 }
 

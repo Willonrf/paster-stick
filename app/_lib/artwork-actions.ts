@@ -58,6 +58,7 @@ const framing = z
     y: z.number().finite(),
     width: z.number().finite().positive(),
     height: z.number().finite().positive(),
+    outlineMm: z.number().finite().optional(),
     rotation: z.union([
       z.literal(0),
       z.literal(90),

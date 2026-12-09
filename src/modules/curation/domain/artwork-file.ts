@@ -65,7 +65,7 @@ export function checkUploadedFile(input: {
   detected: ArtworkKind | null;
   size: number;
   /** Pixels (PNG), viewBox (SVG) ou pontos (PDF); null se não deu para ler. */
-  dimensions: { width: number; height: number } | null;
+  dimensions: { width: number; height: number; alpha?: boolean } | null;
   framing?: Framing | null;
 }): { width: number | null; height: number | null } {
   if (input.size > ARTWORK_MAX_BYTES) {
@@ -79,6 +79,22 @@ export function checkUploadedFile(input: {
         ? `O arquivo é ${input.detected}, mas foi enviado como ${input.declared}. Confira a extensão.`
         : "O conteúdo do arquivo não é PNG, PDF nem SVG.",
     );
+  }
+  if (input.format === "CONTORNO") {
+    if (input.declared === "PDF") {
+      throw new CurationError(
+        "O corte em contorno segue a forma da arte: envie PNG com fundo transparente ou SVG.",
+      );
+    }
+    if (
+      input.declared === "PNG" &&
+      input.dimensions &&
+      !input.dimensions.alpha
+    ) {
+      throw new CurationError(
+        "O corte em contorno precisa de fundo transparente: exporte o PNG com transparência (canal alfa).",
+      );
+    }
   }
   const { dimensions } = input;
   if (!dimensions) {

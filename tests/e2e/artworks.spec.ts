@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { readyArtist, signUpStaff } from "./support/accounts";
 import { emailsSentTo } from "./support/db";
@@ -365,3 +366,61 @@ async function confirm(page: Page, button: string) {
     .getByRole("button", { name: "Confirmar" })
     .click();
 }
+
+test("contorno: arte com fundo transparente, corte com borda ajustável", async ({
+  page,
+}) => {
+  await readyArtist(page, "Téo Contorno");
+  await page.goto("/creatorzone/artes/nova");
+  await page.getByLabel("Título da arte").fill(`Sol ${Date.now()}`);
+  await page
+    .getByLabel("Formato do adesivo")
+    .selectOption("Contorno (corte na forma da arte)");
+  await expect(
+    page.getByText(/PNG com fundo transparente ou SVG/),
+  ).toBeVisible();
+
+  // PNG sem transparência: recusado pelo conteúdo
+  const opaque = await sharp({
+    create: { width: 1600, height: 1600, channels: 3, background: "#FACC15" },
+  })
+    .png()
+    .toBuffer();
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "sol.png",
+    mimeType: "image/png",
+    buffer: opaque,
+  });
+  await page.getByLabel(/Li e aceito a licença/).check();
+  await page.getByLabel(/Declaro que criei esta arte/).check();
+  await page.getByRole("button", { name: "Enviar arte" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "precisa de fundo transparente",
+  );
+
+  // Círculo sobre fundo transparente: o editor traça o corte
+  const sun = await sharp(
+    Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1800"><circle cx="900" cy="900" r="600" fill="#FACC15"/></svg>',
+    ),
+  )
+    .png()
+    .toBuffer();
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "sol.png",
+    mimeType: "image/png",
+    buffer: sun,
+  });
+  const editor = page.getByRole("group", {
+    name: "Enquadramento",
+    exact: true,
+  });
+  await expect(editor.getByText(/A linha branca é o corte/)).toBeVisible();
+  await expect(editor.getByLabel(/Borda branca: 2,5 mm/)).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+  await editor.getByLabel(/Borda branca/).fill("3");
+  await expect(editor.getByText("Borda branca: 3 mm")).toBeVisible();
+  await page.getByRole("button", { name: "Enviar arte" }).click();
+  await expect(page).toHaveURL(/\?enviada=1$/);
+  await expect(page.locator(".page-head .status")).toHaveText("Enviada");
+});

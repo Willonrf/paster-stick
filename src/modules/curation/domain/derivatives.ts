@@ -1,5 +1,8 @@
+import { bounds, pathData, type Point } from "@/shared/contour";
 import {
   BLEED_MM,
+  LARGEST_SIZE_MM,
+  PRINT_DPI,
   masterArtwork,
   type StickerFormat,
 } from "@/shared/sticker-format";
@@ -35,6 +38,7 @@ export function showcasePixels(format: StickerFormat) {
 export const derivativeKeys = (submissionId: string) => ({
   print: `derivados/${submissionId}/impressao.png`,
   showcase: `derivados/${submissionId}/vitrine.webp`,
+  cut: `derivados/${submissionId}/corte.svg`,
 });
 
 const n = (value: number) => Number(value.toFixed(2));
@@ -79,4 +83,56 @@ export function watermarkSvg(width: number, height: number) {
     }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><g transform="translate(${n(width / 2)} ${n(height / 2)}) rotate(-30)" font-family="sans-serif" font-weight="700" font-size="${fontSize}" fill="#fff" fill-opacity="0.22" stroke="rgb(30,27,46)" stroke-opacity="0.12" stroke-width="${n(fontSize / 24)}">${lines.join("")}</g></svg>`;
+}
+
+/** Pixels por milímetro em 300 dpi. */
+export const PX_PER_MM = PRINT_DPI / 25.4;
+
+/**
+ * Contorno (D1): onde a arte vai no arquivo de impressão. O lado maior da
+ * caixa do corte vira o maior tamanho (12 cm) e a folha ganha a sangria em
+ * volta. `contour` vem em pixels da moldura; `scale` leva a moldura para o
+ * arquivo de impressão, e `offset` é onde fica o canto da moldura nele.
+ */
+export function contourLayout(contour: Point[]) {
+  const box = bounds(contour);
+  const target = LARGEST_SIZE_MM * PX_PER_MM;
+  const scale = target / Math.max(box.width, box.height);
+  const bleed = BLEED_MM * PX_PER_MM;
+  const width = Math.round(box.width * scale + 2 * bleed);
+  const height = Math.round(box.height * scale + 2 * bleed);
+  const offset = { x: bleed - box.x * scale, y: bleed - box.y * scale };
+  const toPrint = (p: Point) => ({
+    x: p.x * scale + offset.x,
+    y: p.y * scale + offset.y,
+  });
+  return { scale, offset, width, height, polygon: contour.map(toPrint) };
+}
+
+/** Arquivo de corte: o contorno em mm, com a mesma origem e tamanho do PNG. */
+export function cutFileSvg(polygon: Point[], width: number, height: number) {
+  const mm = (v: number) => v / PX_PER_MM;
+  const path = pathData(
+    polygon.map((p) => ({ x: mm(p.x), y: mm(p.y) })),
+    3,
+  );
+  const w = Number(mm(width).toFixed(3));
+  const h = Number(mm(height).toFixed(3));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}"><path d="${path}" fill="none" stroke="#000" stroke-width="0.25"/></svg>`;
+}
+
+/** Vitrine do contorno: o adesivo branco e a linha de corte, em pixels. */
+export function contourStickerSvg(
+  polygon: Point[],
+  width: number,
+  height: number,
+  layer: "sticker" | "cut",
+) {
+  const d = pathData(polygon);
+  const stroke = Math.max(2, Math.round(width / 400));
+  const body =
+    layer === "sticker"
+      ? `<path d="${d}" fill="#fff"/>`
+      : `<path d="${d}" fill="none" stroke="rgb(30,27,46)" stroke-opacity="0.45" stroke-width="${stroke * 2}"/><path d="${d}" fill="none" stroke="#fff" stroke-width="${stroke}" stroke-dasharray="${stroke * 6} ${stroke * 4}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`;
 }

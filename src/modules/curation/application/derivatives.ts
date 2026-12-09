@@ -43,6 +43,7 @@ export function makeArtworkDerivatives(deps: {
       await repo.setDerivatives(manager, id, {
         printKey: submission.key,
         showcaseKey: null,
+        cutKey: null,
         at: clock(),
       });
       return;
@@ -57,9 +58,11 @@ export function makeArtworkDerivatives(deps: {
     const keys = derivativeKeys(id);
     await storage.write(keys.print, files.print, "image/png");
     await storage.write(keys.showcase, files.showcase, "image/webp");
+    if (files.cut) await storage.write(keys.cut, files.cut, "image/svg+xml");
     await repo.setDerivatives(manager, id, {
       printKey: keys.print,
       showcaseKey: keys.showcase,
+      cutKey: files.cut ? keys.cut : null,
       at: clock(),
     });
   }

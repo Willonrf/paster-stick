@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  contourLayout,
+  contourStickerSvg,
+  cutFileSvg,
   cutLineSvg,
   derivativeKeys,
   printPixels,
@@ -28,6 +31,7 @@ describe("arquivos derivados da arte", () => {
     expect(derivativeKeys("s1")).toEqual({
       print: "derivados/s1/impressao.png",
       showcase: "derivados/s1/vitrine.webp",
+      cut: "derivados/s1/corte.svg",
     });
   });
 
@@ -45,5 +49,30 @@ describe("arquivos derivados da arte", () => {
     const rect = cutLineSvg("QUADRADO", 1200, 1200);
     // 2 mm de sangria em 124 mm = 19,35 px de 1200
     expect(rect).toContain('x="19.35" y="19.35" width="1161.29"');
+  });
+
+  it("contorno: lado maior do corte em 12 cm, com 2 mm de folga, e SVG em mm", () => {
+    const layout = contourLayout([
+      { x: 10, y: 20 },
+      { x: 110, y: 20 },
+      { x: 110, y: 70 },
+      { x: 10, y: 70 },
+    ]);
+    // 100 px de caixa → 120 mm em 300 dpi (1417,32 px)
+    expect(layout.scale).toBeCloseTo(14.1732, 3);
+    expect(layout.width).toBe(Math.round(1417.32 + 2 * 23.622));
+    expect(layout.polygon[0]).toEqual({
+      x: expect.closeTo(23.622, 3),
+      y: expect.closeTo(23.622, 3),
+    });
+    const svg = cutFileSvg(layout.polygon, layout.width, layout.height);
+    expect(svg).toMatch(/width="124(\.0\d*)?mm"/); // pixel inteiro
+    expect(svg).toMatch(/<path d="M2 2L122 2L122 62L2 62Z"/);
+    expect(contourStickerSvg(layout.polygon, 10, 10, "sticker")).toContain(
+      'fill="#fff"',
+    );
+    expect(contourStickerSvg(layout.polygon, 10, 10, "cut")).toContain(
+      "stroke-dasharray",
+    );
   });
 });

@@ -25,6 +25,7 @@ const toSubmission = (row: ArtworkSubmissionRow): Submission => ({
   framing: row.framing,
   printKey: row.printKey,
   showcaseKey: row.showcaseKey,
+  cutKey: row.cutKey,
   licenseVersion: row.licenseVersion,
   authorshipDeclaredAt: row.authorshipDeclaredAt,
   submittedAt: row.submittedAt,
@@ -113,6 +114,7 @@ export const typeormArtworkRepository: ArtworkRepository = {
     await manager.update(ArtworkSubmissionSchema, submissionId, {
       printKey: files.printKey,
       showcaseKey: files.showcaseKey,
+      cutKey: files.cutKey,
       derivedAt: files.at,
     });
   },

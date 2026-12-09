@@ -55,6 +55,8 @@ export interface ArtworkForReview extends Artwork {
   /** Derivados do último envio (gerados no worker), 5 minutos. */
   printUrl: string | null;
   showcaseUrl: string | null;
+  /** Contorno (D1): arquivo de corte em SVG, em mm. */
+  cutUrl: string | null;
 }
 
 interface Target {
@@ -256,6 +258,12 @@ export function makeReview(deps: Deps) {
           ? await storage.downloadUrl(latest.printKey, {
               expiresInSeconds: 300,
               filename: `${artwork.title}-impressao.${latest.printKey.split(".").pop()}`,
+            })
+          : null,
+        cutUrl: latest.cutKey
+          ? await storage.downloadUrl(latest.cutKey, {
+              expiresInSeconds: 300,
+              filename: `${artwork.title}-corte.svg`,
             })
           : null,
         showcaseUrl: latest.showcaseKey

@@ -9,6 +9,8 @@ export interface Submission extends ArtworkFile {
   printKey: string | null;
   /** Imagem de vitrine com a marca d'água (não há no PDF). */
   showcaseKey: string | null;
+  /** Contorno (D1): arquivo de corte em SVG, em mm. */
+  cutKey: string | null;
   licenseVersion: string;
   authorshipDeclaredAt: Date;
   submittedAt: Date;
@@ -88,7 +90,12 @@ export interface ArtworkRepository {
   setDerivatives(
     manager: EntityManager,
     submissionId: string,
-    files: { printKey: string; showcaseKey: string | null; at: Date },
+    files: {
+      printKey: string;
+      showcaseKey: string | null;
+      cutKey: string | null;
+      at: Date;
+    },
   ): Promise<void>;
   /** Último envio de cada arte ainda sem derivados (artes antigas). */
   pendingDerivatives(
@@ -127,5 +134,10 @@ export interface ArtworkRenderer {
     kind: "PNG" | "SVG";
     framing: Framing | null;
     format: StickerFormat;
-  }): Promise<{ print: Uint8Array; showcase: Uint8Array }>;
+  }): Promise<{
+    print: Uint8Array;
+    showcase: Uint8Array;
+    /** Contorno (D1): arquivo de corte em SVG, em mm, na origem do print. */
+    cut?: Uint8Array;
+  }>;
 }

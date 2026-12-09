@@ -27,10 +27,14 @@ export function detectFileKind(head: Uint8Array): FileKind | null {
   return /^\s*<svg[\s>]/i.test(rest) ? "SVG" : null;
 }
 
-/** Largura e altura do PNG (chunk IHDR, logo após a assinatura). */
+/**
+ * Largura e altura do PNG (chunk IHDR, logo após a assinatura) e se ele tem
+ * transparência: tipo de cor com alfa (4 ou 6) ou chunk tRNS antes da imagem.
+ */
 export function pngInfo(head: Uint8Array): {
   width: number;
   height: number;
+  alpha: boolean;
 } | null {
   if (head.length < 24 || !startsWith(head, PNG_SIGNATURE)) return null;
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
@@ -38,7 +42,17 @@ export function pngInfo(head: Uint8Array): {
   if (String.fromCharCode(...head.slice(12, 16)) !== "IHDR") return null;
   const width = view.getUint32(16);
   const height = view.getUint32(20);
-  return width > 0 && height > 0 ? { width, height } : null;
+  const colorType = head[25];
+  let alpha = colorType === 4 || colorType === 6;
+  // Percorre os chunks até a imagem (IDAT) procurando o tRNS
+  for (let at = 33; !alpha && at + 8 <= head.length;) {
+    const length = view.getUint32(at);
+    const type = String.fromCharCode(...head.slice(at + 4, at + 8));
+    if (type === "IDAT" || type === "IEND") break;
+    if (type === "tRNS") alpha = true;
+    at += 12 + length;
+  }
+  return width > 0 && height > 0 ? { width, height, alpha } : null;
 }
 
 const number = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)`;

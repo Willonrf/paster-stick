@@ -31,6 +31,7 @@ export interface ArtworkSubmissionRow {
   framing: Framing | null;
   printKey: string | null;
   showcaseKey: string | null;
+  cutKey: string | null;
   derivedAt: Date | null;
   licenseVersion: string;
   authorshipDeclaredAt: Date;
@@ -101,6 +102,7 @@ export const ArtworkSubmissionSchema = new EntitySchema<ArtworkSubmissionRow>({
     framing: { type: "jsonb", nullable: true },
     printKey: { type: "text", name: "print_key", nullable: true },
     showcaseKey: { type: "text", name: "showcase_key", nullable: true },
+    cutKey: { type: "text", name: "cut_key", nullable: true },
     derivedAt: { type: "timestamptz", name: "derived_at", nullable: true },
     licenseVersion: { type: "varchar", length: 20, name: "license_version" },
     authorshipDeclaredAt: {

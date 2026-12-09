@@ -160,3 +160,36 @@ describe("arquivo da arte", () => {
     ).toThrow("PDF não passa pelo editor");
   });
 });
+
+describe("contorno (D1)", () => {
+  it("exige fundo transparente: PNG com alfa ou SVG, nunca PDF", () => {
+    const ok = {
+      declared: "PNG" as const,
+      detected: "PNG" as const,
+      size: 10,
+    };
+    expect(
+      checkUploadedFile({
+        format: "CONTORNO",
+        ...ok,
+        dimensions: { width: 1465, height: 1465, alpha: true },
+      }),
+    ).toEqual({ width: 1465, height: 1465 });
+    expect(() =>
+      checkUploadedFile({
+        format: "CONTORNO",
+        ...ok,
+        dimensions: { width: 1465, height: 1465, alpha: false },
+      }),
+    ).toThrow("fundo transparente");
+    expect(() =>
+      checkUploadedFile({
+        format: "CONTORNO",
+        declared: "PDF",
+        detected: "PDF",
+        size: 10,
+        dimensions: { width: 351.5, height: 351.5 },
+      }),
+    ).toThrow("PNG com fundo transparente ou SVG");
+  });
+});

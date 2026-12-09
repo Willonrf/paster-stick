@@ -11,6 +11,12 @@ import {
   type WheelEvent,
 } from "react";
 import {
+  alphaMask,
+  bounds,
+  traceContour,
+  type Contour,
+} from "@/shared/contour";
+import {
   effectiveDpi,
   fullFraming,
   rotatedSize,
@@ -22,6 +28,7 @@ import { detectFileKind, pngInfo, svgSize } from "@/shared/storage/inspect";
 import {
   BLEED_MM,
   LARGEST_SIZE_MM,
+  OUTLINE_MM,
   PRINT_DPI,
   SAFETY_MM,
   masterArtwork,
@@ -141,6 +148,60 @@ function drawArt(
   ctx.restore();
 }
 
+/** Lado da moldura reduzida em que o navegador traça a prévia do contorno. */
+const CONTOUR_GRID = 200;
+
+/**
+ * Contorno (D1) na moldura, com o mesmo código do servidor, numa versão
+ * reduzida (`CONTOUR_GRID` px de lado). Sem a imagem decodificada, null.
+ */
+function previewContour(
+  image: HTMLImageElement | null,
+  size: Size,
+  framing: Framing,
+  outlineMm: number,
+  frameMm: number,
+): Contour | null {
+  if (!image) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = CONTOUR_GRID;
+  canvas.height = CONTOUR_GRID;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  const s = CONTOUR_GRID / framing.width;
+  drawArt(
+    ctx,
+    image,
+    size,
+    framing.rotation,
+    s,
+    -framing.x * s,
+    -framing.y * s,
+  );
+  const { data } = ctx.getImageData(0, 0, CONTOUR_GRID, CONTOUR_GRID);
+  const pxPerMm = CONTOUR_GRID / frameMm;
+  return traceContour(alphaMask(data, CONTOUR_GRID, CONTOUR_GRID), {
+    offset: outlineMm * pxPerMm,
+    bridge: pxPerMm,
+    epsilon: 0.5,
+  });
+}
+
+/** Desenha o polígono do contorno (na grade reduzida) num retângulo da tela. */
+function contourPath(
+  ctx: CanvasRenderingContext2D,
+  contour: Contour,
+  x: number,
+  y: number,
+  scale: number,
+) {
+  ctx.beginPath();
+  contour.polygon.forEach((p, i) =>
+    (i ? ctx.lineTo : ctx.moveTo).call(ctx, x + p.x * scale, y + p.y * scale),
+  );
+  ctx.closePath();
+}
+
 /** Caminho da linha de corte (retângulo ou círculo) num retângulo da tela. */
 function cutShape(
   ctx: CanvasRenderingContext2D,
@@ -208,10 +269,31 @@ export function FramingEditor({
     return () => observer.disconnect();
   }, []);
 
-  const framing = useMemo(() => toFraming(format, view), [format, view]);
+  const contourMode = format === "CONTORNO";
+  const [outline, setOutline] = useState<number>(OUTLINE_MM.default);
+  const framing = useMemo(
+    () => ({
+      ...toFraming(format, view),
+      ...(format === "CONTORNO" && { outlineMm: outline }),
+    }),
+    [format, view, outline],
+  );
   useEffect(() => onChange(framing), [framing, onChange]);
 
   const master = masterArtwork(format);
+  const contour = useMemo(
+    () =>
+      contourMode
+        ? previewContour(
+            image,
+            editable.size,
+            framing,
+            outline,
+            master.mm.width,
+          )
+        : null,
+    [contourMode, image, editable.size, framing, outline, master.mm.width],
+  );
   const frameW =
     master.ratio >= 1
       ? stageWidth - 2 * STAGE_PADDING
@@ -260,6 +342,25 @@ export function FramingEditor({
     ctx.fill("evenodd");
     ctx.restore();
 
+    if (contourMode) {
+      // Contorno: o corte segue a arte (prévia traçada no navegador)
+      if (contour) {
+        const k = frameW / CONTOUR_GRID;
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgb(30 27 46 / 0.6)";
+        contourPath(ctx, contour, frameX, frameY, k);
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.stroke();
+      }
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgb(255 255 255 / 0.6)";
+      ctx.strokeRect(frameX, frameY, frameW, frameH);
+      ctx.setLineDash([]);
+      return;
+    }
     const mm = frameW / master.mm.width;
     const bleed = BLEED_MM * mm;
     const safety = (BLEED_MM + SAFETY_MM) * mm;
@@ -329,6 +430,8 @@ export function FramingEditor({
     frameH,
     master.mm.width,
     view.rotation,
+    contourMode,
+    contour,
   ]);
 
   // Prévia: só a área dentro do corte, no material e no tamanho escolhidos
@@ -338,6 +441,38 @@ export function FramingEditor({
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const dpr = window.devicePixelRatio || 1;
+    if (contourMode) {
+      // Adesivo branco na forma do corte, com a arte por cima
+      const box = contour ? bounds(contour.polygon) : null;
+      const long = box ? Math.max(box.width, box.height) : 1;
+      const k = previewPx / long;
+      const w = box ? Math.max(1, box.width * k) : previewPx;
+      const h = box ? Math.max(1, box.height * k) : previewPx;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      if (!contour || !box) return;
+      ctx.save();
+      contourPath(ctx, contour, -box.x * k, -box.y * k, k);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fill();
+      ctx.clip();
+      const s = (k * CONTOUR_GRID) / framing.width;
+      drawArt(
+        ctx,
+        image,
+        editable.size,
+        view.rotation,
+        s,
+        -box.x * k - framing.x * s,
+        -box.y * k - framing.y * s,
+      );
+      ctx.restore();
+      return;
+    }
     const cutW = framing.width * (1 - (2 * BLEED_MM) / master.mm.width);
     const cutH = cutW / master.ratio;
     const w = master.ratio >= 1 ? previewPx : previewPx * master.ratio;
@@ -368,6 +503,8 @@ export function FramingEditor({
     master.ratio,
     editable.size,
     view.rotation,
+    contourMode,
+    contour,
   ]);
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
@@ -419,7 +556,18 @@ export function FramingEditor({
     }
   }
 
-  const dpi = editable.kind === "PNG" ? effectiveDpi(format, framing) : null;
+  // No contorno, o lado maior da caixa do corte vira o maior tamanho
+  const contourBox = contour ? bounds(contour.polygon) : null;
+  const dpi =
+    editable.kind !== "PNG"
+      ? null
+      : contourBox
+        ? Math.floor(
+            (Math.max(contourBox.width, contourBox.height) *
+              (framing.width / CONTOUR_GRID)) /
+              (LARGEST_SIZE_MM / 25.4),
+          )
+        : effectiveDpi(format, framing);
   const lowResolution = dpi !== null && dpi < PRINT_DPI;
 
   return (
@@ -481,19 +629,50 @@ export function FramingEditor({
             Arte inteira
           </button>
         </div>
-        <ul className="framing-legend">
-          <li>
-            <span className="swatch swatch-cut" /> Linha de corte
-          </li>
-          <li>
-            <span className="swatch swatch-bleed" /> Sangria ({BLEED_MM} mm):
-            impressa, pode ser cortada
-          </li>
-          <li>
-            <span className="swatch swatch-safety" /> Margem de segurança:
-            textos e detalhes dentro dela
-          </li>
-        </ul>
+        {contourMode && (
+          <div className="field">
+            <label htmlFor="borda-contorno">
+              Borda branca: {outline.toLocaleString("pt-BR")} mm
+            </label>
+            <input
+              id="borda-contorno"
+              type="range"
+              min={OUTLINE_MM.min}
+              max={OUTLINE_MM.max}
+              step={0.5}
+              value={outline}
+              onChange={(e) => setOutline(Number(e.target.value))}
+            />
+          </div>
+        )}
+        {contourMode ? (
+          <p className="product-meta">
+            {contour
+              ? "A linha branca é o corte: segue a arte, com a borda branca em volta. O lado maior do corte vira o tamanho do adesivo."
+              : "A prévia do corte aparece quando a imagem abre aqui; o corte é traçado pela transparência da arte."}
+            {contour && contour.parts > 1 && (
+              <strong>
+                {" "}
+                A arte tem partes separadas: o corte vai em volta de todas, numa
+                forma só. Aproxime as partes ou aumente a borda.
+              </strong>
+            )}
+          </p>
+        ) : (
+          <ul className="framing-legend">
+            <li>
+              <span className="swatch swatch-cut" /> Linha de corte
+            </li>
+            <li>
+              <span className="swatch swatch-bleed" /> Sangria ({BLEED_MM} mm):
+              impressa, pode ser cortada
+            </li>
+            <li>
+              <span className="swatch swatch-safety" /> Margem de segurança:
+              textos e detalhes dentro dela
+            </li>
+          </ul>
+        )}
         <p
           className={lowResolution ? "alert alert-accent" : "product-meta"}
           role="status"
@@ -513,7 +692,11 @@ export function FramingEditor({
         <div className={`sticker-surface surface-${material}`}>
           <canvas
             ref={previewRef}
-            className={`sticker-cut sticker-${format === "REDONDO" ? "round" : "rect"}`}
+            className={
+              contourMode
+                ? "sticker-contour"
+                : `sticker-cut sticker-${format === "REDONDO" ? "round" : "rect"}`
+            }
             aria-hidden="true"
           />
         </div>

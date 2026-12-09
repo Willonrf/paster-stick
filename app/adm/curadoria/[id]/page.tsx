@@ -144,6 +144,13 @@ export default async function ReviewArtworkPage({
               <p>
                 <a href={artwork.printUrl}>Baixar o arquivo de impressão</a>{" "}
                 (recorte do enquadramento em 300 dpi, com a sangria).
+                {artwork.cutUrl && (
+                  <>
+                    {" "}
+                    <a href={artwork.cutUrl}>Baixar o arquivo de corte</a> (SVG
+                    em mm, mesma origem da impressão).
+                  </>
+                )}
               </p>
             ) : (
               <p className="product-meta">

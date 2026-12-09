@@ -117,3 +117,34 @@ describe("enquadramento", () => {
     );
   });
 });
+
+describe("borda do contorno", () => {
+  const size = { width: 2000, height: 2000 };
+  it("só no contorno, de 2 a 3 mm", () => {
+    const base = fullFraming("CONTORNO", size);
+    expect(
+      framingProblem({
+        format: "CONTORNO",
+        kind: "PNG",
+        size,
+        framing: { ...base, outlineMm: 2.5 },
+      }),
+    ).toBeNull();
+    expect(
+      framingProblem({
+        format: "CONTORNO",
+        kind: "PNG",
+        size,
+        framing: { ...base, outlineMm: 5 },
+      }),
+    ).toMatch(/de 2 a 3 mm/);
+    expect(
+      framingProblem({
+        format: "QUADRADO",
+        kind: "PNG",
+        size,
+        framing: { ...fullFraming("QUADRADO", size), outlineMm: 2.5 },
+      }),
+    ).toMatch(/borda branca/);
+  });
+});

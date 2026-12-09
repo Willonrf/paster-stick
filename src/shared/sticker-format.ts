@@ -7,6 +7,7 @@ export const FORMATS = [
   "RETANGULAR_RETRATO",
   "RETANGULAR_PAISAGEM",
   "REDONDO",
+  "CONTORNO",
 ] as const;
 export type StickerFormat = (typeof FORMATS)[number];
 
@@ -15,6 +16,7 @@ export const FORMAT_LABELS: Record<StickerFormat, string> = {
   RETANGULAR_RETRATO: "Retangular (retrato)",
   RETANGULAR_PAISAGEM: "Retangular (paisagem)",
   REDONDO: "Redondo",
+  CONTORNO: "Contorno (corte na forma da arte)",
 };
 
 export const isStickerFormat = (value: unknown): value is StickerFormat =>
@@ -26,6 +28,8 @@ const RATIO: Record<StickerFormat, [number, number]> = {
   RETANGULAR_RETRATO: [3, 4],
   RETANGULAR_PAISAGEM: [4, 3],
   REDONDO: [1, 1],
+  // A moldura do editor é quadrada; o corte segue a arte dentro dela
+  CONTORNO: [1, 1],
 };
 
 /** Medidas reais em milímetros para o lado maior `longSideMm`. */
@@ -41,9 +45,14 @@ const cm = (mm: number) =>
 /** "8 × 8 cm", "6 × 8 cm", "8 × 6 cm" ou "⌀ 8 cm". */
 export function dimensionsLabel(format: StickerFormat, longSideMm: number) {
   if (format === "REDONDO") return `⌀ ${cm(longSideMm)} cm`;
+  // O tamanho é o lado maior da caixa do contorno (D1)
+  if (format === "CONTORNO") return `${cm(longSideMm)} cm no lado maior`;
   const { width, height } = dimensionsMm(format, longSideMm);
   return `${cm(width)} × ${cm(height)} cm`;
 }
+
+/** Borda branca do contorno (D1): limites ajustáveis no editor, em mm. */
+export const OUTLINE_MM = { min: 2, max: 3, default: 2.5 } as const;
 
 /** Sangria por lado da arte (corte sem filete branco). */
 export const BLEED_MM = 2;
