@@ -9,8 +9,10 @@ import {
 } from "@/modules/catalog";
 import { getPublicArtists } from "@/modules/creator";
 import { formatBRL } from "@/shared/money";
+import { JsonLd } from "../../../_components/json-ld";
 import { Badges, ProductArt } from "../../../_components/product-card";
 import { lastPostalCode } from "../../../_lib/cart";
+import { breadcrumbLd, productLd } from "../../../_lib/structured-data";
 import { BuyBox } from "./buy-box";
 
 // Uma consulta por requisição, compartilhada entre metadata e página
@@ -32,6 +34,8 @@ export async function generateMetadata({
       title: product.name,
       description,
       type: "website",
+      siteName: "Paster Stick",
+      locale: "pt_BR",
       images: product.imageUrl ? [product.imageUrl] : undefined,
     },
   };
@@ -46,35 +50,14 @@ export default async function ProductPage({
     ? await getPublicArtists([product.artistId])
     : [];
 
-  const prices = product.variants.map((v) => v.priceCents);
-  // Dados estruturados para buscadores (schema.org/Product)
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    description: product.description || undefined,
-    image: product.imageUrl ?? undefined,
-    sku: product.variants[0]?.sku,
-    category: product.categoryName ?? undefined,
-    offers: {
-      "@type": "AggregateOffer",
-      priceCurrency: "BRL",
-      lowPrice: (Math.min(...prices) / 100).toFixed(2),
-      highPrice: (Math.max(...prices) / 100).toFixed(2),
-      offerCount: product.variants.length,
-      availability: "https://schema.org/MadeToOrder",
-    },
-  };
+  const crumbs = [
+    { name: "Adesivos", path: "/adesivos" },
+    { name: product.name, path: `/adesivos/${product.slug}` },
+  ];
 
   return (
     <article className="product-page">
-      <script
-        type="application/ld+json"
-        // JSON.stringify não escapa "<": evita fechar a tag com texto do produto
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
-        }}
-      />
+      <JsonLd data={[productLd(product, artist), breadcrumbLd(crumbs)]} />
       <ProductArt
         name={product.name}
         imageUrl={product.imageUrl}

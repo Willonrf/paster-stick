@@ -14,6 +14,7 @@ import {
   getVariantsBySku,
   getShowcase,
   listCategories,
+  listProductsForSitemap,
   listStoreCategories,
   listProductsForAdmin,
   parseSearchParams,
@@ -92,8 +93,13 @@ describe("API pública de catalog", () => {
       expect.objectContaining({ format: "RETANGULAR_RETRATO", size: "8x8" }),
     ]);
 
+    expect(await listProductsForSitemap()).toEqual([
+      { slug: "pizza-sorridente", updatedAt: expect.any(Date) },
+    ]);
+
     await unpublishProduct(admin, id);
     expect(await getProduct("pizza-sorridente")).toBeNull();
+    expect(await listProductsForSitemap()).toEqual([]);
 
     await updateCatalogSettings(admin, {
       productionDays: 7,

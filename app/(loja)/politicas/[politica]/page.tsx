@@ -185,8 +185,13 @@ export function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/politicas/[politica]">): Promise<Metadata> {
-  const policy = POLICIES[(await params).politica];
-  return { title: policy ? `${policy.title} | Paster Stick` : undefined };
+  const { politica } = await params;
+  const policy = Object.hasOwn(POLICIES, politica) ? POLICIES[politica] : null;
+  if (!policy) return {};
+  return {
+    title: `${policy.title} | Paster Stick`,
+    alternates: { canonical: `/politicas/${politica}` },
+  };
 }
 
 export default async function PolicyPage({

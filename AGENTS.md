@@ -492,6 +492,14 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 - **`/adm`** segue as heurísticas de Nielsen: status visível (linha do tempo), confirmação em transições irreversíveis, filtros e ações em lote.
 - **Artistas como protagonistas**: página por artista com história e rosto.
 
+## SEO
+
+- Endereço público do site = `BETTER_AUTH_URL` (`siteUrl`/`absoluteUrl` de `src/shared/site.ts`): base do `metadataBase`, canonical, sitemap e JSON-LD.
+- `app/sitemap.ts` (dinâmico, lê o banco a cada pedido): `/`, `/adesivos`, `/artistas`, `/manifesto`, produtos à venda (`listProductsForSitemap`, com `lastModified`), artistas parceiros e políticas. `app/robots.ts` fecha `/adm`, `/creatorzone`, `/conta`, `/carrinho`, `/checkout`, `/entrar`, `/cadastro`, `/acesso-negado` e `/api/`. Página nova pública entra no sitemap; página de área logada ou do funil leva `robots: { index: false }`.
+- Toda página pública tem `title`, `description` e canonical. Em `/adesivos`, a listagem sem filtros (e as páginas dela) é indexada; com filtro, `noindex, follow` e canonical em `/adesivos`; a ordenação não conta como filtro.
+- JSON-LD montado em `app/_lib/structured-data.ts` e renderizado por `<JsonLd>`: `Organization` + `WebSite` (busca em `/adesivos?busca=`) na home; `Product` com uma `Offer` por variante (preço, `InStock` porque a produção é sob demanda, política de devolução de 7 dias) + `BreadcrumbList` no produto; `ProfilePage`/`Person` (redes em `sameAs`) + `BreadcrumbList` no artista. Mudou o bloco? Conferir no Rich Results Test.
+- Compartilhamento: `app/opengraph-image.tsx` (imagem padrão da marca, `next/og`); produto e artista usam a própria imagem. Lighthouse mede também a categoria SEO (meta 100).
+
 ---
 
 ## Estado do sistema

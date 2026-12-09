@@ -120,6 +120,10 @@ export const getVariantsBySku = async (skus: readonly string[]) =>
 export const getArtistProducts = async (artistId: string) =>
   queries.byArtist(await read(), artistId);
 
+/** Produtos à venda (slug e última alteração), para o sitemap. */
+export const listProductsForSitemap = async () =>
+  queries.sitemapProducts(await read());
+
 /** Artistas com produto à venda (mais recente primeiro) e a contagem. */
 export const listArtistsInStore = async () =>
   queries.artistsInStore(await read());

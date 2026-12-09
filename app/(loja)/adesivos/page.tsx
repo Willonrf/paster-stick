@@ -15,11 +15,30 @@ import {
 } from "@/modules/catalog";
 import { ProductGrid } from "../../_components/product-card";
 
-export const metadata: Metadata = {
-  title: "Adesivos | Paster Stick",
-  description:
-    "Busque adesivos por categoria, material, tamanho e preço. Arte de artistas independentes.",
-};
+const description =
+  "Busque adesivos por categoria, material, tamanho e preço. Arte de artistas independentes.";
+
+/**
+ * A listagem sem filtros (e suas páginas) é indexada; combinações de filtros
+ * ficam fora do índice, mas os links delas são seguidos.
+ */
+export async function generateMetadata({
+  searchParams,
+}: PageProps<"/adesivos">): Promise<Metadata> {
+  const filters = parseSearchParams(await searchParams);
+  const filtered =
+    toSearchParams({ ...filters, sort: "novidades", page: 1 }).size > 0;
+  return {
+    title: "Adesivos | Paster Stick",
+    description,
+    alternates: {
+      canonical: filtered
+        ? "/adesivos"
+        : pageHref({ ...filters, sort: "novidades" }, filters.page),
+    },
+    robots: filtered ? { index: false, follow: true } : undefined,
+  };
+}
 
 const reais = (cents: number | undefined) =>
   cents === undefined ? "" : String(cents / 100);

@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getShowcase, type ProductSummary } from "@/modules/catalog";
 import { ArtistGrid } from "../_components/artist-card";
+import { JsonLd } from "../_components/json-ld";
 import { ProductGrid } from "../_components/product-card";
+import { getCompany } from "../_lib/company";
 import { listPartnerArtists } from "../_lib/partner-artists";
+import { organizationLd, websiteLd } from "../_lib/structured-data";
 
 export const metadata: Metadata = {
   title: "Paster Stick | Adesivos de artistas independentes",
@@ -42,11 +45,12 @@ function Section({
 }
 
 export default async function StorePage() {
-  const [{ featured, newest, bestSellers, categories }, artists] =
-    await Promise.all([getShowcase(), listPartnerArtists()]);
+  const [{ featured, newest, bestSellers, categories }, artists, company] =
+    await Promise.all([getShowcase(), listPartnerArtists(), getCompany()]);
   const empty = newest.length === 0;
   return (
     <div className="stack-lg">
+      <JsonLd data={[organizationLd(company), websiteLd()]} />
       <section className="store-hero">
         <h1>Adesivos de artistas independentes</h1>
         <p className="lead">

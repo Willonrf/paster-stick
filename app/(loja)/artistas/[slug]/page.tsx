@@ -5,8 +5,10 @@ import { cache } from "react";
 import { getArtistProducts } from "@/modules/catalog";
 import { getPublicArtistBySlug } from "@/modules/creator";
 import { ArtistAvatar } from "../../../_components/artist-avatar";
+import { JsonLd } from "../../../_components/json-ld";
 import { ProductGrid } from "../../../_components/product-card";
 import { productCount, socialUrls } from "../../../_lib/artist-links";
+import { artistLd, breadcrumbLd } from "../../../_lib/structured-data";
 
 // Uma consulta por requisição, compartilhada entre metadata e página
 const getArtist = cache(getPublicArtistBySlug);
@@ -27,6 +29,8 @@ export async function generateMetadata({
       title: artist.displayName,
       description,
       type: "profile",
+      siteName: "Paster Stick",
+      locale: "pt_BR",
       images: artist.avatarUrl ? [artist.avatarUrl] : undefined,
     },
   };
@@ -42,6 +46,18 @@ export default async function PartnerArtistPage({
 
   return (
     <div className="stack-lg">
+      <JsonLd
+        data={[
+          artistLd(
+            artist,
+            links.map((l) => l.href),
+          ),
+          breadcrumbLd([
+            { name: "Artistas Parceiros", path: "/artistas" },
+            { name: artist.displayName, path: `/artistas/${artist.slug}` },
+          ]),
+        ]}
+      />
       <section className="artist-profile">
         <ArtistAvatar
           name={artist.displayName}

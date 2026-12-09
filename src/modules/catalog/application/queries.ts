@@ -125,6 +125,10 @@ export function makeCatalogQueries(deps: {
       return rows.map(withBadges(ctx));
     },
 
+    /** Produtos à venda para o sitemap. */
+    sitemapProducts: (manager: EntityManager) =>
+      repository.sitemapProducts(manager),
+
     /** Artistas com produto à venda e quantos produtos cada um tem. */
     artistsInStore: (manager: EntityManager) =>
       repository.artistsInStore(manager),

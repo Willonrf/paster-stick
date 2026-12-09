@@ -115,6 +115,10 @@ export interface CatalogRepository {
     manager: EntityManager,
     skus: readonly string[],
   ): Promise<PurchasableVariant[]>;
+  /** Produtos à venda (endereço e última alteração), para o sitemap. */
+  sitemapProducts(
+    manager: EntityManager,
+  ): Promise<{ slug: string; updatedAt: Date }[]>;
   /** Artistas com produto à venda, publicação mais recente primeiro. */
   artistsInStore(
     manager: EntityManager,

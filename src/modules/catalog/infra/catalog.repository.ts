@@ -272,6 +272,17 @@ export const typeormCatalogRepository: CatalogRepository = {
     };
   },
 
+  async sitemapProducts(manager) {
+    const rows: { slug: string; updated_at: Date }[] = await manager.query(
+      `SELECT p.slug, p.updated_at FROM products p
+         WHERE p.status = 'PUBLICADO'
+           AND EXISTS (SELECT 1 FROM product_variants v
+                       WHERE v.product_id = p.id AND v.active)
+         ORDER BY p.published_at DESC`,
+    );
+    return rows.map((r) => ({ slug: r.slug, updatedAt: r.updated_at }));
+  },
+
   async artistsInStore(manager) {
     const rows: { artist_id: string; products: number }[] = await manager.query(
       `SELECT p.artist_id, COUNT(*)::int AS products
