@@ -1,5 +1,9 @@
 import type { EntityManager } from "typeorm";
-import { authorize, type CurrentUser } from "@/modules/identity";
+import {
+  authorize,
+  requireRecentLogin,
+  type CurrentUser,
+} from "@/modules/identity";
 import { OrderConflictError, OrderError } from "../domain/errors";
 import type { Order } from "../domain/order";
 import { CANCELLABLE } from "../domain/status";
@@ -88,6 +92,8 @@ export function makeCancellation(
       input: { orderId: string; version: number; reason: string },
     ) {
       authorize(actor, STAFF);
+      // Pode reembolsar: pede login recente
+      requireRecentLogin(actor, clock());
       const reason = input.reason.trim();
       if (reason.length < 3 || reason.length > 300) {
         throw new OrderError(

@@ -250,6 +250,7 @@ describe("administração dos artistas (/adm/artistas)", () => {
     name: "Admin",
     roles: ["ADMIN"],
     twoFactorEnabled: true,
+    authenticatedAt: new Date(),
   };
 
   it("lista, mostra a chave Pix com auditoria e muda a comissão", async () => {

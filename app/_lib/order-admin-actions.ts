@@ -10,6 +10,7 @@ import {
   registerInvoice,
 } from "@/modules/ordering";
 import type { ActionState } from "../_components/action-form";
+import { redirectIfReauthRequired } from "./reauth";
 
 /** Campos comuns a toda transição: o pedido e a versão que a equipe viu. */
 const transitionFields = z.object({
@@ -37,6 +38,7 @@ async function transitionAction(
     revalidatePath("/adm/pedidos", "layout");
     return { message };
   } catch (error) {
+    redirectIfReauthRequired(error, `/adm/pedidos/${fields.data.orderId}`);
     if (error instanceof Error) {
       if (error.name === "OrderError") return { error: error.message };
       if (error.name === "OrderConflictError") {

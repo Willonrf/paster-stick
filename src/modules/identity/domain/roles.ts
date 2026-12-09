@@ -15,6 +15,8 @@ export interface CurrentUser {
   name: string;
   roles: Role[];
   twoFactorEnabled: boolean;
+  /** Quando a sessão foi aberta (login); base da exigência de login recente. */
+  authenticatedAt?: Date;
 }
 
 export const isRole = (value: unknown): value is Role =>

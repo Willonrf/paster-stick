@@ -32,6 +32,7 @@ const admin: CurrentUser = {
   name: "Admin",
   roles: ["ADMIN"],
   twoFactorEnabled: true,
+  authenticatedAt: new Date(),
 };
 
 beforeAll(async () => {

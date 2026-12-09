@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readyArtist, signUpStaff } from "./support/accounts";
+import {
+  PASSWORD,
+  ageSessions,
+  readyArtist,
+  signUpStaff,
+  signUpStaffWithAuthenticator,
+} from "./support/accounts";
 import { withDb } from "./support/db";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 
@@ -45,7 +51,9 @@ test("repasse ao artista: saldo, chave Pix, comissão e registro do Pix", async 
   const artistId = await seedSales(email);
 
   const admin = await (await browser.newContext()).newPage();
-  await signUpStaff(admin, "Ada Financeiro", ["ADMIN"]);
+  const staff = await signUpStaffWithAuthenticator(admin, "Ada Financeiro", [
+    "ADMIN",
+  ]);
   await admin.getByRole("link", { name: "Artistas", exact: true }).click();
   await expect(admin).toHaveURL("/adm/artistas");
   const row = admin.getByRole("row").filter({ hasText: name });
@@ -59,9 +67,24 @@ test("repasse ao artista: saldo, chave Pix, comissão e registro do Pix", async 
   await expect(metric(admin, "Pendente")).toHaveText("R$ 10,00");
   await expectNoSeriousA11yViolations(admin);
 
-  // A chave completa só aparece quando pedida
+  // A chave completa só aparece quando pedida, e com login recente: com o
+  // login de 20 min atrás, confirma senha e código e volta para a chave
   await expect(admin.getByText(email)).toHaveCount(0);
+  await ageSessions(staff.email, 20);
   await admin.getByRole("button", { name: "Mostrar chave Pix" }).click();
+  await expect(admin).toHaveURL(/\/entrar\?reautenticar=1/);
+  await expect(
+    admin.getByRole("heading", { name: "Confirme seu acesso" }),
+  ).toBeVisible();
+  await expect(admin.getByLabel("E-mail", { exact: true })).toHaveValue(
+    staff.email,
+  );
+  await expectNoSeriousA11yViolations(admin);
+  await admin.getByLabel("Senha").fill(PASSWORD);
+  await admin.getByRole("button", { name: "Entrar", exact: true }).click();
+  await admin.getByLabel("Código").fill(await staff.nextCode());
+  await admin.getByRole("button", { name: "Verificar" }).click();
+  await expect(admin).toHaveURL(/\/adm\/artistas\/[0-9a-f-]+\?mostrar=pix/);
   await expect(admin.locator("strong.pix-key")).toHaveText(email);
 
   await admin.getByLabel("Percentual (%)").fill("17,5");

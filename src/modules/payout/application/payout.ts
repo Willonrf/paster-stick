@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { EntityManager } from "typeorm";
-import { authorize, type CurrentUser } from "@/modules/identity";
+import {
+  authorize,
+  requireRecentLogin,
+  type CurrentUser,
+} from "@/modules/identity";
 import type { EventHandler } from "@/shared/events";
 import {
   creditsForOrder,
@@ -178,6 +182,7 @@ export function makePayout(deps: {
       input: PayoutInput,
     ): Promise<string> {
       authorize(actor, ["ADMIN"]);
+      requireRecentLogin(actor, now());
       return write(async (manager) => {
         await repository.lockArtist(manager, artistId);
         const balance = await repository.balance(manager, artistId);

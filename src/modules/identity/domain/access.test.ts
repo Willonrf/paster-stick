@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
+  ReauthenticationRequiredError,
   areaFromPath,
   authorize,
   decideAccess,
+  requireRecentLogin,
+  staffSessionExpired,
   type Area,
 } from "./access";
 import type { CurrentUser, Role } from "./roles";
@@ -77,5 +80,41 @@ describe("authorize", () => {
       "Acesso negado: two-factor",
     );
     expect(authorize(user(["ADMIN"], true), ["ADMIN"]).id).toBe("u1");
+  });
+});
+
+describe("login recente e sessão da equipe", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  const staff = {
+    id: "a",
+    email: "a@exemplo.com",
+    name: "A",
+    roles: ["ADMIN" as const],
+    twoFactorEnabled: true,
+  };
+
+  it("ação sensível exige login de até 15 min", () => {
+    const at = (minutes: number) => ({
+      ...staff,
+      authenticatedAt: new Date(now.getTime() - minutes * 60_000),
+    });
+    expect(() => requireRecentLogin(at(15), now)).not.toThrow();
+    expect(() => requireRecentLogin(at(16), now)).toThrow(
+      ReauthenticationRequiredError,
+    );
+    expect(() => requireRecentLogin(staff, now)).toThrow(
+      ReauthenticationRequiredError,
+    );
+  });
+
+  it("só a sessão da equipe vence em 12 h", () => {
+    const opened = new Date(now.getTime() - 13 * 3_600_000);
+    expect(staffSessionExpired(staff, opened, now)).toBe(true);
+    expect(
+      staffSessionExpired({ ...staff, roles: ["CLIENTE"] }, opened, now),
+    ).toBe(false);
+    expect(
+      staffSessionExpired(staff, new Date(now.getTime() - 11 * 3_600_000), now),
+    ).toBe(false);
   });
 });

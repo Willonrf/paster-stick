@@ -11,7 +11,10 @@ import { notificationHandlers } from "@/modules/notification";
 import { dispatchBatch, OutboxEventSchema } from "@/shared/events";
 import { createMemoryMailer } from "@/shared/mail";
 import { makeAssignRoles } from "./application/assign-roles";
-import { AccessDeniedError } from "./domain/access";
+import {
+  AccessDeniedError,
+  ReauthenticationRequiredError,
+} from "./domain/access";
 import { authActions } from "./infra/auth-actions";
 import { createAuth, type Auth } from "./infra/auth";
 import { sessionUser } from "./infra/session";
@@ -257,6 +260,7 @@ describe("2FA e papéis da equipe", () => {
     expect(await sessionUser(auth, jar.headers())).toMatchObject({
       email,
       twoFactorEnabled: true,
+      authenticatedAt: expect.any(Date),
     });
   });
 
@@ -302,6 +306,7 @@ describe("2FA e papéis da equipe", () => {
       name: "Admin",
       roles: ["CLIENTE", "ADMIN"] as const,
       twoFactorEnabled: true,
+      authenticatedAt: new Date(),
     };
 
     await db.transaction((m) =>
@@ -331,6 +336,21 @@ describe("2FA e papéis da equipe", () => {
         ip: "203.0.113.9",
       },
     ]);
+
+    // Login de mais de 15 min: pede para entrar de novo, sem alterar nada
+    await expect(
+      db.transaction((m) =>
+        assignRoles(m, {
+          actor: {
+            ...actor,
+            roles: [...actor.roles],
+            authenticatedAt: new Date(Date.now() - 16 * 60_000),
+          },
+          userId: ana.id,
+          roles: ["CLIENTE"],
+        }),
+      ),
+    ).rejects.toThrow(ReauthenticationRequiredError);
 
     await expect(
       db.transaction((m) =>
@@ -383,6 +403,25 @@ describe("2FA e papéis da equipe", () => {
         entityId: "1",
       }),
     ).rejects.toThrow("dentro da transação");
+  });
+
+  it("a sessão da equipe vence 12 h depois do login, mesmo em uso", async () => {
+    // Aqui `email` já é ADMIN (teste anterior)
+    const { jar } = await signIn(email);
+    const { headers } = await auth.api.verifyTOTP({
+      headers: jar.headers(),
+      body: { code: totp.generate() },
+      returnHeaders: true,
+    });
+    jar.store(headers);
+    const in11h = new Date(Date.now() + 11 * 3_600_000);
+    expect(await sessionUser(auth, jar.headers(), in11h)).toMatchObject({
+      email,
+    });
+    const in13h = new Date(Date.now() + 13 * 3_600_000);
+    expect(await sessionUser(auth, jar.headers(), in13h)).toBeNull();
+    // Revogada: nem no horário atual volta
+    expect(await sessionUser(auth, jar.headers())).toBeNull();
   });
 
   it("encontra usuário por e-mail", async () => {

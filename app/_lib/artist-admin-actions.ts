@@ -7,6 +7,7 @@ import { z } from "zod";
 import { setArtistCommission } from "@/modules/creator";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
 import { registerArtistPayout } from "@/modules/payout";
+import { redirectIfReauthRequired } from "./reauth";
 import type { ActionState } from "../_components/action-form";
 import { parsePercent, parseReais } from "./money-input";
 
@@ -37,6 +38,7 @@ async function run(
   try {
     done = await action(user, id.data);
   } catch (error) {
+    redirectIfReauthRequired(error, `/adm/artistas/${id.data}`);
     if (error instanceof Error) {
       if (error.name === "PayoutError" || error.name === "CreatorError") {
         return { error: error.message };

@@ -60,6 +60,15 @@ export async function signUpStaff(
   name: string,
   roles: string[],
 ): Promise<string> {
+  return (await signUpStaffWithAuthenticator(page, name, roles)).email;
+}
+
+/** Como signUpStaff, devolvendo também o gerador de códigos do autenticador. */
+export async function signUpStaffWithAuthenticator(
+  page: Page,
+  name: string,
+  roles: string[],
+): Promise<{ email: string; nextCode: () => Promise<string> }> {
   const email = uniqueEmail("equipe");
   await signUp(page, name, email);
   await setRoles(email, roles);
@@ -72,12 +81,26 @@ export async function signUpStaff(
     /\s/g,
     "",
   );
-  await page
-    .getByLabel("Código de 6 dígitos")
-    .fill(await authenticator(secret)());
+  const nextCode = authenticator(secret);
+  await page.getByLabel("Código de 6 dígitos").fill(await nextCode());
   await page.getByRole("button", { name: "Confirmar e concluir" }).click();
   await expect(page).toHaveURL("/adm");
-  return email;
+  return { email, nextCode };
+}
+
+/** Envelhece as sessões da conta (simula um login antigo). */
+export async function ageSessions(email: string, minutes: number) {
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `UPDATE sessions SET created_at = created_at - make_interval(mins => $2)
+       WHERE user_id = (SELECT id FROM users WHERE email = $1)`,
+      [email, minutes],
+    );
+  } finally {
+    await client.end();
+  }
 }
 
 /** Artista com o cadastro feito, pronto para enviar artes. */

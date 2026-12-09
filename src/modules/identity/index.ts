@@ -19,9 +19,13 @@ import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
 export {
   AccessDeniedError,
+  RECENT_LOGIN_MINUTES,
+  ReauthenticationRequiredError,
+  STAFF_SESSION_HOURS,
   areaFromPath,
   authorize,
   decideAccess,
+  requireRecentLogin,
   type AccessDecision,
   type AccessDenial,
   type Area,

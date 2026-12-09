@@ -19,6 +19,7 @@ import {
 } from "../../../_lib/artist-admin-actions";
 import { guardRoles } from "../../../_lib/guard";
 import { reaisField } from "../../../_lib/money-input";
+import { redirectIfReauthRequired } from "../../../_lib/reauth";
 
 export const metadata: Metadata = { title: "Artista | Paster Stick" };
 
@@ -47,7 +48,13 @@ export default async function ArtistAdminPage({
   if (!isUuid(id)) notFound();
   const { feito, mostrar } = await searchParams;
   // A chave completa só aparece quando pedida (consulta auditada)
-  const artist = await getArtistForAdmin(user, id, mostrar === "pix");
+  const artist = await getArtistForAdmin(user, id, mostrar === "pix").catch(
+    (error: unknown) => {
+      // Ver a chave inteira pede login recente: entra de novo e volta aqui
+      redirectIfReauthRequired(error, `/adm/artistas/${id}?mostrar=pix`);
+      throw error;
+    },
+  );
   if (!artist) notFound();
   const { balance, entries, payouts } = await getArtistStatement(user, id);
   const done =

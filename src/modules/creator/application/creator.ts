@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { EntityManager } from "typeorm";
-import { authorize, type CurrentUser } from "@/modules/identity";
+import {
+  authorize,
+  requireRecentLogin,
+  type CurrentUser,
+} from "@/modules/identity";
 import { slugify, uniqueSlug } from "@/shared/slug";
 import { CreatorError } from "../domain/errors";
 import {
@@ -216,6 +220,7 @@ export function makeCreator(deps: {
       revealPixKey = false,
     ): Promise<AdminArtistView | null> {
       authorize(actor, ["ADMIN"]);
+      if (revealPixKey) requireRecentLogin(actor);
       if (!revealPixKey) {
         const artist = await repository.findByUser(await read(), userId);
         return artist ? { ...view(artist), pixKey: null } : null;

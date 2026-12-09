@@ -75,6 +75,7 @@ const user = (id: string, roles: CurrentUser["roles"] = ["CLIENTE"]) => ({
   name: "Ana Clara",
   roles,
   twoFactorEnabled: true,
+  authenticatedAt: new Date(),
 });
 const admin = user("admin", ["ADMIN"]);
 const SKU = "PS-PIPOCA-8x8-VB";
