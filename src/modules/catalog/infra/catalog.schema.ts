@@ -7,6 +7,8 @@ export interface CategoryRow {
   id: string;
   name: string;
   slug: string;
+  heading: string | null;
+  description: string;
   createdAt: Date;
 }
 
@@ -52,6 +54,8 @@ export const CategorySchema = new EntitySchema<CategoryRow>({
     id: { type: "uuid", primary: true, generated: "uuid" },
     name: { type: "text" },
     slug: { type: "text", unique: true },
+    heading: { type: "text", nullable: true },
+    description: { type: "text", default: "" },
     createdAt: { type: "timestamptz", name: "created_at", createDate: true },
   },
 });

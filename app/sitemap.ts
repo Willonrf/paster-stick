@@ -1,14 +1,16 @@
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
-import { listProductsForSitemap } from "@/modules/catalog";
+import { listProductsForSitemap, listStoreCategories } from "@/modules/catalog";
 import { absoluteUrl } from "@/shared/site";
+import { MATERIAL_PAGES } from "./_lib/material-pages";
 import { listPartnerArtists } from "./_lib/partner-artists";
 
 /** Páginas públicas da loja para os buscadores (gerado a cada pedido do arquivo). */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection(); // lê o banco: nunca no build
-  const [products, artists] = await Promise.all([
+  const [products, categories, artists] = await Promise.all([
     listProductsForSitemap(),
+    listStoreCategories(),
     listPartnerArtists(),
   ]);
   const pages = ["/", "/adesivos", "/artistas", "/manifesto"].map((path) => ({
@@ -19,6 +21,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
   return [
     ...pages,
+    ...categories.map((c) => ({ url: absoluteUrl(`/categorias/${c.slug}`) })),
+    ...Object.keys(MATERIAL_PAGES).map((m) => ({
+      url: absoluteUrl(`/materiais/${m}`),
+    })),
     ...products.map((p) => ({
       url: absoluteUrl(`/adesivos/${p.slug}`),
       lastModified: p.updatedAt,

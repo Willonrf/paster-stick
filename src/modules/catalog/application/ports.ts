@@ -79,6 +79,12 @@ export interface CatalogRepository {
   /** Grava o produto; variantes fora da lista ficam inativas (nunca são apagadas). */
   updateProduct(manager: EntityManager, product: Product): Promise<void>;
   categoryExists(manager: EntityManager, id: string): Promise<boolean>;
+  findCategory(manager: EntityManager, id: string): Promise<Category | null>;
+  updateCategoryPage(
+    manager: EntityManager,
+    id: string,
+    page: Pick<Category, "heading" | "description">,
+  ): Promise<void>;
   categorySlugTaken(manager: EntityManager, slug: string): Promise<boolean>;
   insertCategory(
     manager: EntityManager,

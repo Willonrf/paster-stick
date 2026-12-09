@@ -73,7 +73,7 @@ export default async function StorePage() {
         {categories.length > 0 && (
           <nav aria-label="Categorias" className="chips">
             {categories.map((c) => (
-              <Link key={c.id} href={`/adesivos?categoria=${c.slug}`}>
+              <Link key={c.id} href={`/categorias/${c.slug}`}>
                 {c.name}
               </Link>
             ))}

@@ -52,6 +52,14 @@ export default async function ProductPage({
 
   const crumbs = [
     { name: "Adesivos", path: "/adesivos" },
+    ...(product.categorySlug && product.categoryName
+      ? [
+          {
+            name: product.categoryName,
+            path: `/categorias/${product.categorySlug}`,
+          },
+        ]
+      : []),
     { name: product.name, path: `/adesivos/${product.slug}` },
   ];
 
@@ -70,7 +78,7 @@ export default async function ProductPage({
           {product.categorySlug && (
             <>
               {" / "}
-              <Link href={`/adesivos?categoria=${product.categorySlug}`}>
+              <Link href={`/categorias/${product.categorySlug}`}>
                 {product.categoryName}
               </Link>
             </>

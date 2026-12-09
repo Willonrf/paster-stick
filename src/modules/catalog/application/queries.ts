@@ -153,6 +153,20 @@ export function makeCatalogQueries(deps: {
     /** Todas as categorias (para o /adm). */
     categories: (manager: EntityManager) => repository.listCategories(manager),
 
+    /** Categoria com produto publicado, pelo slug (página da categoria); ou null. */
+    async storeCategory(manager: EntityManager, slug: string) {
+      const categories = await repository.listCategories(manager, {
+        inStore: true,
+      });
+      return categories.find((c) => c.slug === slug) ?? null;
+    },
+
+    /** Categoria pelo id (edição no /adm). */
+    category(manager: EntityManager, actor: CurrentUser, id: string) {
+      authorize(actor, ["ADMIN"]);
+      return repository.findCategory(manager, id);
+    },
+
     /** Categorias com produto publicado (filtros e atalhos da loja). */
     storeCategories: (manager: EntityManager) =>
       repository.listCategories(manager, { inStore: true }),

@@ -13,7 +13,11 @@ export default async function CatalogLayout({
           label="Catálogo"
           links={[
             { href: "/adm/catalogo", label: "Produtos" },
-            { href: "/adm/catalogo/categorias", label: "Categorias" },
+            {
+              href: "/adm/catalogo/categorias",
+              label: "Categorias",
+              prefix: true,
+            },
             { href: "/adm/catalogo/configuracoes", label: "Configurações" },
           ]}
         />

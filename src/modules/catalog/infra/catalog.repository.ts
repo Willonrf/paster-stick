@@ -15,6 +15,7 @@ import {
   CategorySchema,
   ProductSchema,
   VariantSchema,
+  type CategoryRow,
 } from "./catalog.schema";
 
 interface SummarySqlRow {
@@ -78,6 +79,14 @@ const ORDER_BY: Record<Sort, (rank: () => string) => string> = {
 /** Escapa curingas do ILIKE para a busca por texto livre. */
 const likePattern = (text: string) =>
   `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+const toCategory = (row: CategoryRow): Category => ({
+  id: row.id,
+  name: row.name,
+  slug: row.slug,
+  heading: row.heading,
+  description: row.description,
+});
 
 export const typeormCatalogRepository: CatalogRepository = {
   async findProduct(manager, id) {
@@ -147,6 +156,15 @@ export const typeormCatalogRepository: CatalogRepository = {
   categorySlugTaken: (manager, slug) =>
     manager.existsBy(CategorySchema, { slug }),
 
+  async findCategory(manager, id) {
+    const row = await manager.findOneBy(CategorySchema, { id });
+    return row ? toCategory(row) : null;
+  },
+
+  async updateCategoryPage(manager, id, page) {
+    await manager.update(CategorySchema, { id }, page);
+  },
+
   async insertCategory(manager, category) {
     const { identifiers } = await manager.insert(CategorySchema, category);
     return { id: identifiers[0].id as string, ...category };
@@ -168,13 +186,14 @@ export const typeormCatalogRepository: CatalogRepository = {
   listCategories: (manager, options): Promise<Category[]> =>
     manager.query(
       options?.inStore
-        ? `SELECT c.id, c.name, c.slug FROM categories c
+        ? `SELECT c.id, c.name, c.slug, c.heading, c.description FROM categories c
            WHERE EXISTS (
              SELECT 1 FROM products p
              JOIN product_variants v ON v.product_id = p.id AND v.active
              WHERE p.category_id = c.id AND p.status = 'PUBLICADO')
            ORDER BY c.name ASC`
-        : `SELECT id, name, slug FROM categories ORDER BY name ASC`,
+        : `SELECT id, name, slug, heading, description FROM categories
+           ORDER BY name ASC`,
     ),
 
   async listPublished(manager, { featured, ids, artistId, limit }) {

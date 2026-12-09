@@ -1,6 +1,10 @@
 import type { EntityManager } from "typeorm";
 import { authorize, type CurrentUser } from "@/modules/identity";
-import { assertCategoryName, type Category } from "../domain/category";
+import {
+  assertCategoryName,
+  assertCategoryPage,
+  type Category,
+} from "../domain/category";
 import { CatalogError } from "../domain/errors";
 import {
   applyInput,
@@ -198,7 +202,12 @@ export function makeCatalogAdmin({
       if (!slug || (await repository.categorySlugTaken(manager, slug))) {
         throw new CatalogError("Já existe uma categoria com este nome.");
       }
-      const category = await repository.insertCategory(manager, { name, slug });
+      const category = await repository.insertCategory(manager, {
+        name,
+        slug,
+        heading: null,
+        description: "",
+      });
       await recordAuditLog(manager, {
         actorId: actor.id,
         action: "catalog.categoria_criada",
@@ -207,6 +216,28 @@ export function makeCatalogAdmin({
         after: { name, slug },
       });
       return category;
+    },
+
+    /** Título e introdução da página da categoria na loja (SEO). */
+    async updateCategoryPage(
+      manager: EntityManager,
+      actor: CurrentUser,
+      id: string,
+      input: { heading: string; description: string },
+    ): Promise<void> {
+      authorize(actor, ["ADMIN"]);
+      const before = await repository.findCategory(manager, id);
+      if (!before) throw new CatalogError("Categoria não encontrada.");
+      const page = assertCategoryPage(input);
+      await repository.updateCategoryPage(manager, id, page);
+      await recordAuditLog(manager, {
+        actorId: actor.id,
+        action: "catalog.categoria_alterada",
+        entityType: "category",
+        entityId: id,
+        before: { heading: before.heading, description: before.description },
+        after: page,
+      });
     },
 
     async updateSettings(

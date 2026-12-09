@@ -1,11 +1,19 @@
 import Link from "next/link";
 import { getCompany } from "../_lib/company";
+import { MATERIAL_PAGES } from "../_lib/material-pages";
 
 /** Rodapé da loja: políticas e identificação da empresa (CDC e Decreto 7.962/2013). */
 export async function StoreFooter() {
   const company = await getCompany();
   return (
     <footer className="footer stack">
+      <nav aria-label="Materiais" className="footer-links">
+        {Object.entries(MATERIAL_PAGES).map(([slug, page]) => (
+          <Link key={slug} href={`/materiais/${slug}`}>
+            {page.heading}
+          </Link>
+        ))}
+      </nav>
       <nav aria-label="Institucional" className="footer-links">
         <Link href="/manifesto">Manifesto</Link>
         <Link href="/politicas/trocas">Trocas e devoluções</Link>

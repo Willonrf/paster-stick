@@ -13,7 +13,12 @@ test("sitemap lista as páginas públicas da loja", async ({ request }) => {
   const response = await request.get("/sitemap.xml");
   expect(response.ok()).toBe(true);
   const xml = await response.text();
-  for (const path of ["/adesivos", "/artistas", "/manifesto"]) {
+  for (const path of [
+    "/adesivos",
+    "/artistas",
+    "/manifesto",
+    "/materiais/holografico",
+  ]) {
     expect(xml).toContain(`${path}</loc>`);
   }
   expect(xml).not.toContain("/conta");
@@ -52,4 +57,24 @@ test("listagem com filtro fica fora do índice", async ({ page }) => {
     "href",
     /\/adesivos$/,
   );
+});
+
+test("páginas por material são indexáveis e linkadas no rodapé", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Materiais" })
+    .getByRole("link", { name: "Adesivos holográficos" })
+    .click();
+  await expect(page).toHaveURL("/materiais/holografico");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Adesivos holográficos",
+  );
+  await expect(page).toHaveTitle("Adesivos holográficos | Paster Stick");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/materiais\/holografico$/,
+  );
+  expect((await page.goto("/materiais/papel"))?.status()).toBe(404);
 });
