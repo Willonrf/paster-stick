@@ -1973,3 +1973,51 @@ details.terms ul {
     top: 1rem;
   }
 }
+
+/* /adm e /creatorzone: seções na lateral (desktop) ou em faixa rolável (celular) */
+.area-shell {
+  width: min(1200px, 100% - 2.5rem);
+  margin-inline: auto;
+}
+.area-shell > .area-main {
+  width: 100%;
+  min-width: 0;
+}
+.area-sidebar .area-nav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 1.25rem;
+  padding-block: 0.75rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+@media (min-width: 960px) {
+  .area-shell {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+  }
+  .area-sidebar {
+    position: sticky;
+    top: 0;
+    padding-block: 2.5rem;
+  }
+  .area-sidebar .area-nav {
+    flex-direction: column;
+    gap: 0.25rem;
+    border-bottom: none;
+    padding: 0;
+  }
+  .area-sidebar .area-nav a {
+    padding: 0.45rem 0.75rem;
+    border-bottom: none;
+    border-left: 3px solid transparent;
+    border-radius: 0 0.5rem 0.5rem 0;
+  }
+  .area-sidebar .area-nav a:hover,
+  .area-sidebar .area-nav a[aria-current="page"] {
+    border-left-color: var(--primary);
+    background: var(--surface);
+  }
+}
