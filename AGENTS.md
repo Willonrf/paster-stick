@@ -1,11 +1,11 @@
 # Paster Stick
 
-A Paster Stick produz adesivos com impressão de alta qualidade. Hoje o site é uma landing page para artistas; o MVP a transforma em uma plataforma de dois lados (artistas ↔ fãs) com e-commerce, área administrativa e área de criadores.
+A Paster Stick produz adesivos com impressão de alta qualidade. O site começou como uma landing page para artistas; o MVP (construído entre a fundação técnica e dezembro de 2026, ver [Estado do sistema](#estado-do-sistema)) o transformou em uma plataforma de dois lados (artistas ↔ fãs) com e-commerce, área administrativa e área de criadores.
 
 O posicionamento da marca vale para todas as telas: **"Na era da IA, o que é humano vale ainda mais"**. Arte humana, autenticidade e independência do artista.
 
 - `plano.md` é o plano detalhado do MVP (justificativas, diagramas, modelo relacional completo e referências acadêmicas). Este arquivo traz as regras e decisões que guiam o código; em caso de conflito, **este arquivo prevalece** e o `plano.md` deve ser corrigido.
-- Desenvolvimento organizado em sprints (seção [Sprints](#sprints)). Antes de começar uma tarefa, identifique a sprint dela e respeite o escopo: não antecipe funcionalidades de sprints futuras.
+- O que já existe, o que falta para o go-live e o que fica para depois do MVP estão em [Estado do sistema](#estado-do-sistema). Funcionalidade da lista pós-MVP só entra com decisão registrada em [Decisões tomadas](#decisões-tomadas).
 
 ## Stack e convenções
 
@@ -125,25 +125,25 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 
 As recomendações da seção 2 do `plano.md` foram aceitas, com dois ajustes: ORM = TypeORM e gateway = Mercado Pago.
 
-| #   | Decisão                                                                                                                                                                                                                                                                                                       |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| N1  | **Faturado** = pagamento confirmado **e** NF-e registrada. No MVP a NF-e é registrada manualmente no `/adm` (número + chave).                                                                                                                                                                                 |
-| N2  | Comissão = percentual fixo por artista (padrão **20%** sobre o valor líquido do item, em basis points), editável no `/adm`, gravado no item do pedido no momento da venda.                                                                                                                                    |
-| N3  | Repasse mensal, mínimo **R$ 50**, por Pix manual no MVP.                                                                                                                                                                                                                                                      |
-| N4  | Licença **não exclusiva**, termo aceito a cada envio com versão registrada. Saída do artista despublica os produtos em até 30 dias.                                                                                                                                                                           |
-| N5  | Personalizados com arte do cliente: **fora do MVP**.                                                                                                                                                                                                                                                          |
-| N6  | Catálogo inicial: tamanhos 5, 8 e 12 cm no lado maior; materiais vinil fosco, vinil brilho e holográfico. Preço por variante. Cada produto segue um **formato** (Quadrado 1:1, Retangular 3:4 retrato ou paisagem, Redondo) que a arte precisa respeitar; implementado com o upload na Sprint 6 (06/12/2026). |
-| N7  | Cupom (percentual ou fixo) + desconto progressivo por quantidade. Brindes ficam para depois.                                                                                                                                                                                                                  |
-| N8  | Frete via Melhor Envio (PAC/SEDEX); frete grátis a partir de valor configurável.                                                                                                                                                                                                                              |
-| N9  | Prazo de produção: **uma única fonte de verdade** configurável no `/adm`, exibida igual no produto, carrinho e e-mail.                                                                                                                                                                                        |
-| N10 | Cancelamento livre até entrar em impressão; depois, só por defeito. Arrependimento de 7 dias (CDC art. 49) respeitado.                                                                                                                                                                                        |
-| N11 | Apenas BRL e entrega no Brasil.                                                                                                                                                                                                                                                                               |
-| N12 | Conta obrigatória, mas criada **dentro** do checkout (e-mail + senha ou link mágico), sem etapa separada.                                                                                                                                                                                                     |
-| T1  | Gateway: **Mercado Pago**, atrás da porta `PaymentGateway`.                                                                                                                                                                                                                                                   |
-| T2  | PostgreSQL.                                                                                                                                                                                                                                                                                                   |
-| T3  | **TypeORM** com migrações versionadas.                                                                                                                                                                                                                                                                        |
-| T4  | **Better Auth** no lugar do Auth.js (06/12/2026): o Auth.js v5 segue em beta e não suporta sessão em banco no login por senha.                                                                                                                                                                                |
-| T8  | NF-e automática fora do MVP (porta `InvoiceIssuer` com adapter manual).                                                                                                                                                                                                                                       |
+| #   | Decisão                                                                                                                                                                                                                                                                                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | **Faturado** = pagamento confirmado **e** NF-e registrada. No MVP a NF-e é registrada manualmente no `/adm` (número + chave).                                                                                                                                                                             |
+| N2  | Comissão = percentual fixo por artista (padrão **20%** sobre o valor líquido do item, em basis points), editável no `/adm`, gravado no item do pedido no momento da venda.                                                                                                                                |
+| N3  | Repasse mensal, mínimo **R$ 50**, por Pix manual no MVP.                                                                                                                                                                                                                                                  |
+| N4  | Licença **não exclusiva**, termo aceito a cada envio com versão registrada. Saída do artista despublica os produtos em até 30 dias.                                                                                                                                                                       |
+| N5  | Personalizados com arte do cliente: **fora do MVP**.                                                                                                                                                                                                                                                      |
+| N6  | Catálogo inicial: tamanhos 5, 8 e 12 cm no lado maior; materiais vinil fosco, vinil brilho e holográfico. Preço por variante. Cada produto segue um **formato** (Quadrado 1:1, Retangular 3:4 retrato ou paisagem, Redondo) que a arte precisa respeitar, conferido no upload da arte (desde 06/12/2026). |
+| N7  | Cupom (percentual ou fixo) + desconto progressivo por quantidade. Brindes ficam para depois.                                                                                                                                                                                                              |
+| N8  | Frete via Melhor Envio (PAC/SEDEX); frete grátis a partir de valor configurável.                                                                                                                                                                                                                          |
+| N9  | Prazo de produção: **uma única fonte de verdade** configurável no `/adm`, exibida igual no produto, carrinho e e-mail.                                                                                                                                                                                    |
+| N10 | Cancelamento livre até entrar em impressão; depois, só por defeito. Arrependimento de 7 dias (CDC art. 49) respeitado.                                                                                                                                                                                    |
+| N11 | Apenas BRL e entrega no Brasil.                                                                                                                                                                                                                                                                           |
+| N12 | Conta obrigatória, mas criada **dentro** do checkout (e-mail + senha ou link mágico), sem etapa separada.                                                                                                                                                                                                 |
+| T1  | Gateway: **Mercado Pago**, atrás da porta `PaymentGateway`.                                                                                                                                                                                                                                               |
+| T2  | PostgreSQL.                                                                                                                                                                                                                                                                                               |
+| T3  | **TypeORM** com migrações versionadas.                                                                                                                                                                                                                                                                    |
+| T4  | **Better Auth** no lugar do Auth.js (06/12/2026): o Auth.js v5 segue em beta e não suporta sessão em banco no login por senha.                                                                                                                                                                            |
+| T8  | NF-e automática fora do MVP (porta `InvoiceIssuer` com adapter manual).                                                                                                                                                                                                                                   |
 
 ## Arquitetura
 
@@ -280,7 +280,7 @@ O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anter
 - Produção sob demanda: sem estoque de produto acabado. Disponível = produto publicado + variante ativa.
 - O item do pedido grava **snapshot** (nome, variante, preço unitário, comissão do artista); o endereço de entrega também é snapshot.
 - Desconto progressivo por quantidade total de adesivos no carrinho, com faixas configuráveis no `/adm/descontos` (iniciais: 10+ un. 10%, 20+ un. 15%); vale a maior faixa atingida, até 90%.
-- Cupom: percentual ou fixo, validade (datas no horário de Brasília, último dia inclusive), limite total e por cliente, subtotal mínimo. No máximo um por pedido; código normalizado em maiúsculas. Acúmulo configurável **por cupom**: se acumula, incide sobre o valor já com o progressivo; se não, vale o maior dos dois descontos. Os usos (`coupon_redemptions`) são gravados quando o pedido é pago (Sprint 4); o limite por cliente só é checado com o cliente logado.
+- Cupom: percentual ou fixo, validade (datas no horário de Brasília, último dia inclusive), limite total e por cliente, subtotal mínimo. No máximo um por pedido; código normalizado em maiúsculas. Acúmulo configurável **por cupom**: se acumula, incide sobre o valor já com o progressivo; se não, vale o maior dos dois descontos. Os usos (`coupon_redemptions`) são gravados quando o pedido é pago (`pedido.pago`); o limite por cliente só é checado com o cliente logado.
 - O desconto total é rateado entre as linhas com `allocate` (sem perder centavos), base do snapshot do item no pedido.
 - Selos "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N em 30 dias) são **calculados**, nunca marcados à mão. O ranking de vendas chega pela porta `SalesRanking` do `catalog`, cujo adapter lê `topSellingProductIds` do `ordering` (quantidade em pedidos pagos); sem vendas, a seção "Mais vendidos" fica oculta.
 - Status do produto: `RASCUNHO → PUBLICADO ⇄ DESPUBLICADO`. Publicar exige ao menos uma variante ativa; `published_at` guarda a primeira publicação (base do selo "Novo").
@@ -340,7 +340,7 @@ CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──�
 - O caso de uso grava CANCELADO e publica `pedido.cancelado` na mesma transação; a saga compensa: `payment.compensar_cancelamento` reembolsa o pagamento aprovado e cancela as cobranças abertas (idempotente: só age no que está APROVADO ou PENDENTE); `production.cancelar_impressoes` marca `canceled_at` nos itens não concluídos (saem do quadro e não se movem mais; histórico com `CANCELADO`); `pricing.libera_uso_cupom` marca `released_at` no uso do cupom (upsert: vale mesmo se chegar antes do `pedido.pago`), que deixa de contar nos limites.
 - Pix pago enquanto o cliente cancelava: o `pagamento.aprovado` encontra o pedido CANCELADO, o `ordering` ignora e o `payment.cancelar_pendentes` reembolsa sozinho.
 - O pedido cancelado fica CANCELADO (o reembolso aparece nos pagamentos). REEMBOLSADO é só para devolução feita fora do sistema (painel do Mercado Pago ou chargeback) com o pedido em PAGO/FATURADO; depois da impressão, vai para a dead letter para a equipe decidir.
-- Pedido FATURADO cancelado: a NF-e precisa ser cancelada na Sefaz (até 24 h) ou ter nota de devolução; a confirmação na tela avisa. O estorno da comissão chega com o `payout` (Sprint 7).
+- Pedido FATURADO cancelado: a NF-e precisa ser cancelada na Sefaz (até 24 h) ou ter nota de devolução; a confirmação na tela avisa. O estorno da comissão sai pelo `payout` (ver [Comissão e repasse](#comissão-e-repasse)).
 
 ### Produção
 
@@ -489,123 +489,23 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 
 ---
 
-## Sprints
+## Estado do sistema
 
-Sprints de **2 semanas**. Uma sprint só fecha quando todos os itens cumprem a [Definição de Pronto](#definição-de-pronto). Atualize os checkboxes neste arquivo no PR que concluir cada item.
+O MVP foi construído em etapas, cada uma fechada com testes, CI verde e medição das telas:
 
-### Sprint 0: Fundação técnica
+1. **Fundação técnica**: TypeScript estrito, Vitest + Playwright + axe com cobertura mínima de 85%, CI, PostgreSQL em Docker, TypeORM com migrações, fronteiras de módulo no ESLint, `money.ts` e o kit de componentes CSS.
+2. **Base transversal**: fila de eventos (outbox, `SKIP LOCKED`, retry, dead letter), Better Auth com senha, link mágico, papéis e 2FA obrigatório no `/adm`, `proxy.ts`, notificações e auditoria.
+3. **Catálogo e vitrine**: produtos, variantes, categorias, `/adm/catalogo`, vitrine com selos calculados, busca com filtros e SEO.
+4. **Carrinho, preço e frete**: carrinho anônimo com mescla no login, desconto progressivo, cupons, frete por CEP (Melhor Envio) e frete grátis.
+5. **Checkout e pagamento**: pedido com máquina de estados, checkout em uma página com conta embutida, Mercado Pago (Pix e cartão), webhook assinado, expiração e e-mail a cada status.
+6. **Operação**: `/adm/pedidos`, NF-e manual, quadro de produção, expedição com etiqueta, cancelamento com reembolso (saga), auditoria e dead letter no `/adm`.
+7. **Artistas**: cadastro com dados cifrados, upload direto ao R2 com validação de formato e resolução, curadoria, produto nascido da arte aprovada e páginas de Artistas Parceiros.
+8. **Comissões e go-live**: extrato e repasse do artista, painel do `/adm`, LGPD (exportação, exclusão e políticas), endurecimento (cabeçalhos, rate limit, ZAP, logs, Sentry, métricas da fila), bloqueio progressivo do login, sessão curta e login recente para a equipe, Lighthouse ≥ 90 na vitrine.
 
-Objetivo: projeto pronto para receber domínio com qualidade garantida pelo CI.
+### Falta para o go-live
 
-- [x] `strict: true` no `tsconfig.json` e script `typecheck`
-- [x] Vitest + Testing Library + cobertura com limite de 85%; Playwright + axe
-- [x] CI em `.github/workflows/ci.yml` (antigo `lint.yml`): lint, typecheck, testes com cobertura e, se passarem, build + E2E
-- [x] Docker Compose com PostgreSQL; `.env.example`
-- [x] TypeORM: `DataSource`, CLI de migrações e scripts `db:*`; Testcontainers rodando migrações
-- [x] Estrutura `src/modules` e `src/shared`; regras de fronteira no ESLint (`eslint-plugin-boundaries`); os módulos nascem nas sprints seguintes
-- [x] `shared/money.ts` (centavos, basis points, rateio sem perda de centavos, formatação BRL) com testes de propriedade
-- [x] Kit de componentes CSS (botão, card, badge, tag, campo, tabela, linha do tempo) com a identidade visual
-
-Pronto quando: um PR com teste quebrado ou import proibido entre módulos falha no CI.
-
-### Sprint 1: Eventos, identidade e acesso
-
-Objetivo: base transversal que todos os módulos usam.
-
-- [x] `shared/events`: `EventBus`, outbox, worker com `SKIP LOCKED`, retry com backoff, dead letter, `processed_events`
-- [x] Testes de integração da fila: atomicidade com o agregado, idempotência, dois workers concorrentes
-- [x] Módulo `identity`: Better Auth (decisão T4), e-mail/senha (Argon2id) e link mágico, papéis
-- [x] `proxy.ts` protegendo `/clientzone/conta`, `/creatorzone` e `/adm` + checagem repetida nos casos de uso
-- [x] 2FA (TOTP) obrigatório para `/adm`
-- [x] Módulo `notification` com porta `Mailer` (fake + Resend) e e-mail de boas-vindas via `usuario.cadastrado`
-- [x] Módulo `audit` gravando ações administrativas
-
-Pronto quando: cadastro gera evento, worker envia e-mail de boas-vindas, e cada área rejeita papéis indevidos (com testes).
-
-### Sprint 2: Catálogo e vitrine
-
-Objetivo: cliente navega pelo catálogo real.
-
-- [x] Módulo `catalog`: produtos, variantes (tamanho × material), categorias, status
-- [x] `/adm/catalogo`: cadastro de produtos, variantes, preços e categorias; prazo de produção configurável (N9)
-- [x] `/clientzone`: vitrine (destaques, novidades, mais vendidos)
-- [x] `/clientzone/produtos`: filtros e ordenação; `/produtos/[slug]` com variantes, prazo e SEO (metadata)
-- [x] Selos calculados "Novo" e "Mais Vendido"
-- [x] Layout e cabeçalho das três áreas com a diferença visual de cada uma
-
-Pronto quando: produto cadastrado no `/adm` aparece na vitrine e na busca com filtros, responsivo e sem violações sérias de acessibilidade.
-
-### Sprint 3: Carrinho, preço e frete
-
-Objetivo: cliente monta o carrinho e vê o custo total antes do checkout.
-
-- [x] Módulo `cart`: carrinho anônimo (cookie) e mescla ao login
-- [x] Módulo `pricing`: desconto progressivo por quantidade, cupons, regra de acúmulo configurável; `/adm` para gerir ambos
-- [x] Testes de propriedade dos invariantes de preço
-- [x] Módulo `shipping`: porta `ShippingQuoter` + Melhor Envio; frete por CEP no produto e no carrinho; frete grátis configurável
-- [x] `/clientzone/carrinho` com resumo de custos
-
-Pronto quando: carrinho mostra subtotal, descontos, frete e total corretos, calculados só no servidor.
-
-### Sprint 4: Checkout, Mercado Pago e pedidos
-
-Objetivo: compra ponta a ponta com Pix e cartão em sandbox.
-
-- [x] Módulo `ordering`: agregado `Order` com máquina de estados, snapshots, `order_status_history`, concorrência otimista
-- [x] `/clientzone/checkout` em uma página com criação de conta embutida e endereço por CEP
-- [x] Módulo `payment`: porta `PaymentGateway`, adapter Mercado Pago (Pix com QR Code, cartão via Card Payment Brick), idempotência
-- [x] Webhook `/api/webhooks/payment` com validação de assinatura, anti-replay e consulta à API; testes de contrato com payloads gravados
-- [x] Job de expiração (Pix 30 min)
-- [x] `/clientzone/conta/pedidos[/id]` com linha do tempo
-- [x] E-mail a cada mudança de status via `pedido.status_alterado`
-- [x] E2E: compra completa com Pix simulado
-
-Pronto quando: o E2E de compra passa no CI e o pedido chega a PAGO com e-mail ao cliente.
-
-### Sprint 5: Operação no `/adm`
-
-Objetivo: a equipe leva o pedido de PAGO até ENTREGUE.
-
-- [x] `/adm/pedidos`: lista, filtros, detalhe com linha do tempo, transições com confirmação
-- [x] Registro de NF-e (porta `InvoiceIssuer`, adapter manual) → FATURADO
-- [x] Módulo `production`: `print_jobs` a partir de `pedido.faturado`, quadro kanban com filtro por material, `FALHA` com motivo
-- [x] Expedição: etiqueta Melhor Envio, rastreio obrigatório, ENVIADO e ENTREGUE
-- [x] Cancelamento e reembolso via Mercado Pago (saga de compensação)
-- [x] `/adm/auditoria` e visualização da dead letter da fila
-- [x] E2E: pedido percorrendo todo o ciclo no `/adm`
-
-Pronto quando: um pedido pago percorre todas as etapas até ENTREGUE, com notificação ao cliente em cada uma.
-
-### Sprint 6: Creatorzone e curadoria
-
-Objetivo: artista envia arte e a vê publicada.
-
-- [x] Módulo `creator`: onboarding (CPF/CNPJ e chave Pix cifrados, termo de parceria), perfil público
-- [x] Porta `FileStorage` + R2: upload direto com URL assinada, validação de formato, tamanho e resolução
-- [x] Formato do produto (N6: Quadrado 1:1, Retangular 3:4 retrato/paisagem, Redondo) no catálogo, medidas reais por variante e validação de proporção + sangria + 300 dpi no upload
-- [x] Módulo `curation`: máquina de estados, licença versionada, declaração de autoria humana, "Minhas artes"
-- [x] `/adm/curadoria`: checklist, aprovação com variantes e preço, ajustes ou rejeição com motivo
-- [x] `arte.aprovada` → produto em rascunho; publicação ligada ao artista
-- [x] `/clientzone/artistas` e `/artistas/[slug]` (Artistas Parceiros)
-- [x] E2E: submissão → curadoria → publicação
-
-Pronto quando: a arte enviada pelo artista aparece na vitrine e na página dele após aprovação.
-
-### Sprint 7: Comissões, painel e go-live
-
-Objetivo: MVP em produção.
-
-- [x] Módulo `payout`: ledger somente de inserção, crédito pendente → disponível → estorno; repasse manual registrado no `/adm`
-- [x] `/creatorzone`: vendas, extrato e repasses
-- [x] `/adm` painel: vendas, ticket médio, pedidos por status, fila de impressão, curadoria pendente
-- [x] `/clientzone/conta/privacidade`: exportação e exclusão (anonimização) de dados; políticas de privacidade, cookies e troca
-- [x] Endurecimento: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`), rate limit, OWASP ZAP baseline, Sentry, logs estruturados, métricas da fila
-- [x] Bloqueio progressivo no login por senha, por conta
-- [x] Sessão da equipe mais curta que a do cliente e reautenticação (sessão recente) antes de ações sensíveis do `/adm` (reembolso, papéis)
-- [ ] Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado
-- [x] Lighthouse ≥ 90 (performance e acessibilidade) na vitrine
-
-Pronto quando: todos os critérios de pronto do MVP abaixo forem atendidos.
+- Deploy com worker persistente, credenciais de produção do Mercado Pago e webhook configurado (configuração de ambiente, ver [Comandos](#comandos) e [Pagamentos](#pagamentos-com-mercado-pago)).
+- Conferir os critérios abaixo em produção.
 
 ### Critérios de pronto do MVP
 
@@ -617,11 +517,11 @@ Pronto quando: todos os critérios de pronto do MVP abaixo forem atendidos.
 
 ### Pós-MVP (não implementar sem decisão)
 
-Split automático de repasse, NF-e automática, brindes por faixa, combos, avaliações, WhatsApp/push, rastreio por webhook da transportadora, personalizados com arte do cliente, extração do primeiro módulo como serviço com troca do outbox por broker.
+Split automático de repasse, NF-e automática, brindes por faixa, combos, avaliações, WhatsApp/push, rastreio por webhook da transportadora, personalizados com arte do cliente, regra de parcelamento configurável no `/adm`, extração do primeiro módulo como serviço com troca do outbox por broker.
 
 ## Definição de Pronto
 
-Toda tarefa, em qualquer sprint:
+Toda tarefa:
 
 - Código respeita as fronteiras de módulo e as regras deste arquivo.
 - Testes da camada correspondente escritos e passando; cobertura não cai abaixo de 85%.
@@ -629,7 +529,7 @@ Toda tarefa, em qualquer sprint:
 - Migrações geradas e revisadas quando o schema muda.
 - Texto da interface em pt-BR, responsivo, usando a paleta e as fontes do projeto.
 - Rotas protegidas com teste de autorização.
-- `AGENTS.md` (checkbox da sprint, comandos, decisões) e `.env.example` atualizados quando aplicável.
+- `AGENTS.md` (regras, comandos, decisões e [Estado do sistema](#estado-do-sistema)) e `.env.example` atualizados quando aplicável.
 - Telas novas ou alteradas verificadas no Chrome DevTools (MCP) conforme a [rotina de desempenho](#rotina-de-desempenho), com os resultados na descrição do PR.
 
 ## Rotina de desempenho
