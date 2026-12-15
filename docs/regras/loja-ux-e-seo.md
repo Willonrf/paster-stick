@@ -1,0 +1,25 @@
+# Loja: UX e SEO
+
+> Regras de navegação da loja e SEO. Parte do [`AGENTS.md`](../../AGENTS.md), que prevalece em caso de conflito; leia antes de mexer no código da área.
+
+## UX
+
+- **Checkout curto**: conta criada dentro do checkout, mínimo de campos, endereço autopreenchido por CEP, Pix em destaque.
+- **Custo total cedo**: frete estimado na página do produto e no carrinho.
+- **Confiança**: pagamento seguro, CNPJ visível, política de troca clara, contador de vendidos.
+- **`/adm`** segue as heurísticas de Nielsen: status visível (linha do tempo), confirmação em transições irreversíveis, filtros e ações em lote.
+- **Artistas como protagonistas**: página por artista com história e rosto.
+- **Navegação da loja** (`StoreHeader`): menu (gaveta à esquerda, só no celular, com categorias, materiais e páginas institucionais), logo, busca sempre visível e ícones de conta e carrinho; no desktop, barra de categorias ("Principal"). Painéis laterais pelo `<Drawer>` (`<dialog>` com `showModal()`: foco preso, Esc e clique no fundo fecham, link dentro do painel fecha ao navegar); o gatilho é um link que funciona sem JavaScript. O "Entrar" do painel volta para a página atual (`proximo`). **Mini-carrinho** (`CartDrawer`): o ícone abre o resumo num painel à direita, buscado no servidor a cada abertura (`miniCartAction`, montado por `toMiniCart`; nada de preço no navegador), com quantidade +/−, remover, quanto falta para o frete grátis e para a próxima faixa de desconto, "Finalizar compra" e "Ver carrinho"; "Adicionar ao carrinho" abre o painel (evento `carrinho:abrir`). Na listagem, os filtros ficam na lateral no desktop e num painel à esquerda no celular (sem JavaScript, o link "Filtrar e ordenar" leva ao formulário em `#filtros`); os aplicados viram chips removíveis ("Filtros aplicados") e o botão do celular mostra quantos são; na página do produto, no celular, uma barra fixa com o preço e "Adicionar" aparece quando o botão principal sai da tela (envia o mesmo formulário, `form="buy-form"`); a conta tem menu de seções (lateral no desktop). No `/adm` e na `/creatorzone`, as seções ficam numa barra lateral fixa no desktop (`AreaShell`, navegação "Seções") e numa faixa rolável no celular (um toque, sem abrir menu: a equipe troca de tela o tempo todo). O checkout fica em `app/(compra)`, com cabeçalho reduzido (logo, "Compra segura", "Voltar ao carrinho") e o rodapé legal.
+
+## SEO
+
+- Endereço público do site = `BETTER_AUTH_URL` (`siteUrl`/`absoluteUrl` de `src/shared/site.ts`): base do `metadataBase`, canonical, sitemap e JSON-LD.
+- `app/sitemap.ts` (dinâmico, lê o banco a cada pedido): `/`, `/adesivos`, `/artistas`, `/manifesto`, categorias com produto à venda, páginas de material, produtos à venda (`listProductsForSitemap`, com `lastModified`), artistas parceiros e políticas. `app/robots.ts` fecha `/adm`, `/creatorzone`, `/conta`, `/carrinho`, `/checkout`, `/entrar`, `/cadastro`, `/acesso-negado` e `/api/`. Página nova pública entra no sitemap; página de área logada ou do funil leva `robots: { index: false }`.
+- Toda página pública tem `title`, `description` e canonical. Em `/adesivos`, a listagem sem filtros (e as páginas dela) é indexada; com filtro, `noindex, follow` e canonical em `/adesivos`; a ordenação não conta como filtro.
+- **Páginas de entrada indexáveis** (componente `LandingListing`): `/categorias/[slug]` (só categoria com produto à venda, senão 404) com título (H1, padrão "Adesivos de <nome>") e introdução editados em `/adm/catalogo/categorias/[id]` (só ADMIN, auditado em `catalog.categoria_alterada`; colunas `categories.heading` e `description`, até 1000 caracteres, linha em branco separa parágrafos); `/materiais/vinil-fosco|vinil-brilho|holografico` com texto fixo em `app/_lib/material-pages.ts`, linkadas no rodapé. Os atalhos de categoria da vitrine e o breadcrumb do produto levam à página da categoria; o filtro `/adesivos?categoria=` continua para refinar.
+- JSON-LD montado em `app/_lib/structured-data.ts` e renderizado por `<JsonLd>`: `Organization` + `WebSite` (busca em `/adesivos?busca=`) na home; `Product` com uma `Offer` por variante (preço, `InStock` porque a produção é sob demanda, política de devolução de 7 dias) + `BreadcrumbList` no produto; `ProfilePage`/`Person` (redes em `sameAs`) + `BreadcrumbList` no artista. Mudou o bloco? Conferir no Rich Results Test.
+- `/ajuda`: guia de aplicação e perguntas frequentes (`app/_lib/faq.ts`, mesmo texto na tela e no `FAQPage`; o prazo vem da configuração do catálogo, N9). Mudou uma regra citada (prazo, parcelas, arrependimento)? Atualize o texto.
+- **Feed do Google Merchant** (`/feed/google.xml`, rota de integração fora de `app/api` para não cair no `Disallow: /api/`): um item por variante (`g:id` = SKU, `g:item_group_id` = slug), preço em BRL, `in_stock` (produção sob demanda); produto sem imagem de vitrine fica de fora. Montado por `merchantFeed` em `app/_lib/merchant-feed.ts`.
+- Compartilhamento: `app/opengraph-image.tsx` (imagem padrão da marca, `next/og`); produto e artista usam a própria imagem. Lighthouse mede também a categoria SEO (meta 100).
+
+---
