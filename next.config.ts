@@ -46,6 +46,12 @@ const nextConfig: NextConfig = {
     ];
   },
   poweredByHeader: false,
+  images: {
+    // Vitrine gerada das artes (1200 px): o Next.js reduz ao tamanho do card.
+    // Sem query string (evita enumerar variações); URLs externas do /adm
+    // seguem sem otimização
+    localPatterns: [{ pathname: "/imagens/artes/**", search: "" }],
+  },
   experimental: {
     // Embute o CSS no HTML: evita uma requisição que bloqueia a renderização em redes lentas
     inlineCss: true,

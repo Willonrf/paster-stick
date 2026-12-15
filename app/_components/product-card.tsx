@@ -21,17 +21,27 @@ export function Badges({ badges }: { badges: Badge[] }) {
 }
 
 /** Arte do produto; sem imagem, um adesivo com a inicial (o upload chega na curadoria). */
+/** Só a vitrine gerada das artes passa pelo otimizador (images.localPatterns). */
+export const isOptimizable = (url: string) =>
+  /^\/imagens\/artes\/[^/?#]+$/.test(url);
+
 export function ProductArt({
   name,
   imageUrl,
   priority = false,
   size = 480,
+  sizes = `${size}px`,
   artistName,
 }: {
   name: string;
   imageUrl: string | null;
   priority?: boolean;
   size?: number;
+  /**
+   * Largura exibida, para o srcset. Prefira px fixos: no celular o parser do
+   * Chrome às vezes avalia a media query antes do viewport e baixa a maior.
+   */
+  sizes?: string;
   /** Entra no texto alternativo ("Adesivo X, arte de Y"). */
   artistName?: string;
 }) {
@@ -44,7 +54,7 @@ export function ProductArt({
   }
   return (
     <div className="product-art">
-      {/* URL externa definida no /adm: sem otimização até o FileStorage (Sprint 6) */}
+      {/* A vitrine gerada da arte é otimizada; URL externa do /adm, não */}
       <Image
         src={imageUrl}
         alt={
@@ -54,9 +64,12 @@ export function ProductArt({
         }
         width={size}
         height={size}
-        unoptimized
-        priority={priority}
-        sizes={`(max-width: 600px) 50vw, ${size}px`}
+        unoptimized={!isOptimizable(imageUrl)}
+        // fetchPriority="high" faz o React pré-carregar a imagem; com `sizes`
+        // em px o pré-carregamento escolhe o mesmo arquivo do <img>
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : undefined}
+        sizes={sizes}
       />
     </div>
   );
@@ -79,6 +92,8 @@ export function ProductCard({
           name={product.name}
           imageUrl={product.imageUrl}
           priority={priority}
+          // Card: 150 a 280 px de largura
+          sizes="240px"
         />
         <div className="product-card-body">
           <Badges badges={product.badges} />

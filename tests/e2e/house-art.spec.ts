@@ -88,7 +88,9 @@ test("arte da casa: o admin enquadra com a prévia do contorno e o produto ganha
 
   // A loja mostra a vitrine gerada (com a marca d'água)
   await page.goto(`/adesivos/${product.slug}`);
-  const image = page.locator('img[src^="/imagens/artes/"]').first();
+  const image = page
+    .locator('img[src^="/_next/image?url=%2Fimagens%2Fartes%2F"]')
+    .first();
   await expect(image).toBeVisible();
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))

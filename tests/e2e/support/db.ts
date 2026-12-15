@@ -25,7 +25,7 @@ export const uniqueSuffix = () =>
  */
 export async function seedProduct(
   name: string,
-  options: { artworkId?: string; format?: string } = {},
+  options: { artworkId?: string; format?: string; imageUrl?: string } = {},
 ) {
   const slug = name
     .normalize("NFD")
@@ -39,9 +39,15 @@ export async function seedProduct(
     const {
       rows: [{ id }],
     } = await db.query(
-      `INSERT INTO products (slug, name, description, status, published_at, artwork_id, format)
-       VALUES ($1, $2, '', 'PUBLICADO', now(), $3, $4) RETURNING id`,
-      [slug, name, options.artworkId ?? null, options.format ?? "QUADRADO"],
+      `INSERT INTO products (slug, name, description, status, published_at, artwork_id, format, image_url)
+       VALUES ($1, $2, '', 'PUBLICADO', now(), $3, $4, $5) RETURNING id`,
+      [
+        slug,
+        name,
+        options.artworkId ?? null,
+        options.format ?? "QUADRADO",
+        options.imageUrl ?? null,
+      ],
     );
     await db.query(
       `INSERT INTO product_variants (product_id, size, material, sku, price_cents, active)

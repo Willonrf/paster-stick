@@ -14,6 +14,8 @@ import { Badges, ProductArt } from "../../../_components/product-card";
 import { lastPostalCode } from "../../../_lib/cart";
 import { breadcrumbLd, productLd } from "../../../_lib/structured-data";
 import { BuyBox } from "./buy-box";
+import { ProductZoom } from "./product-zoom";
+import { SizeCompare } from "./size-compare";
 
 // Uma consulta por requisição, compartilhada entre metadata e página
 const getProduct = cache(loadProduct);
@@ -50,6 +52,14 @@ export default async function ProductPage({
     ? await getPublicArtists([product.artistId])
     : [];
 
+  const alt = artist
+    ? `Adesivo ${product.name}, arte de ${artist.displayName}`
+    : `Adesivo ${product.name}`;
+  // Lado maior de cada tamanho à venda ("8x8" → 80 mm)
+  const sizesMm = [...new Set(product.variants.map((v) => v.size))].map(
+    (size) => Number(size.split("x")[0]) * 10,
+  );
+
   const crumbs = [
     { name: "Adesivos", path: "/adesivos" },
     ...(product.categorySlug && product.categoryName
@@ -66,13 +76,21 @@ export default async function ProductPage({
   return (
     <article className="product-page">
       <JsonLd data={[productLd(product, artist), breadcrumbLd(crumbs)]} />
-      <ProductArt
-        name={product.name}
-        imageUrl={product.imageUrl}
-        artistName={artist?.displayName}
-        priority
-        size={640}
-      />
+      {product.imageUrl ? (
+        <ProductZoom imageUrl={product.imageUrl} alt={alt}>
+          <ProductArt
+            name={product.name}
+            imageUrl={product.imageUrl}
+            artistName={artist?.displayName}
+            priority
+            size={640}
+            // Largura do hero no celular (~380 px; no desktop a imagem é maior, mas o zoom abre o original)
+            sizes="380px"
+          />
+        </ProductZoom>
+      ) : (
+        <ProductArt name={product.name} imageUrl={null} />
+      )}
       <div className="product-info stack">
         <nav aria-label="Navegação estrutural" className="breadcrumb">
           <Link href="/adesivos">Adesivos</Link>
@@ -122,6 +140,19 @@ export default async function ProductPage({
             </tbody>
           </table>
         </div>
+
+        {sizesMm.length > 0 && (
+          <section className="stack" aria-labelledby="size-title">
+            <h2 id="size-title" className="h3">
+              Compare o tamanho
+            </h2>
+            <SizeCompare
+              format={product.format}
+              sizesMm={sizesMm}
+              imageUrl={product.imageUrl}
+            />
+          </section>
+        )}
 
         <BuyBox
           options={product.variants.map((v) => ({
