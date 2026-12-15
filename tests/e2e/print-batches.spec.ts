@@ -19,7 +19,13 @@ test("lote de impressão: checklist, prévia das folhas, PDF e itens andando com
   page,
   browser,
 }) => {
-  const product = await seedArtworkProduct(`Lua Cheia ${uniqueSuffix()}`);
+  // Contorno: as peças encaixam pela forma do corte
+  const product = await seedArtworkProduct(
+    `Estrela Cadente ${uniqueSuffix()}`,
+    {
+      contour: true,
+    },
+  );
   const customer = await (await browser.newContext()).newPage();
   const order = await buyWithPix(customer, "Rui Lote", product);
   const number = Number(order.number.slice(1));
@@ -62,7 +68,12 @@ test("lote de impressão: checklist, prévia das folhas, PDF e itens andando com
   ).toBeVisible();
   await expect(staff.getByRole("main")).toContainText("2 adesivos");
   await expect(staff.getByRole("main")).toContainText("1 folha A4");
-  await expect(staff.getByRole("img", { name: "Folha 1 de 1" })).toBeVisible();
+  const sheet = staff.getByRole("img", { name: "Folha 1 de 1" });
+  await expect(sheet).toBeVisible();
+  // A prévia desenha a linha de corte de cada peça
+  const outlines = sheet.locator("path.sheet-piece");
+  await expect(outlines).toHaveCount(2);
+  const cutLine = await outlines.first().getAttribute("d");
   await expectNoSeriousA11yViolations(staff);
   await staff.getByRole("button", { name: "Montar lote" }).click();
   await expect(staff).toHaveURL(/\/adm\/producao\/lotes\/[0-9a-f-]{36}$/);
@@ -85,7 +96,10 @@ test("lote de impressão: checklist, prévia das folhas, PDF e itens andando com
   expect(pdf.headers()["x-frame-options"]).toBe("SAMEORIGIN");
   expect((await pdf.body()).subarray(0, 8).toString()).toBe("%PDF-1.7");
   const cut = await staff.request.get(`${batchUrl}/arquivos/corte-1.svg`);
-  expect(await cut.text()).toContain('width="210mm" height="297mm"');
+  const cutSvg = await cut.text();
+  expect(cutSvg).toContain('width="210mm" height="297mm"');
+  // O arquivo de corte traz a mesma linha desenhada na prévia
+  expect(cutSvg).toContain(`<path d="${cutLine}"/>`);
   // Fora da equipe, nada
   expect(
     (await customer.request.get(`${batchUrl}/arquivos/impressao.pdf`)).status(),

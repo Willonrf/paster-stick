@@ -81,6 +81,7 @@ export default async function BatchPreviewPage({
               sheet={sheet}
               title={`Folha ${i + 1} de ${plan.sheets.length}`}
               round={(id) => jobs.get(id)?.format === "REDONDO"}
+              outlines={plan.outlines[i]}
             />
             <p className="product-meta">
               Folha {i + 1}: {sheet.placements.length}{" "}

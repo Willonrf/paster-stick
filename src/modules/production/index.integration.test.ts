@@ -341,4 +341,60 @@ describe("lotes de impressão", () => {
       "production.lote_avancado",
     ]);
   });
+
+  it("contorno: peças encaixadas pela forma, com o corte de cada uma", async () => {
+    // Estrela de 12 cm (arquivo de impressão com 2 mm de folga em volta)
+    const points: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 27 : 60;
+      const a = (Math.PI * i) / 5 - Math.PI / 2;
+      points.push(`${62 + r * Math.cos(a)} ${62 + r * Math.sin(a)}`);
+    }
+    const cutKey = `derivados/${randomUUID()}/corte.svg`;
+    await storageFromEnv().write(
+      cutKey,
+      new TextEncoder().encode(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="124mm" height="124mm" viewBox="0 0 124 124"><path d="M${points.join("L")}Z" fill="none" stroke="#000" stroke-width="0.25"/></svg>`,
+      ),
+      "image/svg+xml",
+    );
+    await seedArtworkProduct("estrela", "CONTORNO", [
+      ["8x8", "VINIL_FOSCO", "PS-ESTRELA-8x8-VF"],
+    ]);
+    await db.query(
+      `UPDATE artwork_submissions SET cut_key = $1
+       WHERE artwork_id = (SELECT id FROM artworks WHERE title = 'estrela')`,
+      [cutKey],
+    );
+    await invoice(1003, [
+      {
+        sku: "PS-ESTRELA-8x8-VF",
+        format: "CONTORNO",
+        size: "8x8",
+        material: "VINIL_FOSCO",
+        quantity: 14,
+      },
+    ]);
+    const [item] = await listPendingPrints(operator, {
+      material: "VINIL_FOSCO",
+      size: null,
+    });
+    expect(item.blocker).toBeNull();
+    // Pela caixa seriam 6 por folha (3 folhas); pela forma, 7
+    const plan = await previewPrintBatch(operator, [item.job.id]);
+    expect(plan.sheets.map((s) => s.placements.length)).toEqual([7, 7]);
+    expect(plan.usage[0]).toBeLessThan(1);
+    expect(plan.outlines[0].every((d) => d?.startsWith("M"))).toBe(true);
+
+    const { id } = await assemblePrintBatch(operator, [item.job.id]);
+    await drain();
+    const svg = new TextDecoder().decode(
+      (await readPrintBatchFile(operator, id, "corte-1.svg"))!.bytes,
+    );
+    const { batch, outlines } = await getPrintBatch(operator, id);
+    expect(batch.sheets).toEqual(plan.sheets);
+    expect(outlines).toEqual(plan.outlines);
+    // Os cortes do arquivo são os mesmos desenhados na tela
+    for (const d of outlines[0]) expect(svg).toContain(`<path d="${d}"/>`);
+  });
 });

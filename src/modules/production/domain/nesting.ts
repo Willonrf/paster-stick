@@ -1,17 +1,33 @@
 /**
  * Montagem do lote de impressão (D6): distribui as peças (uma por unidade)
- * nas folhas com o menor desperdício de papel adesivo. Peças retangulares
- * pela caixa (o contorno também, por enquanto), em milímetros.
+ * nas folhas com o menor desperdício de papel adesivo, em milímetros.
  *
  * MaxRects (melhor encaixe pelo lado menor, com rotação de 90°, peças
  * maiores primeiro, em várias folhas) comparado com a distribuição ingênua
  * (prateleiras, uma peça por vez na ordem): vale a que usar menos folhas.
+ * Com peças de contorno, entra também o encaixe pela forma
+ * (`shape-nesting.ts`): vale o que usar menos folhas; no empate, a forma
+ * (mais justa, deixa mais lugar livre), salvo se a caixa esvaziar mais a
+ * última folha.
  */
+
+import type { Point } from "@/shared/contour";
+import {
+  ShapeBin,
+  ShapeCache,
+  shapeLayout,
+  type ShapePlacement,
+  type Turn,
+} from "./shape-nesting";
 
 export interface Piece {
   id: string;
   width: number;
   height: number;
+  /** Linha de corte na caixa (contorno); sem ela, a peça é a caixa. */
+  outline?: Point[];
+  /** Área que conta no aproveitamento (padrão: a caixa). */
+  area?: number;
 }
 
 export interface Placement {
@@ -21,7 +37,12 @@ export interface Placement {
   /** Medidas já na posição da folha (trocadas se girou). */
   width: number;
   height: number;
+  /** Um quarto de volta no sentido horário. */
   rotated: boolean;
+  /** Meia volta a mais (só no encaixe pela forma). */
+  flipped?: boolean;
+  outline?: Point[];
+  area?: number;
 }
 
 export interface Sheet {
@@ -236,18 +257,56 @@ export function layoutSheets(pieces: Piece[], area: SheetArea): Sheet[] {
     throw new Error(`Peça ${tooBig.id} não cabe na área útil da folha`);
   }
   if (pieces.length === 0) return [];
+  const byId = new Map(pieces.map((p) => [p.id, p]));
+  const withShape = (sheets: Sheet[]) =>
+    sheets.map((s) => ({
+      placements: s.placements.map((p) => {
+        const piece = byId.get(p.id)!;
+        return {
+          ...p,
+          ...(piece.outline ? { outline: piece.outline } : {}),
+          ...(piece.area !== undefined ? { area: piece.area } : {}),
+        };
+      }),
+    }));
   const packed = maxRects(pieces, area);
   const naive = naiveLayout(pieces, area);
-  const best = naive.length < packed.length ? naive : packed;
-  const used = (s: Sheet) =>
-    s.placements.reduce((sum, p) => sum + p.width * p.height, 0);
+  let best = withShape(naive.length < packed.length ? naive : packed);
+  if (pieces.some((p) => p.outline)) {
+    const shaped = shapeLayout(pieces, area);
+    if (shaped) {
+      const candidate = withShape(shaped.map(fromShape));
+      const emptiest = (sheets: Sheet[]) =>
+        Math.min(...sheets.map((s) => used(s)));
+      if (
+        candidate.length < best.length ||
+        (candidate.length === best.length &&
+          emptiest(candidate) <= emptiest(best) + EPS)
+      ) {
+        best = candidate;
+      }
+    }
+  }
   return [...best].sort((a, b) => used(b) - used(a));
 }
 
+const fromShape = (placements: ShapePlacement[]): Sheet => ({
+  placements: placements.map(({ turn, ...p }) => ({
+    ...p,
+    rotated: turn % 2 === 1,
+    ...(turn >= 2 ? { flipped: true } : {}),
+  })),
+});
+
+const turnOf = (p: Placement): Turn =>
+  (((p.rotated ? 1 : 0) + (p.flipped ? 2 : 0)) % 4) as Turn;
+
+const used = (sheet: Sheet) =>
+  sheet.placements.reduce((s, p) => s + (p.area ?? p.width * p.height), 0);
+
 /** Aproveitamento da folha: área das peças / área útil (0 a 1). */
 export function sheetUsage(sheet: Sheet, area: SheetArea) {
-  const used = sheet.placements.reduce((s, p) => s + p.width * p.height, 0);
-  return used / (area.width * area.height);
+  return used(sheet) / (area.width * area.height);
 }
 
 /**
@@ -259,6 +318,39 @@ export function fillLastSheet(
   candidates: Piece[],
   area: SheetArea,
 ): string[] {
+  if (
+    sheet.placements.some((p) => p.outline) ||
+    candidates.some((c) => c.outline)
+  ) {
+    const bin = new ShapeBin(area, new ShapeCache(area.gap));
+    for (const p of sheet.placements) {
+      const quarter = p.rotated;
+      bin.occupy(
+        {
+          id: p.id,
+          width: quarter ? p.height : p.width,
+          height: quarter ? p.width : p.height,
+          outline: p.outline,
+        },
+        {
+          id: p.id,
+          x: p.x,
+          y: p.y,
+          width: p.width,
+          height: p.height,
+          turn: turnOf(p),
+        },
+      );
+    }
+    const fits: string[] = [];
+    for (const piece of candidates) {
+      const found = bin.find(piece);
+      if (!found) continue;
+      bin.place(piece, found);
+      fits.push(piece.id);
+    }
+    return fits;
+  }
   const bin = new Bin(area);
   for (const p of sheet.placements) {
     const piece = { id: p.id, width: p.width, height: p.height };
