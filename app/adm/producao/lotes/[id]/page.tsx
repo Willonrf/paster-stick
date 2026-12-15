@@ -140,6 +140,7 @@ export default async function PrintBatchPage({
                 sheet={sheet}
                 title={`Folha ${i + 1} de ${total}`}
                 round={(jobId) => byId.get(jobId)?.format === "REDONDO"}
+                outlines={data.outlines[i]}
               />
               <div className="table-wrap">
                 <table className="table">

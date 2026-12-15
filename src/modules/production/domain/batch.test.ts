@@ -6,13 +6,16 @@ import {
   parseCutSvg,
   parsePieceId,
   pieceId,
+  pieceOutline,
   pieceSize,
+  sheetOutlines,
   sheetArea,
   sheetCutSvg,
   sizeMm,
   toSheet,
   type BatchPlacement,
 } from "./batch";
+import { sheetPdfContent } from "./sheet-pdf";
 
 const at = (over: Partial<BatchPlacement> = {}): BatchPlacement => ({
   jobId: "j1",
@@ -59,6 +62,58 @@ describe("lote de impressão", () => {
     const p = at({ width: 40, height: 60, rotated: true });
     expect(toSheet(p, 0, 0)).toEqual({ x: 60, y: 30 });
     expect(toSheet(p, 60, 0)).toEqual({ x: 60, y: 90 });
+  });
+
+  it("meia volta e três quartos (encaixe pela forma)", () => {
+    // 60 × 40 de ponta-cabeça: o canto de cima vai para baixo à direita
+    const flip = at({ width: 60, height: 40, flipped: true });
+    expect(toSheet(flip, 0, 0)).toEqual({ x: 80, y: 70 });
+    expect(toSheet(flip, 60, 40)).toEqual({ x: 20, y: 30 });
+    // três quartos: 40 × 60 na folha, o canto de cima vai para baixo à esquerda
+    const three = at({ width: 40, height: 60, rotated: true, flipped: true });
+    expect(toSheet(three, 0, 0)).toEqual({ x: 20, y: 90 });
+    expect(toSheet(three, 60, 0)).toEqual({ x: 20, y: 30 });
+  });
+
+  it("PDF: a imagem gira junto com a peça", () => {
+    const content = (p: BatchPlacement) =>
+      sheetPdfContent({ placements: [p] }, () => "Im0", "").split("\n")[0];
+    // em pé e de ponta-cabeça: mesma caixa, eixos invertidos
+    expect(content(at())).toBe(
+      "q 153.071 0 0 153.071 56.693 603.78 cm /Im0 Do Q",
+    );
+    expect(content(at({ flipped: true }))).toBe(
+      "q -153.071 0 0 -153.071 209.764 756.85 cm /Im0 Do Q",
+    );
+  });
+
+  it("contorno: linha no tamanho do item e desenho na folha", () => {
+    const contour = {
+      widthMm: 124,
+      heightMm: 124,
+      points: [
+        { x: 0, y: 0 },
+        { x: 124, y: 0 },
+        { x: 0, y: 124 },
+      ],
+    };
+    const piece = pieceOutline({ format: "CONTORNO", size: "6x6" }, contour)!;
+    expect(piece.outline[1]).toEqual({ x: 62, y: 0 });
+    expect(piece.area).toBeCloseTo((62 * 62) / 2, 6);
+    expect(
+      pieceOutline({ format: "QUADRADO", size: "6x6" }, contour),
+    ).toBeNull();
+    const sheet = {
+      placements: [
+        at({ width: 62, height: 62, flipped: true }),
+        at({ jobId: "j2" }),
+      ],
+    };
+    const shapes = (jobId: string) =>
+      jobId === "j1"
+        ? { format: "CONTORNO" as const, contour }
+        : { format: "QUADRADO" as const, contour: null };
+    expect(sheetOutlines(sheet, shapes)).toEqual(["M82 92L20 92L82 30Z", null]);
   });
 
   it("linha de corte por formato, dentro da sangria", () => {

@@ -10,7 +10,9 @@ import {
   parseCutSvg,
   parsePieceId,
   pieceId,
+  pieceOutline,
   pieceSize,
+  sheetOutlines,
   sheetArea,
   sheetCutSvg,
   sheetHeader,
@@ -54,6 +56,8 @@ export interface BatchPlan {
   usage: number[];
   /** Itens pendentes do mesmo material que caberiam na última folha. */
   suggestions: PrintJob[];
+  /** Linha de corte de cada peça de contorno (prévia), por folha. */
+  outlines: (string | null)[][];
 }
 
 export function makeBatches(deps: BatchDeps) {
@@ -94,17 +98,28 @@ export function makeBatches(deps: BatchDeps) {
     return out;
   }
 
-  /** Pecas (uma por unidade) e folhas na posição da A4. */
-  function layout(
-    jobs: PrintJob[],
-    sizes: Map<string, { width: number; height: number }>,
-  ) {
-    const pieces: Piece[] = jobs.flatMap((job) =>
-      Array.from({ length: job.quantity }, (_, i) => ({
-        id: pieceId(job.id, i + 1),
-        ...sizes.get(job.id)!,
-      })),
-    );
+  /** Peças do item, uma por unidade (o contorno com a forma do corte). */
+  function piecesOf(item: {
+    job: PrintJob;
+    piece: { width: number; height: number } | null;
+    contour: ContourShape | null;
+  }): Piece[] {
+    const shape = pieceOutline(item.job, item.contour);
+    return Array.from({ length: item.job.quantity }, (_, i) => ({
+      id: pieceId(item.job.id, i + 1),
+      ...item.piece!,
+      ...shape,
+    }));
+  }
+
+  const shapeOf = (item: { job: PrintJob; contour: ContourShape | null }) => ({
+    format: asStickerFormat(item.job.format),
+    contour: item.contour,
+  });
+
+  /** Peças (uma por unidade) e folhas na posição da A4. */
+  function layout(items: Parameters<typeof piecesOf>[0][]) {
+    const pieces = items.flatMap(piecesOf);
     const area = sheetArea();
     const sheets = layoutSheets(pieces, area);
     return { area, relative: sheets, sheets: sheets.map(toBatchSheet) };
@@ -118,6 +133,7 @@ export function makeBatches(deps: BatchDeps) {
       width: p.width,
       height: p.height,
       rotated: p.rotated,
+      ...(p.flipped ? { flipped: true } : {}),
     })),
   });
 
@@ -159,8 +175,7 @@ export function makeBatches(deps: BatchDeps) {
         `O item do pedido #${blocked.job.orderNumber} não pode entrar no lote.`,
       );
     }
-    const sizes = new Map(jobs.map((j) => [j.id, info.get(j.id)!.piece!]));
-    const { area, relative, sheets } = layout(jobs, sizes);
+    const { area, relative, sheets } = layout(jobs.map((j) => info.get(j.id)!));
 
     // Sugestões: pendentes do mesmo material que cabem inteiros na última
     const [material] = materials;
@@ -172,10 +187,7 @@ export function makeBatches(deps: BatchDeps) {
     const suggestions = [...otherInfo.values()]
       .filter((i) => i.piece)
       .filter((i) => {
-        const units = Array.from({ length: i.job.quantity }, (_, k) => ({
-          id: pieceId(i.job.id, k + 1),
-          ...i.piece!,
-        }));
+        const units = piecesOf(i);
         return fillLastSheet(last, units, area).length === units.length;
       })
       .map((i) => i.job);
@@ -186,6 +198,9 @@ export function makeBatches(deps: BatchDeps) {
       sheets,
       usage: relative.map((s) => sheetUsage(s, area)),
       suggestions,
+      outlines: sheets.map((s) =>
+        sheetOutlines(s, (jobId) => shapeOf(info.get(jobId)!)),
+      ),
     };
   }
 
@@ -273,7 +288,14 @@ export function makeBatches(deps: BatchDeps) {
       const manager = await read();
       const batch = await loadBatch(manager, id);
       const jobs = await repository.jobsOf(manager, batch.id);
-      return { batch, jobs };
+      const info = await inspect(jobs);
+      const outlines = batch.sheets.map((s) =>
+        sheetOutlines(s, (jobId) => {
+          const item = info.get(jobId);
+          return item ? shapeOf(item) : null;
+        }),
+      );
+      return { batch, jobs, outlines };
     },
 
     /** Número do lote de cada item (quadro de produção). */
@@ -386,10 +408,7 @@ export function makeBatches(deps: BatchDeps) {
         image.maxPx = Math.max(image.maxPx, maxPx);
       }
       names.set(jobId, name);
-      shapes.set(jobId, {
-        format: asStickerFormat(item.job.format),
-        contour: item.contour,
-      });
+      shapes.set(jobId, shapeOf(item));
     }
     const total = batch.sheets.length;
     const label = deps.materialLabel(batch.material);

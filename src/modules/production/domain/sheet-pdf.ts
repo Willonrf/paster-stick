@@ -1,5 +1,5 @@
 import { MARK_INSET_MM, MARK_SIZE } from "./calibration";
-import { SHEET, type BatchSheet } from "./batch";
+import { SHEET, toSheet, unturnedSize, type BatchSheet } from "./batch";
 
 /**
  * Conteúdo (operadores PDF) de uma folha do lote, em tamanho real: as artes
@@ -80,14 +80,19 @@ export function sheetPdfContent(
   const art = sheet.placements.flatMap((p) => {
     const name = imageName(p.jobId);
     if (!name) return [];
-    const X = px(p.x);
-    const Y = f((SHEET.height - p.y - p.height) * PT);
-    const W = f(p.width * PT);
-    const H = f(p.height * PT);
-    // Girada no sentido horário: a largura da imagem desce pela altura
-    const matrix = p.rotated
-      ? `0 -${H} ${W} 0 ${X} ${f((SHEET.height - p.y) * PT)}`
-      : `${W} 0 0 ${H} ${X} ${Y}`;
+    // Imagem no quadrado unitário (u para a direita, v para cima): a matriz
+    // leva os cantos dela para a folha, já girados
+    const { width: w0, height: h0 } = unturnedSize(p);
+    const at = (x: number, y: number) => {
+      const q = toSheet(p, x, y);
+      return { x: q.x * PT, y: (SHEET.height - q.y) * PT };
+    };
+    const o = at(0, h0);
+    const u = at(w0, h0);
+    const v = at(0, 0);
+    const matrix = [u.x - o.x, u.y - o.y, v.x - o.x, v.y - o.y, o.x, o.y]
+      .map((c) => f(c))
+      .join(" ");
     return [`q ${matrix} cm /${name} Do Q`];
   });
   return [

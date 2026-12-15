@@ -8,11 +8,14 @@ export function SheetPreview({
   sheet,
   title,
   round,
+  outlines,
 }: {
   sheet: BatchSheet;
   title: string;
   /** Itens de formato redondo (desenhados como círculo). */
   round: (jobId: string) => boolean;
+  /** Linha de corte de cada peça de contorno, na ordem das peças. */
+  outlines?: (string | null)[];
 }) {
   return (
     <svg
@@ -31,7 +34,9 @@ export function SheetPreview({
       />
       {sheet.placements.map((p, i) => (
         <g key={`${p.jobId}:${p.unit}`}>
-          {round(p.jobId) ? (
+          {outlines?.[i] ? (
+            <path d={outlines[i]!} className="sheet-piece" />
+          ) : round(p.jobId) ? (
             <circle
               cx={p.x + p.width / 2}
               cy={p.y + p.height / 2}

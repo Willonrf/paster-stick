@@ -1,4 +1,4 @@
-import type { Point } from "@/shared/contour";
+import { signedArea, type Point } from "@/shared/contour";
 import {
   BLEED_MM,
   LARGEST_SIZE_MM,
@@ -8,6 +8,7 @@ import {
 } from "@/shared/sticker-format";
 import { A4, registrationMarks } from "./calibration";
 import type { SheetArea } from "./nesting";
+import { turnPoint, type Turn } from "./shape-nesting";
 import type { Stage } from "./print-job";
 
 /**
@@ -60,7 +61,7 @@ export function nextBatchStatus(status: BatchStatus) {
  * Área útil da A4: dentro das marcas de registro (10 mm da borda + 5 mm de
  * marca + folga), com o cabeçalho em cima e a régua embaixo, entre as
  * marcas. 174 × 260 mm: cabem 6 adesivos de 8 cm (84 mm com a sangria).
- * Valores provisórios até o teste do equipamento (etapa 12).
+ * Valores definitivos até o teste do equipamento (D7, etapa 12).
  */
 export const SHEET = {
   ...A4,
@@ -110,6 +111,21 @@ export function pieceSize(
   return { width: width + 2 * BLEED_MM, height: height + 2 * BLEED_MM };
 }
 
+/**
+ * Linha de corte do contorno no tamanho do item (caixa da peça, sem girar)
+ * e a área dela, para o encaixe pela forma e o aproveitamento.
+ */
+export function pieceOutline(
+  item: { format: string; size: string },
+  contour: ContourShape | null,
+): { outline: Point[]; area: number } | null {
+  const long = sizeMm(item.size);
+  if (item.format !== "CONTORNO" || !contour || !long) return null;
+  const k = long / LARGEST_SIZE_MM;
+  const outline = contour.points.map((p) => ({ x: p.x * k, y: p.y * k }));
+  return { outline, area: Math.abs(signedArea(outline)) };
+}
+
 /** Peça posta na folha (posição absoluta na A4). */
 export interface BatchPlacement {
   jobId: string;
@@ -121,6 +137,8 @@ export interface BatchPlacement {
   height: number;
   /** Girada 90° no sentido horário. */
   rotated: boolean;
+  /** Mais meia volta (encaixe pela forma; ausente nos lotes antigos). */
+  flipped?: boolean;
 }
 
 export interface BatchSheet {
@@ -135,23 +153,39 @@ export interface CutShape {
 
 const n = (v: number) => Number(v.toFixed(3));
 
+/** Giro da peça na folha, em quartos de volta no sentido horário. */
+export const placementTurn = (p: BatchPlacement): Turn =>
+  (((p.rotated ? 1 : 0) + (p.flipped ? 2 : 0)) % 4) as Turn;
+
+/** Medidas da peça antes de girar. */
+export const unturnedSize = (p: BatchPlacement) =>
+  p.rotated
+    ? { width: p.height, height: p.width }
+    : { width: p.width, height: p.height };
+
 /** Leva um ponto da peça (sem girar) para a folha, girando se preciso. */
 export function toSheet(p: BatchPlacement, x: number, y: number): Point {
-  // Peça girada: (x, y) → (altura original − y, x)
-  return p.rotated
-    ? { x: p.x + (p.width - y), y: p.y + x }
-    : { x: p.x + x, y: p.y + y };
+  const { width, height } = unturnedSize(p);
+  const q = turnPoint({ x, y }, width, height, placementTurn(p));
+  return { x: p.x + q.x, y: p.y + q.y };
 }
+
+/** Linha de corte do contorno na folha (null fora do contorno). */
+export function placedContour(p: BatchPlacement, shape: CutShape) {
+  if (shape.format !== "CONTORNO" || !shape.contour) return null;
+  const k = unturnedSize(p).width / shape.contour.widthMm;
+  return shape.contour.points.map((q) => toSheet(p, q.x * k, q.y * k));
+}
+
+/** Caminho SVG (em mm) de uma linha fechada. */
+export const closedPath = (pts: Point[]) =>
+  `M${pts.map((q) => `${n(q.x)} ${n(q.y)}`).join("L")}Z`;
 
 /** Linha de corte de uma peça na folha (SVG, em mm). */
 export function cutOutline(p: BatchPlacement, shape: CutShape): string {
-  const w0 = p.rotated ? p.height : p.width;
-  const h0 = p.rotated ? p.width : p.height;
-  if (shape.format === "CONTORNO" && shape.contour) {
-    const k = w0 / shape.contour.widthMm;
-    const pts = shape.contour.points.map((q) => toSheet(p, q.x * k, q.y * k));
-    return `<path d="M${pts.map((q) => `${n(q.x)} ${n(q.y)}`).join("L")}Z"/>`;
-  }
+  const { width: w0, height: h0 } = unturnedSize(p);
+  const contour = placedContour(p, shape);
+  if (contour) return `<path d="${closedPath(contour)}"/>`;
   const b = BLEED_MM;
   if (shape.format === "REDONDO") {
     const r = Math.min(w0, h0) / 2 - b;
@@ -159,6 +193,17 @@ export function cutOutline(p: BatchPlacement, shape: CutShape): string {
   }
   return `<rect x="${n(p.x + b)}" y="${n(p.y + b)}" width="${n(p.width - 2 * b)}" height="${n(p.height - 2 * b)}"/>`;
 }
+
+/** Desenho do contorno de cada peça da folha (prévia), null fora dele. */
+export const sheetOutlines = (
+  sheet: BatchSheet,
+  shapes: (jobId: string) => CutShape | null,
+) =>
+  sheet.placements.map((p) => {
+    const shape = shapes(p.jobId);
+    const pts = shape && placedContour(p, shape);
+    return pts ? closedPath(pts) : null;
+  });
 
 /** Arquivo de corte da folha: marcas de registro e linhas de corte, em mm. */
 export function sheetCutSvg(

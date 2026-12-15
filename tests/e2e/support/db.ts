@@ -25,7 +25,7 @@ export const uniqueSuffix = () =>
  */
 export async function seedProduct(
   name: string,
-  options: { artworkId?: string } = {},
+  options: { artworkId?: string; format?: string } = {},
 ) {
   const slug = name
     .normalize("NFD")
@@ -39,9 +39,9 @@ export async function seedProduct(
     const {
       rows: [{ id }],
     } = await db.query(
-      `INSERT INTO products (slug, name, description, status, published_at, artwork_id)
-       VALUES ($1, $2, '', 'PUBLICADO', now(), $3) RETURNING id`,
-      [slug, name, options.artworkId ?? null],
+      `INSERT INTO products (slug, name, description, status, published_at, artwork_id, format)
+       VALUES ($1, $2, '', 'PUBLICADO', now(), $3, $4) RETURNING id`,
+      [slug, name, options.artworkId ?? null, options.format ?? "QUADRADO"],
     );
     await db.query(
       `INSERT INTO product_variants (product_id, size, material, sku, price_cents, active)
@@ -53,41 +53,86 @@ export async function seedProduct(
   return { slug, name };
 }
 
+async function storeLocal(key: string, body: Buffer, contentType: string) {
+  const file = join(process.env.LOCAL_STORAGE_DIR ?? ".storage", key);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, body);
+  await writeFile(`${file}.meta.json`, JSON.stringify({ contentType }));
+}
+
+/** Estrela de 5 pontas numa caixa de 124 mm (12 cm + 2 mm de folga). */
+function starPoints() {
+  const points: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 27 : 60;
+    const a = (Math.PI * i) / 5 - Math.PI / 2;
+    points.push(
+      `${(62 + r * Math.cos(a)).toFixed(3)} ${(62 + r * Math.sin(a)).toFixed(3)}`,
+    );
+  }
+  return points;
+}
+
 /**
  * Produto de arte já aprovada, com o arquivo de impressão no armazenamento
  * local (o caminho envio → curadoria → derivados é coberto em artworks.spec).
+ * No contorno, a arte é uma estrela com o arquivo de corte dela.
  */
-export async function seedArtworkProduct(name: string) {
+export async function seedArtworkProduct(
+  name: string,
+  options: { contour?: boolean } = {},
+) {
   const { default: sharp } = await import("sharp");
-  const png = await sharp({
-    create: { width: 300, height: 300, channels: 3, background: "#6D28D9" },
-  })
-    .png()
-    .toBuffer();
-  const printKey = `derivados/${crypto.randomUUID()}/impressao.png`;
-  const file = join(process.env.LOCAL_STORAGE_DIR ?? ".storage", printKey);
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, png);
-  await writeFile(
-    `${file}.meta.json`,
-    JSON.stringify({ contentType: "image/png" }),
-  );
+  const format = options.contour ? "CONTORNO" : "QUADRADO";
+  const png = options.contour
+    ? await sharp(
+        Buffer.from(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 124 124"><path d="M${starPoints().join("L")}Z" fill="#6D28D9"/></svg>`,
+        ),
+      )
+        .png()
+        .toBuffer()
+    : await sharp({
+        create: { width: 300, height: 300, channels: 3, background: "#6D28D9" },
+      })
+        .png()
+        .toBuffer();
+  const folder = `derivados/${crypto.randomUUID()}`;
+  const printKey = `${folder}/impressao.png`;
+  await storeLocal(printKey, png, "image/png");
+  let cutKey: string | null = null;
+  if (options.contour) {
+    cutKey = `${folder}/corte.svg`;
+    await storeLocal(
+      cutKey,
+      Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="124mm" height="124mm" viewBox="0 0 124 124"><path d="M${starPoints().join("L")}Z" fill="none" stroke="#000" stroke-width="0.25"/></svg>`,
+      ),
+      "image/svg+xml",
+    );
+  }
   const artworkId = await withDb(async (db) => {
     const {
       rows: [{ id }],
     } = await db.query(
       `INSERT INTO artworks (artist_id, title, format, status, submissions)
-       VALUES ($1, $2, 'QUADRADO', 'PUBLICADA', 1) RETURNING id`,
-      [crypto.randomUUID(), name],
+       VALUES ($1, $2, $3, 'PUBLICADA', 1) RETURNING id`,
+      [crypto.randomUUID(), name, format],
     );
     await db.query(
-      `INSERT INTO artwork_submissions (artwork_id, number, file_key, file_kind, file_size, license_version, authorship_declared_at, submitted_at, print_key)
-       VALUES ($1, 1, $2, 'PNG', $3, '1', now(), now(), $4)`,
-      [id, `artes/e2e/${crypto.randomUUID()}.png`, png.length, printKey],
+      `INSERT INTO artwork_submissions (artwork_id, number, file_key, file_kind, file_size, license_version, authorship_declared_at, submitted_at, print_key, cut_key)
+       VALUES ($1, 1, $2, 'PNG', $3, '1', now(), now(), $4, $5)`,
+      [
+        id,
+        `artes/e2e/${crypto.randomUUID()}.png`,
+        png.length,
+        printKey,
+        cutKey,
+      ],
     );
     return id as string;
   });
-  return seedProduct(name, { artworkId });
+  return seedProduct(name, { artworkId, format });
 }
 
 /** Remetente das etiquetas (a loja), exigido para comprar a etiqueta. */
