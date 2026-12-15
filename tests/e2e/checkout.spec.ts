@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PASSWORD, signUp, uniqueEmail } from "./support/accounts";
+import { PASSWORD, signOut, signUp, uniqueEmail } from "./support/accounts";
 import { configureShipping, emailsSentTo } from "./support/db";
 import {
   addToCart,
@@ -74,7 +74,7 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   // Carrinho esvaziado; o pedido aparece na conta
   await expect(
     page
-      .getByRole("navigation", { name: "Principal" })
+      .getByRole("banner")
       .getByRole("link", { name: "Carrinho", exact: true }),
   ).toBeVisible();
   await page.goto("/conta/pedidos");
@@ -83,7 +83,7 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   ).toContainText(total!);
 
   // Outro cliente não vê o pedido (IDOR) e quem não entrou vai para o login
-  await page.getByRole("button", { name: "Sair" }).click();
+  await signOut(page);
   await expect(page).toHaveURL("/entrar");
   await page.goto(orderUrl);
   await expect(page).toHaveURL(/\/entrar\?proximo=/);

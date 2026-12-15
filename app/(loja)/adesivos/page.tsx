@@ -43,6 +43,46 @@ export async function generateMetadata({
 const reais = (cents: number | undefined) =>
   cents === undefined ? "" : String(cents / 100);
 
+/** Filtros aplicados, cada um com o endereço da busca sem ele. */
+function activeFilters(
+  filters: SearchFilters,
+  categoryName: (slug: string) => string,
+) {
+  const without = (patch: Partial<SearchFilters>) =>
+    pageHref({ ...filters, ...patch }, 1);
+  const formatReais = (cents: number) =>
+    (cents / 100).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+    });
+  return [
+    filters.query && {
+      label: `“${filters.query}”`,
+      href: without({ query: undefined }),
+    },
+    filters.category && {
+      label: categoryName(filters.category),
+      href: without({ category: undefined }),
+    },
+    filters.material && {
+      label: MATERIAL_LABELS[filters.material],
+      href: without({ material: undefined }),
+    },
+    filters.size && {
+      label: SIZE_LABELS[filters.size],
+      href: without({ size: undefined }),
+    },
+    filters.minPriceCents !== undefined && {
+      label: `A partir de ${formatReais(filters.minPriceCents)}`,
+      href: without({ minPriceCents: undefined }),
+    },
+    filters.maxPriceCents !== undefined && {
+      label: `Até ${formatReais(filters.maxPriceCents)}`,
+      href: without({ maxPriceCents: undefined }),
+    },
+  ].filter((f): f is { label: string; href: string } => Boolean(f));
+}
+
 function pageHref(filters: SearchFilters, page: number) {
   const query = toSearchParams({ ...filters, page }).toString();
   return query ? `/adesivos?${query}` : "/adesivos";
@@ -58,6 +98,10 @@ export default async function ProductsPage({
   ]);
   const filtered =
     toSearchParams({ ...filters, sort: "novidades", page: 1 }).size > 0;
+  const active = activeFilters(
+    filters,
+    (slug) => categories.find((c) => c.slug === slug)?.name ?? slug,
+  );
 
   return (
     <div className="catalog-layout">
@@ -72,7 +116,9 @@ export default async function ProductsPage({
 
       {/* No celular os filtros ficam recolhidos (abertos se houver filtro ativo) */}
       <details className="filters-panel" open={filtered || undefined}>
-        <summary className="btn btn-outline btn-sm">Filtrar e ordenar</summary>
+        <summary className="btn btn-outline btn-sm">
+          Filtrar e ordenar{active.length > 0 && ` (${active.length})`}
+        </summary>
         <form className="filters card" aria-label="Filtros" method="get">
           <div className="field">
             <label htmlFor="f-busca">Buscar</label>
@@ -167,6 +213,17 @@ export default async function ProductsPage({
       </details>
 
       <div className="catalog-results">
+        {active.length > 0 && (
+          <nav aria-label="Filtros aplicados" className="chips chips-start">
+            {active.map((f) => (
+              <Link key={f.href} href={f.href} className="chip-remove">
+                {f.label}
+                <span aria-hidden="true"> ×</span>
+                <span className="visually-hidden"> (remover filtro)</span>
+              </Link>
+            ))}
+          </nav>
+        )}
         {result.items.length === 0 ? (
           <p className="empty">
             Nenhum adesivo com esses filtros.{" "}

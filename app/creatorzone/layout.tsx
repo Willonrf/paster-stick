@@ -1,4 +1,5 @@
 import { AreaHeader } from "../_components/area-header";
+import { AreaShell } from "../_components/area-shell";
 import { guardArea } from "../_lib/guard";
 
 export default async function CreatorLayout({
@@ -7,18 +8,18 @@ export default async function CreatorLayout({
   const user = await guardArea("creatorzone", "/creatorzone");
   return (
     <>
-      <AreaHeader
-        user={user}
-        area="creatorzone"
+      <AreaHeader user={user} area="creatorzone" />
+      <AreaShell
         links={[
           { href: "/creatorzone", label: "Início" },
-          { href: "/creatorzone/artes", label: "Minhas artes" },
+          { href: "/creatorzone/artes", label: "Minhas artes", prefix: true },
           { href: "/creatorzone/vendas", label: "Vendas" },
           { href: "/creatorzone/perfil", label: "Perfil" },
           { href: "/creatorzone/cadastro", label: "Repasse e termo" },
         ]}
-      />
-      <main className="area-main">{children}</main>
+      >
+        {children}
+      </AreaShell>
     </>
   );
 }

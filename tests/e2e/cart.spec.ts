@@ -1,6 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/shop";
-import { PASSWORD, signUp, signUpStaff, uniqueEmail } from "./support/accounts";
+import {
+  PASSWORD,
+  signOut,
+  signUp,
+  signUpStaff,
+  uniqueEmail,
+} from "./support/accounts";
 import {
   configureShipping,
   seedCoupon,
@@ -37,12 +43,15 @@ test("cliente monta o carrinho com descontos, cupom e frete calculados no servid
   await expect(options).toContainText("R$ 37,90");
   await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
   await expect(page.getByText("Adicionado ao carrinho.")).toBeVisible();
-  const header = page.getByRole("navigation", { name: "Principal" });
+  const header = page.getByRole("banner");
   await expect(
-    header.getByRole("link", { name: "Carrinho (10)" }),
+    header.getByRole("link", { name: "Carrinho, 10 itens" }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Ver carrinho" }).click();
+  await page
+    .getByRole("dialog", { name: "Seu carrinho" })
+    .getByRole("link", { name: "Ver carrinho" })
+    .click();
   await expect(page.getByRole("heading", { name: "Carrinho" })).toBeVisible();
   await expect(summaryRow(page, "Subtotal (10 adesivos)")).toContainText(
     "R$ 100,00",
@@ -110,13 +119,13 @@ test("carrinho anônimo vai para a conta ao entrar", async ({ page }) => {
   await page.goto("/carrinho");
   await expect(page.getByRole("link", { name: product.name })).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "Principal" }).getByRole("link", {
-      name: "Carrinho (3)",
+    page.getByRole("banner").getByRole("link", {
+      name: "Carrinho, 3 itens",
     }),
   ).toBeVisible();
 
   // Sair não leva o carrinho da conta junto
-  await page.getByRole("button", { name: "Sair" }).click();
+  await signOut(page);
   await expect(page).toHaveURL("/entrar");
   await page.goto("/carrinho");
   await expect(page.getByText("Seu carrinho está vazio.")).toBeVisible();

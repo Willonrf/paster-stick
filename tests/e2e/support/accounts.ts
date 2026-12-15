@@ -25,6 +25,18 @@ export async function signIn(page: Page, email: string, next?: string) {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
+/**
+ * Sai da conta: no /adm e na /creatorzone o botão fica no cabeçalho; na loja,
+ * dentro do painel "Minha conta".
+ */
+export async function signOut(page: Page) {
+  const direct = page.getByRole("banner").getByRole("button", { name: "Sair" });
+  if (!(await direct.isVisible())) {
+    await page.getByRole("link", { name: /^Minha conta/ }).click();
+  }
+  await page.getByRole("button", { name: "Sair" }).click();
+}
+
 /** Concede papéis direto no banco (como o script identity:grant). */
 export async function setRoles(email: string, roles: string[]) {
   const client = new Client({ connectionString: process.env.DATABASE_URL });

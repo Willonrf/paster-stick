@@ -2,13 +2,13 @@
 
 import { useActionState, useRef } from "react";
 import { formatBRL } from "@/shared/money";
-import { FormFeedback, type ActionState } from "../../_components/action-form";
+import { FormFeedback, type ActionState } from "./action-form";
 import {
   couponAction,
   postalCodeAction,
   selectShippingAction,
   updateCartItemAction,
-} from "../../_lib/cart-actions";
+} from "../_lib/cart-actions";
 import type { ShippingChoice } from "@/modules/cart";
 
 const useCartAction = (

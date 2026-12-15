@@ -1,4 +1,5 @@
 import { AreaHeader } from "../_components/area-header";
+import { AreaShell } from "../_components/area-shell";
 import type { NavLink } from "../_components/nav-links";
 import { guardArea } from "../_lib/guard";
 
@@ -22,8 +23,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/adm">) {
   }
   return (
     <>
-      <AreaHeader user={user} area="adm" links={links} />
-      <main className="area-main">{children}</main>
+      <AreaHeader user={user} area="adm" />
+      <AreaShell links={links}>{children}</AreaShell>
     </>
   );
 }

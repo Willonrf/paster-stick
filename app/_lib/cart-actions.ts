@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   MAX_LINE_QUANTITY,
   addToCart,
+  getCart,
   estimateShipping,
   selectCartShipping,
   setCartCoupon,
@@ -13,9 +14,14 @@ import {
   type ShippingChoice,
 } from "@/modules/cart";
 import { normalizeCouponCode } from "@/modules/pricing";
-import { isService, normalizePostalCode } from "@/modules/shipping";
+import {
+  getShippingSettings,
+  isService,
+  normalizePostalCode,
+} from "@/modules/shipping";
 import type { ActionState } from "../_components/action-form";
 import { cartOwner, rememberCart, rememberPostalCode } from "./cart";
+import { toMiniCart, type MiniCart } from "./mini-cart";
 import { tooManyAttempts } from "./rate-limit";
 
 /** Regra do carrinho (ex.: indisponível, limite) vira mensagem; o resto sobe. */
@@ -143,4 +149,36 @@ export async function estimateShippingAction(
   } catch (error) {
     return failure(error);
   }
+}
+
+/** Resumo do carrinho para o painel lateral (preço sempre do servidor). */
+export async function miniCartAction(): Promise<MiniCart> {
+  const [cart, settings] = await Promise.all([
+    cartOwner().then((owner) => getCart(owner)),
+    getShippingSettings(),
+  ]);
+  return toMiniCart(cart, settings.freeShippingMinCents);
+}
+
+/** Muda a quantidade (0 remove) pelo painel e devolve o resumo atualizado. */
+export async function updateMiniCartAction(
+  rawSku: string,
+  rawQuantity: number,
+): Promise<{ cart: MiniCart; error?: string }> {
+  const input = z
+    .object({ sku, quantity: z.number().int().min(0).max(MAX_LINE_QUANTITY) })
+    .safeParse({ sku: rawSku, quantity: rawQuantity });
+  if (input.success) {
+    const owner = await cartOwner();
+    const result = await changeCart(() =>
+      updateCartItem(owner, input.data.sku, input.data.quantity),
+    );
+    if ("error" in result && result.error) {
+      return { cart: await miniCartAction(), error: result.error };
+    }
+  }
+  return {
+    cart: await miniCartAction(),
+    error: input.success ? undefined : "Quantidade inválida.",
+  };
 }

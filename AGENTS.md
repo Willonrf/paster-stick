@@ -491,6 +491,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 - **Confiança**: pagamento seguro, CNPJ visível, política de troca clara, contador de vendidos.
 - **`/adm`** segue as heurísticas de Nielsen: status visível (linha do tempo), confirmação em transições irreversíveis, filtros e ações em lote.
 - **Artistas como protagonistas**: página por artista com história e rosto.
+- **Navegação da loja** (`StoreHeader`): menu (gaveta à esquerda, só no celular, com categorias, materiais e páginas institucionais), logo, busca sempre visível e ícones de conta e carrinho; no desktop, barra de categorias ("Principal"). Painéis laterais pelo `<Drawer>` (`<dialog>` com `showModal()`: foco preso, Esc e clique no fundo fecham, link dentro do painel fecha ao navegar); o gatilho é um link que funciona sem JavaScript. O "Entrar" do painel volta para a página atual (`proximo`). **Mini-carrinho** (`CartDrawer`): o ícone abre o resumo num painel à direita, buscado no servidor a cada abertura (`miniCartAction`, montado por `toMiniCart`; nada de preço no navegador), com quantidade +/−, remover, quanto falta para o frete grátis e para a próxima faixa de desconto, "Finalizar compra" e "Ver carrinho"; "Adicionar ao carrinho" abre o painel (evento `carrinho:abrir`). Na listagem, os filtros aplicados viram chips removíveis ("Filtros aplicados") e o botão do celular mostra quantos são; na página do produto, no celular, uma barra fixa com o preço e "Adicionar" aparece quando o botão principal sai da tela (envia o mesmo formulário, `form="buy-form"`); a conta tem menu de seções (lateral no desktop). No `/adm` e na `/creatorzone`, as seções ficam numa barra lateral fixa no desktop (`AreaShell`, navegação "Seções") e numa faixa rolável no celular (um toque, sem abrir menu: a equipe troca de tela o tempo todo). O checkout fica em `app/(compra)`, com cabeçalho reduzido (logo, "Compra segura", "Voltar ao carrinho") e o rodapé legal.
 
 ## SEO
 
@@ -539,7 +540,7 @@ Etapas depois do MVP, na ordem sugerida. Cada uma segue a [Definição de Pronto
 | --- | ----------------------------------------------------------- | -------------------------------------------------- |
 | 9   | Go-live (ver [Falta para o go-live](#falta-para-o-go-live)) | —                                                  |
 | 10  | SEO e rotas da loja (concluída)                             | D3 e D4                                            |
-| 11  | Navegação da loja em painéis laterais                       | 10 (mexe nos mesmos layouts e links)               |
+| 11  | Navegação da loja em painéis laterais (concluída)           | 10 (mexe nos mesmos layouts e links)               |
 | 12  | Teste do equipamento (spike)                                | —                                                  |
 | 13  | Editor de enquadramento e arquivos da arte                  | 12 (sangria e margem de segurança medidas), D1, D5 |
 | 14  | Lotes de impressão (folha montada, imprimir e cortar)       | 12 e 13, D2, D6                                    |
@@ -548,16 +549,9 @@ Etapas depois do MVP, na ordem sugerida. Cada uma segue a [Definição de Pronto
 
 Feito: rotas curtas na raiz com 301 das antigas (D3), home como vitrine e `/manifesto` (D4), sitemap, robots, canonical, Open Graph, JSON-LD, páginas de categoria e de material, `/ajuda` (guia de aplicação e perguntas frequentes com `FAQPage`), `alt` com o artista na página do produto e feed do Google Merchant em `/feed/google.xml`; regras em [SEO](#seo). Falta só configuração, no go-live: verificar o domínio no Google Search Console e enviar o `sitemap.xml`; criar a conta no Merchant Center com o feed, o frete (PAC/SEDEX) e a política de devolução de 7 dias.
 
-#### 11. Navegação da loja em painéis laterais
+#### 11. Navegação da loja em painéis laterais (concluída em 09/12/2026)
 
-Hoje o cabeçalho da loja é uma fila de links de texto (Loja, Adesivos, Artistas, Carrinho (n), Minha conta). Proposta, seguindo os padrões de lojas (Baymard, Nielsen Norman):
-
-- **Cabeçalho**: logo; busca visível no desktop e ícone que abre o campo no celular; à direita ícones com rótulo acessível: conta (pessoa) e carrinho (sacola com contador). No celular, menu (hambúrguer) à esquerda abre a gaveta de navegação. Altura reservada (sem CLS).
-- **Mini-carrinho** (gaveta à direita): abre no ícone e ao "Adicionar ao carrinho" (confirma o que entrou); itens com miniatura, medidas, quantidade +/− e remover; subtotal; barra "faltam R$ X para o frete grátis" e "mais N adesivos para 10% de desconto"; "Ver carrinho" e "Finalizar compra" (`--cta`). A página `/carrinho` continua (frete, cupom e sem JS).
-- **Gaveta da conta**: sem login, entrar/criar conta e link mágico; logado, nome, último pedido com status, Meus pedidos, Dados, Endereços, Privacidade, Sair, e atalhos para `/creatorzone` e `/adm` conforme o papel.
-- **Categorias**: barra ou menu "Categorias" abaixo do cabeçalho no desktop; no celular, dentro da gaveta de navegação, com Artistas e políticas. Só categorias com produto publicado (regra atual).
-- **Por página**: _vitrine_ (atalhos de categoria, selos de confiança); _listagem_ (no celular, filtros numa gaveta "Filtrar (n)", ordenação visível, filtros ativos como chips removíveis, contagem de resultados, tudo na URL); _produto_ (variantes como botões tamanho × material com preço atualizado, comparação de tamanho real, barra fixa no rodapé do celular com preço e "Adicionar ao carrinho", breadcrumb, "mais deste artista"); _carrinho_ (resumo fixo na coluna direita no desktop); _checkout_ (cabeçalho reduzido, só logo e "Compra segura", sem tirar o cliente do funil); _conta_ (menu lateral no desktop, lista no celular). `/creatorzone` e `/adm` ganham a mesma barra lateral de seções no desktop e gaveta no celular.
-- **Implementação**: `<dialog>` nativo com `showModal()` (foco preso, Esc, fundo inerte), numa ilha `"use client"` mínima; o conteúdo do mini-carrinho vem do servidor (mesmo cálculo do `pricing`, nada de preço no cliente); o ícone é um link para `/carrinho` que vira botão com JS (melhoria progressiva); ícones em SVG inline, sem biblioteca; animação respeita `prefers-reduced-motion`. Testes de componente (abrir, fechar, foco), E2E com axe e a rotina de desempenho (Lighthouse ≥ 90 mantido).
+Feito: cabeçalho com busca e ícones, menu e conta em painéis laterais, mini-carrinho, barra de categorias, checkout com cabeçalho reduzido, chips de filtros, barra fixa de compra no celular, menu da conta e barra lateral no `/adm` e na `/creatorzone`; regras em [UX](#ux). Ficou de fora, para depois de medir o uso: galeria com zoom e comparação de tamanho real na página do produto, e filtros da listagem num painel lateral (hoje recolhidos num `<details>` no celular, que funciona sem JavaScript).
 
 #### 12. Teste do equipamento (spike, antes de codar 13 e 14)
 

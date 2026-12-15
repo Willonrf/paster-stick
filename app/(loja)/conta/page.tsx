@@ -25,7 +25,9 @@ export default async function AccountPage() {
       <div className="card stack">
         <h2>Privacidade</h2>
         <p>Baixe os seus dados ou exclua a sua conta.</p>
-        <Link href="/conta/privacidade">Privacidade e dados</Link>
+        <Link href="/conta/privacidade">
+          Baixar os dados ou excluir a conta
+        </Link>
       </div>
     </div>
   );
