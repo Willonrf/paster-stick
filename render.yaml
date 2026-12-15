@@ -36,6 +36,9 @@ services:
       # gratuito com volume alto de chamadas de saída)
       - key: WORKER_IDLE_MS
         value: "5000"
+      # Separa os logs do worker dos do site
+      - key: LOG_SERVICE
+        value: worker
       # Segredos: preenchidos no painel do Render, nunca neste arquivo
       - key: DATABASE_URL
         sync: false
@@ -46,6 +49,18 @@ services:
       - key: MAIL_FROM
         sync: false
       - key: BETTER_AUTH_URL
+        sync: false
+      # O worker lê pedidos (CPF cifrado): a mesma chave do site
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      # Derivados das artes e arquivos dos lotes ficam no R2
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
         sync: false
       # Opcional: erros do worker no Sentry
       - key: SENTRY_DSN

@@ -4,12 +4,21 @@ import * as Sentry from "@sentry/node";
 import { expireOverdueOrders } from "@/modules/ordering";
 import { releaseDueCommissions } from "@/modules/payout";
 import { getDataSource } from "@/shared/db/data-source";
+import { checkEnvironment } from "@/shared/env-check";
 import { dispatchBatch, queueMetrics } from "@/shared/events";
 import { loggerFor } from "@/shared/log";
 import { purgeRateLimits } from "@/shared/rate-limit";
 import { handlers } from "./handlers";
 
 const log = loggerFor("worker");
+
+// Em produção, o que falta no ambiente aparece logo na partida (o plano
+// gratuito do Render não tem shell para rodar o npm run env:check)
+if (process.env.NODE_ENV === "production") {
+  const { errors, warnings } = checkEnvironment(process.env, "worker");
+  for (const problem of errors) log.error({ problem }, "Ambiente do worker");
+  for (const problem of warnings) log.warn({ problem }, "Ambiente do worker");
+}
 const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1_000);
 /** Intervalo dos jobs: expiração, comissões, métricas e limpeza. */
 const JOBS_EVERY_MS = 60_000;
