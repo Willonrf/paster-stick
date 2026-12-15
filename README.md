@@ -4,7 +4,7 @@ Plataforma de venda de adesivos com impressão de alta qualidade, feita para val
 
 O site liga dois lados: **artistas** enviam artes para curadoria e recebem comissão a cada venda, e **fãs** compram os adesivos numa loja com Pix, cartão e frete calculado por CEP. A equipe interna opera pedidos, produção, expedição e repasses num painel administrativo.
 
-> As regras de negócio, as decisões e as convenções de código ficam no [`AGENTS.md`](AGENTS.md), que é a fonte de verdade do projeto. O plano detalhado do MVP (justificativas, diagramas e modelo relacional) está no [`plano.md`](plano.md).
+> As regras de negócio, as decisões e as convenções de código ficam no [`AGENTS.md`](AGENTS.md), que é a fonte de verdade do projeto. O plano da fase atual (observabilidade) está no [`plano.md`](plano.md), e o plano detalhado do MVP (justificativas, diagramas e modelo relacional), no [`docs/plano-mvp.md`](docs/plano-mvp.md).
 
 ## Sumário
 

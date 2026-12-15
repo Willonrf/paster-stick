@@ -4,7 +4,7 @@ A Paster Stick produz adesivos com impressão de alta qualidade. O site começou
 
 O posicionamento da marca vale para todas as telas: **"Na era da IA, o que é humano vale ainda mais"**. Arte humana, autenticidade e independência do artista.
 
-- `plano.md` é o plano detalhado do MVP (justificativas, diagramas, modelo relacional completo e referências acadêmicas). Este arquivo traz as regras e decisões que guiam o código; em caso de conflito, **este arquivo prevalece** e o `plano.md` deve ser corrigido.
+- `plano.md` é o plano da fase atual (observabilidade em produção: lacunas, decisões em aberto, SLOs, etapas OB1 a OB7 e alertas); `docs/plano-mvp.md` é o plano detalhado do MVP (justificativas, diagramas, modelo relacional completo e referências acadêmicas). Este arquivo traz as regras e decisões que guiam o código; em caso de conflito, **este arquivo prevalece** e o plano deve ser corrigido.
 - O que já existe, o que falta para o go-live e o que fica para depois do MVP estão em [Estado do sistema](#estado-do-sistema). Funcionalidade da lista pós-MVP só entra com decisão registrada em [Decisões tomadas](#decisões-tomadas).
 
 ## Stack e convenções
@@ -124,7 +124,7 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 
 ## Decisões tomadas
 
-As recomendações da seção 2 do `plano.md` foram aceitas, com dois ajustes: ORM = TypeORM e gateway = Mercado Pago.
+As recomendações da seção 2 do `docs/plano-mvp.md` foram aceitas, com dois ajustes: ORM = TypeORM e gateway = Mercado Pago.
 
 | #   | Decisão                                                                                                                                                                                                                                                                                                                                                         |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -227,7 +227,7 @@ Toda porta tem um **fake em memória** usado nos testes.
 - **Concorrência otimista** em `orders.version`: a coluna de versão do TypeORM apenas incrementa, não rejeita conflitos. Faça `UPDATE … WHERE id = :id AND version = :version` e trate 0 linhas afetadas como conflito.
 - **Fila**: leitura do outbox via QueryBuilder com `setLock("pessimistic_write")` + `setOnLocked("skip_locked")`.
 - Arrays em `text[]`, documentos em `jsonb`, IDs em `uuid`.
-- Modelo relacional de referência: seção 6.2 do `plano.md`.
+- Modelo relacional de referência: seção 6.2 do `docs/plano-mvp.md`.
 
 ## Pagamentos com Mercado Pago
 
@@ -558,6 +558,7 @@ Etapas depois do MVP, na ordem sugerida. Cada uma segue a [Definição de Pronto
 | 12  | Teste do equipamento (spike)                                | —                                                  |
 | 13  | Editor de enquadramento e arquivos da arte                  | 12 (sangria e margem de segurança medidas), D1, D5 |
 | 14  | Lotes de impressão (folha montada, imprimir e cortar)       | 12 e 13, D2, D6                                    |
+| 15  | Observabilidade em produção (planejada, ver `plano.md`)     | 9 (no ar); decisões O1 a O6 do `plano.md`          |
 
 #### 10. SEO e rotas da loja (concluída em 09/12/2026)
 
