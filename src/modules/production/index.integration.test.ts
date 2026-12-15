@@ -24,6 +24,9 @@ import {
   previewPrintBatch,
   productionHandlers,
   readPrintBatchFile,
+  DEFAULT_SHEET_MARGINS,
+  getSheetMargins,
+  updateSheetMargins,
 } from ".";
 
 let db: DataSource;
@@ -38,6 +41,7 @@ const staff = (id: string, roles: CurrentUser["roles"]): CurrentUser => ({
   twoFactorEnabled: true,
 });
 const operator = staff("operador", ["OPERADOR_PRODUCAO"]);
+const admin = staff("admin", ["ADMIN"]);
 const customer = staff("cliente", ["CLIENTE"]);
 
 const ART_SKU = "PS-LUA-8x8-VB";
@@ -216,6 +220,28 @@ describe("lotes de impressão", () => {
     expect(plan.sheets[0].placements).toHaveLength(5);
     expect(plan.usage[0]).toBeCloseTo((5 * 84 * 84) / (174 * 260), 5);
     expect(plan.suggestions.map((j) => j.sku)).toEqual([ROUND_SKU]);
+    expect(plan.margins).toEqual(DEFAULT_SHEET_MARGINS);
+
+    // Margens da folha: só ADMIN muda, com auditoria; a prévia usa as novas
+    const wide = { left: 25, top: 19, right: 25, bottom: 18, gap: 4 };
+    await expect(updateSheetMargins(operator, wide)).rejects.toThrow();
+    await expect(
+      updateSheetMargins(admin, { ...wide, left: 14 }),
+    ).rejects.toThrow("Margem esquerda: de 15 a 40 mm");
+    await updateSheetMargins(admin, wide);
+    expect(await getSheetMargins(operator)).toEqual(wide);
+    // 160 mm de largura: 1 adesivo de 84 mm por linha, 3 linhas
+    const narrow = await previewPrintBatch(operator, [art.id]);
+    expect(narrow.sheets.map((s) => s.placements.length)).toEqual([3, 2]);
+    expect(
+      Math.min(...narrow.sheets[0].placements.map((p) => p.x)),
+    ).toBeGreaterThanOrEqual(25);
+    expect(narrow.margins).toEqual(wide);
+    const [audit] = await db.query(
+      `SELECT before, after FROM audit_logs WHERE action = 'production.folha_alterada'`,
+    );
+    expect(audit).toEqual({ before: DEFAULT_SHEET_MARGINS, after: wide });
+    await updateSheetMargins(admin, DEFAULT_SHEET_MARGINS);
   });
 
   it("monta, gera o PDF e o corte no worker, e move os itens junto com o lote", async () => {
@@ -266,6 +292,7 @@ describe("lotes de impressão", () => {
     expect(await readPrintBatchFile(operator, id, "../x")).toBeNull();
 
     const { batch, jobs } = await getPrintBatch(operator, id);
+    expect(batch.margins).toEqual(DEFAULT_SHEET_MARGINS);
     expect(batch.status).toBe("MONTADO");
     expect((await listPrintBatches(operator))[0].id).toBe(id);
 

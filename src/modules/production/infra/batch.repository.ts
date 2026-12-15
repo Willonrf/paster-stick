@@ -1,10 +1,14 @@
 import { In, IsNull } from "typeorm";
-import type { BatchRepository } from "../application/ports";
-import type { PrintBatch } from "../domain/batch";
+import type {
+  BatchRepository,
+  ProductionSettingsRepository,
+} from "../application/ports";
+import { DEFAULT_SHEET_MARGINS, type PrintBatch } from "../domain/batch";
 import type { PrintJob } from "../domain/print-job";
 import {
   PrintBatchSchema,
   PrintJobSchema,
+  ProductionSettingsSchema,
   type PrintBatchRow,
   type PrintJobRow,
 } from "./production.schema";
@@ -15,6 +19,7 @@ const toBatch = (row: PrintBatchRow): PrintBatch => ({
   material: row.material,
   status: row.status,
   sheets: row.sheets,
+  margins: row.margins ?? DEFAULT_SHEET_MARGINS,
   pdfKey: row.pdfKey,
   cutKeys: row.cutKeys,
   filesAt: row.filesAt,
@@ -149,3 +154,17 @@ export const typeormBatchRepository: BatchRepository = {
     return new Map(rows.map((r) => [r.id, r.number]));
   },
 };
+
+export const typeormProductionSettingsRepository: ProductionSettingsRepository =
+  {
+    async sheet(manager) {
+      const row = await manager.findOneBy(ProductionSettingsSchema, { id: 1 });
+      return row
+        ? { ...DEFAULT_SHEET_MARGINS, ...row.sheet }
+        : DEFAULT_SHEET_MARGINS;
+    },
+
+    async saveSheet(manager, sheet) {
+      await manager.upsert(ProductionSettingsSchema, { id: 1, sheet }, ["id"]);
+    },
+  };

@@ -4,7 +4,7 @@ import { PRINT_DPI } from "@/shared/sticker-format";
 import {
   BATCH_STATUS_LABELS,
   JOB_STAGE_FOR,
-  SHEET,
+  assertSheetMargins,
   asStickerFormat,
   nextBatchStatus,
   parseCutSvg,
@@ -21,6 +21,7 @@ import {
   type CutShape,
   type PrintBatch,
   type PrintBlocker,
+  type SheetMargins,
 } from "../domain/batch";
 import type { BoardFilters } from "../domain/board";
 import {
@@ -50,6 +51,8 @@ export interface PendingItem {
 
 export interface BatchPlan {
   material: string;
+  /** Margens da folha usadas na distribuição. */
+  margins: SheetMargins;
   jobs: PrintJob[];
   sheets: BatchSheet[];
   /** Aproveitamento de cada folha (0 a 1). */
@@ -118,18 +121,25 @@ export function makeBatches(deps: BatchDeps) {
   });
 
   /** Peças (uma por unidade) e folhas na posição da A4. */
-  function layout(items: Parameters<typeof piecesOf>[0][]) {
+  function layout(
+    items: Parameters<typeof piecesOf>[0][],
+    margins: SheetMargins,
+  ) {
     const pieces = items.flatMap(piecesOf);
-    const area = sheetArea();
+    const area = sheetArea(margins);
     const sheets = layoutSheets(pieces, area);
-    return { area, relative: sheets, sheets: sheets.map(toBatchSheet) };
+    return {
+      area,
+      relative: sheets,
+      sheets: sheets.map((s) => toBatchSheet(s, margins)),
+    };
   }
 
-  const toBatchSheet = (sheet: Sheet): BatchSheet => ({
+  const toBatchSheet = (sheet: Sheet, margins: SheetMargins): BatchSheet => ({
     placements: sheet.placements.map((p) => ({
       ...parsePieceId(p.id),
-      x: p.x + SHEET.left,
-      y: p.y + SHEET.top,
+      x: p.x + margins.left,
+      y: p.y + margins.top,
       width: p.width,
       height: p.height,
       rotated: p.rotated,
@@ -175,7 +185,11 @@ export function makeBatches(deps: BatchDeps) {
         `O item do pedido #${blocked.job.orderNumber} não pode entrar no lote.`,
       );
     }
-    const { area, relative, sheets } = layout(jobs.map((j) => info.get(j.id)!));
+    const margins = await deps.settings.sheet(manager);
+    const { area, relative, sheets } = layout(
+      jobs.map((j) => info.get(j.id)!),
+      margins,
+    );
 
     // Sugestões: pendentes do mesmo material que cabem inteiros na última
     const [material] = materials;
@@ -194,6 +208,7 @@ export function makeBatches(deps: BatchDeps) {
 
     return {
       material,
+      margins,
       jobs,
       sheets,
       usage: relative.map((s) => sheetUsage(s, area)),
@@ -211,6 +226,38 @@ export function makeBatches(deps: BatchDeps) {
   }
 
   return {
+    /** Margens da folha de impressão (prévia e montagem dos próximos lotes). */
+    async sheetMargins(actor: CurrentUser) {
+      authorize(actor, STAFF);
+      return deps.settings.sheet(await read());
+    },
+
+    /** Só ADMIN: muda as margens da folha, com auditoria. Lotes montados não mudam. */
+    async updateSheetMargins(actor: CurrentUser, next: SheetMargins) {
+      authorize(actor, ["ADMIN"]);
+      assertSheetMargins(next);
+      const margins: SheetMargins = {
+        left: next.left,
+        top: next.top,
+        right: next.right,
+        bottom: next.bottom,
+        gap: next.gap,
+      };
+      await write(async (manager) => {
+        const before = await deps.settings.sheet(manager);
+        await deps.settings.saveSheet(manager, margins);
+        await deps.recordAuditLog(manager, {
+          actorId: actor.id,
+          action: "production.folha_alterada",
+          entityType: "production_settings",
+          entityId: "1",
+          before: { ...before },
+          after: { ...margins },
+        });
+      });
+      return margins;
+    },
+
     /** Checklist: itens na fila, fora de lote, com o que impede cada um. */
     async pending(actor: CurrentUser, filters: BoardFilters) {
       authorize(actor, STAFF);
@@ -246,6 +293,7 @@ export function makeBatches(deps: BatchDeps) {
         const batch = await repository.insert(manager, {
           material: planned.material,
           sheets: planned.sheets,
+          margins: planned.margins,
           createdBy: actor.id,
         });
         await repository.assign(manager, ids, batch.id);

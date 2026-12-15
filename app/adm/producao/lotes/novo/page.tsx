@@ -79,6 +79,7 @@ export default async function BatchPreviewPage({
           <li key={i} className="stack">
             <SheetPreview
               sheet={sheet}
+              margins={plan.margins}
               title={`Folha ${i + 1} de ${plan.sheets.length}`}
               round={(id) => jobs.get(id)?.format === "REDONDO"}
               outlines={plan.outlines[i]}

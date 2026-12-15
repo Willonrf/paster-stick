@@ -1,4 +1,8 @@
-import { SHEET, type BatchSheet } from "@/modules/production";
+import {
+  SHEET,
+  type BatchSheet,
+  type SheetMargins,
+} from "@/modules/production";
 
 /**
  * Desenho da folha A4 com as peças numeradas (prévia e mapa do lote). O
@@ -6,11 +10,14 @@ import { SHEET, type BatchSheet } from "@/modules/production";
  */
 export function SheetPreview({
   sheet,
+  margins,
   title,
   round,
   outlines,
 }: {
   sheet: BatchSheet;
+  /** Margens com que a folha foi montada (desenha a área útil). */
+  margins: SheetMargins;
   title: string;
   /** Itens de formato redondo (desenhados como círculo). */
   round: (jobId: string) => boolean;
@@ -26,10 +33,10 @@ export function SheetPreview({
     >
       <rect width={SHEET.width} height={SHEET.height} className="sheet-paper" />
       <rect
-        x={SHEET.left}
-        y={SHEET.top}
-        width={SHEET.width - SHEET.left - SHEET.right}
-        height={SHEET.height - SHEET.top - SHEET.bottom}
+        x={margins.left}
+        y={margins.top}
+        width={SHEET.width - margins.left - margins.right}
+        height={SHEET.height - margins.top - margins.bottom}
         className="sheet-area"
       />
       {sheet.placements.map((p, i) => (

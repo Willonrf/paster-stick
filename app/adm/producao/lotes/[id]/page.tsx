@@ -138,6 +138,7 @@ export default async function PrintBatchPage({
             <li key={i} className="stack">
               <SheetPreview
                 sheet={sheet}
+                margins={data.batch.margins}
                 title={`Folha ${i + 1} de ${total}`}
                 round={(jobId) => byId.get(jobId)?.format === "REDONDO"}
                 outlines={data.outlines[i]}

@@ -2,7 +2,12 @@ import type { EntityManager } from "typeorm";
 import type { CurrentUser } from "@/modules/identity";
 import type { EventBus } from "@/shared/events";
 import type { FileStorage } from "@/shared/storage";
-import type { BatchSheet, BatchStatus, PrintBatch } from "../domain/batch";
+import type {
+  BatchSheet,
+  BatchStatus,
+  PrintBatch,
+  SheetMargins,
+} from "../domain/batch";
 import type { BoardFilters } from "../domain/board";
 import type { PrintJob, Stage, StageChange } from "../domain/print-job";
 
@@ -87,7 +92,12 @@ export interface BatchRepository {
   lockJobs(manager: EntityManager, ids: readonly string[]): Promise<PrintJob[]>;
   insert(
     manager: EntityManager,
-    batch: { material: string; sheets: BatchSheet[]; createdBy: string },
+    batch: {
+      material: string;
+      sheets: BatchSheet[];
+      margins: SheetMargins;
+      createdBy: string;
+    },
   ): Promise<{ id: string; number: number }>;
   /** Põe os itens no lote (version + 1). */
   assign(
@@ -126,8 +136,14 @@ export interface BatchPdfRenderer {
   }): Promise<Uint8Array>;
 }
 
+export interface ProductionSettingsRepository {
+  sheet(manager: EntityManager): Promise<SheetMargins>;
+  saveSheet(manager: EntityManager, margins: SheetMargins): Promise<void>;
+}
+
 export interface BatchDeps {
   repository: BatchRepository;
+  settings: ProductionSettingsRepository;
   /** Arquivo de impressão de cada SKU (null: produto da casa ou sem arquivo). */
   sources: (
     skus: readonly string[],

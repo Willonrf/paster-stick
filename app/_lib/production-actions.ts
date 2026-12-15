@@ -11,6 +11,7 @@ import {
   advancePrintJob,
   assemblePrintBatch,
   failPrintJob,
+  updateSheetMargins,
 } from "@/modules/production";
 import type { ActionState } from "../_components/action-form";
 
@@ -127,4 +128,36 @@ function invalid() {
   const error = new Error("Item inválido. Recarregue o quadro.");
   error.name = "ProductionError";
   return error;
+}
+
+/** "18", "18,5" ou "18.5" mm. */
+const mm = z
+  .string()
+  .trim()
+  .transform((v) => Number(v.replace(",", ".")))
+  .pipe(z.number().finite());
+
+const sheetFields = z.object({
+  left: mm,
+  top: mm,
+  right: mm,
+  bottom: mm,
+  gap: mm,
+});
+
+/** Margens da folha de impressão (/adm/producao/folha, só ADMIN). */
+export async function updateSheetMarginsAction(
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  return run(form, async (user, values) => {
+    const input = sheetFields.safeParse(values);
+    if (!input.success) {
+      const error = new Error("Informe as medidas em mm, como 18 ou 18,5.");
+      error.name = "ProductionError";
+      throw error;
+    }
+    await updateSheetMargins(user, input.data);
+    return "Folha salva. Vale para os próximos lotes.";
+  });
 }

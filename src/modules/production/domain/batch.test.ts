@@ -9,7 +9,10 @@ import {
   pieceOutline,
   pieceSize,
   sheetOutlines,
+  DEFAULT_SHEET_MARGINS,
+  assertSheetMargins,
   sheetArea,
+  sheetCapacity,
   sheetCutSvg,
   sizeMm,
   toSheet,
@@ -37,6 +40,11 @@ describe("lote de impressão", () => {
 
   it("área útil da A4 e medidas das peças com a sangria", () => {
     expect(sheetArea()).toEqual({ width: 174, height: 260, gap: 4 });
+    expect(sheetCapacity(DEFAULT_SHEET_MARGINS)).toEqual([
+      { sizeCm: 5, perSheet: 12 },
+      { sizeCm: 8, perSheet: 6 },
+      { sizeCm: 12, perSheet: 2 },
+    ]);
     expect(sizeMm("8x8")).toBe(80);
     expect(sizeMm("8x5")).toBeNull();
     expect(pieceSize({ format: "QUADRADO", size: "12x12" }, null)).toEqual({
@@ -171,5 +179,49 @@ describe("lote de impressão", () => {
       ],
     });
     expect(parseCutSvg("<svg/>")).toBeNull();
+  });
+});
+
+describe("margens da folha", () => {
+  const ok = DEFAULT_SHEET_MARGINS;
+
+  it("aceita passos de 0,5 mm dentro dos limites", () => {
+    expect(() => assertSheetMargins(ok)).not.toThrow();
+    expect(() =>
+      assertSheetMargins({
+        left: 15,
+        top: 18,
+        right: 40,
+        bottom: 16.5,
+        gap: 2,
+      }),
+    ).not.toThrow();
+    expect(
+      sheetArea({ left: 15, top: 18, right: 40, bottom: 16.5, gap: 2 }),
+    ).toEqual({ width: 155, height: 262.5, gap: 2 });
+  });
+
+  it("recusa margem sobre as marcas, o cabeçalho ou a régua, e fora do passo", () => {
+    expect(() => assertSheetMargins({ ...ok, left: 14.5 })).toThrow(
+      "Margem esquerda",
+    );
+    expect(() => assertSheetMargins({ ...ok, top: 17 })).toThrow(
+      "Margem de cima",
+    );
+    expect(() => assertSheetMargins({ ...ok, bottom: 15 })).toThrow(
+      "Margem de baixo",
+    );
+    expect(() => assertSheetMargins({ ...ok, right: 41 })).toThrow(
+      "Margem direita",
+    );
+    expect(() => assertSheetMargins({ ...ok, gap: 4.2 })).toThrow(
+      "Espaço entre os adesivos",
+    );
+    expect(() => assertSheetMargins({ ...ok, gap: Number.NaN })).toThrow();
+  });
+
+  it("no limite das margens ainda cabe o adesivo de 12 cm", () => {
+    const max = { left: 40, top: 40, right: 40, bottom: 40, gap: 10 };
+    expect(sheetCapacity(max).at(-1)!.perSheet).toBeGreaterThanOrEqual(1);
   });
 });

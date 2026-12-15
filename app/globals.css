@@ -2231,6 +2231,16 @@ input[type="range"] {
 .sheet-paper {
   fill: #fff;
 }
+.sheet-settings {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .sheet-settings {
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  }
+}
 .sheet-area {
   fill: none;
   stroke: var(--border);
