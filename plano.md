@@ -1,568 +1,321 @@
-# Plano de desenvolvimento: MVP Paster Stick
+# Plano de evolução pós-MVP
 
-> Documento vivo. Versão 0.2 (06/12/2026): recomendações da seção 2 aceitas, ORM alterado para TypeORM e gateway definido como Mercado Pago. As regras operacionais e as sprints estão em `AGENTS.md`.
+> Documento vivo. Versão 0.1 (15/12/2026). O MVP está no ar em https://pasterstick.com.br (Vercel Hobby, worker no Render Free, Supabase, R2). Este plano junta o que vem depois: **segurança primeiro**, depois a observabilidade, o que falta de e-commerce para o cliente, a usabilidade medida e a resiliência da arquitetura, em sprints ordenadas. As regras que guiam o código ficam no `AGENTS.md`, que prevalece em caso de conflito.
 >
-> Versão 0.1 (05/12/2026). Define escopo, lógica de negócio, modelagem, arquitetura, estratégia de testes e pontos em aberto do MVP de e-commerce da Paster Stick.
+> Detalhe das trilhas: observabilidade em [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md); plano do MVP (modelo relacional e referências da fase anterior) em [`docs/plano-mvp.md`](docs/plano-mvp.md).
 
 ## Sumário
 
-1. [Visão geral](#1-visão-geral)
-2. [Pontos faltantes e decisões em aberto](#2-pontos-faltantes-e-decisões-em-aberto)
-3. [As três visões do sistema](#3-as-três-visões-do-sistema)
-4. [Regras de negócio](#4-regras-de-negócio)
-5. [Arquitetura](#5-arquitetura)
-6. [Modelagem de domínio](#6-modelagem-de-domínio)
-7. [Fila de eventos no monolito](#7-fila-de-eventos-no-monolito)
-8. [Segurança e conformidade](#8-segurança-e-conformidade)
-9. [Estratégia de testes](#9-estratégia-de-testes)
-10. [Identidade visual e UX](#10-identidade-visual-e-ux)
-11. [Roadmap em fases](#11-roadmap-em-fases)
-12. [Fundamentação acadêmica e referências](#12-fundamentação-acadêmica-e-referências)
+1. [Princípios](#1-princípios)
+2. [Diagnóstico do estado atual](#2-diagnóstico-do-estado-atual)
+3. [Comparação com o mercado](#3-comparação-com-o-mercado)
+4. [Decisões](#4-decisões)
+5. [Sprints](#5-sprints)
+6. [Trilha S: segurança](#6-trilha-s-segurança)
+7. [Trilha OB: observabilidade](#7-trilha-ob-observabilidade)
+8. [Trilha L: loja e relacionamento com o cliente](#8-trilha-l-loja-e-relacionamento-com-o-cliente)
+9. [Trilha U: usabilidade medida](#9-trilha-u-usabilidade-medida)
+10. [Trilha A: arquitetura, resiliência e escala](#10-trilha-a-arquitetura-resiliência-e-escala)
+11. [O que não fazer agora](#11-o-que-não-fazer-agora)
+12. [Referências](#12-referências)
 
 ---
 
-## 1. Visão geral
+## 1. Princípios
+
+- **Segurança antes de funcionalidade.** É um e-commerce: guarda CPF, endereço e pedidos, e movimenta dinheiro (Pix, cartão, repasse a artistas). Nenhuma funcionalidade nova passa na frente de uma falha de segurança conhecida.
+- **Medir antes de otimizar.** Mudança de UX e de conversão só depois de existir a medida (funil, Web Vitals de campo, teste com usuários). Sem dado, a mudança é opinião.
+- **Obrigação legal é requisito, não melhoria.** O Decreto 7.962/2013 e o CDC (atendimento eletrônico, termos do contrato, arrependimento) entram na frente das funcionalidades de conversão.
+- **O tamanho certo.** A arquitetura já está acima da média para uma loja deste porte. A próxima camada é aguentar falhas nas bordas e operar bem, não adicionar padrões (ver [O que não fazer agora](#11-o-que-não-fazer-agora)).
+- **Toda sprint fecha pela Definição de Pronto do `AGENTS.md`**: testes, CI verde, autorização testada, documento da área atualizado e medição das telas.
+
+## 2. Diagnóstico do estado atual
+
+Verificado em 15/12/2026 no repositório e no GitHub.
+
+### 2.1 Segurança
+
+| #   | Achado                                                                                                                                                                                                                                                             | Risco | Sprint |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------ |
+| D1  | O repositório é **público** e está com _secret scanning_, _push protection_ e Dependabot **desligados** (API do GitHub). A busca no histórico por padrões de credencial (Mercado Pago, Resend, chaves privadas, URL do Supabase com senha, `.env`) não achou nada. | Alto  | 1      |
+| D2  | As regras diziam "`npm audit` e Dependabot no CI", mas **não há** passo de `npm audit` no `ci.yml` nem `.github/dependabot.yml`. Este é o audit que ficou para trás.                                                                                               | Alto  | 1      |
+| D3  | `npm audit`: 6 vulnerabilidades moderadas, **todas em dependências de desenvolvimento** (`testcontainers` → `archiver` → `glob`/`minimatch`); `npm audit --omit=dev` dá 0.                                                                                         | Baixo | 1      |
+| D4  | Não há análise estática de segurança (CodeQL é gratuito em repositório público) nem `SECURITY.md` com o canal para relatar vulnerabilidade.                                                                                                                        | Médio | 1      |
+| D5  | O `/metrics` do worker é público (volume da fila e da dead letter).                                                                                                                                                                                                | Baixo | 2      |
+| D6  | **O cadastro não verifica o e-mail.** É possível criar conta com o e-mail de outra pessoa, e ela passa a receber os e-mails transacionais.                                                                                                                         | Médio | 2      |
+| D7  | **Não existe "esqueci a senha".** O cliente tem o link mágico, mas a equipe não tem (2FA), então uma senha perdida só se resolve com outro ADMIN ou no banco.                                                                                                      | Médio | 2      |
+| D8  | A CSP libera script inline (aceito e documentado, por causa das páginas estáticas do Next.js). Avaliar o _nonce_ nas páginas dinâmicas sensíveis (checkout, conta, `/adm`) sem custar a vitrine estática.                                                          | Médio | 2      |
+| D9  | Não há backup próprio do banco nem restauração testada. Pedidos, extrato e NF-e são obrigação fiscal.                                                                                                                                                              | Alto  | 2      |
+| D10 | Não há modelo de ameaças escrito nem revisão sistemática contra um padrão (OWASP ASVS). O ZAP do CI é só a varredura passiva (baseline).                                                                                                                           | Médio | 2      |
+| D11 | Não há roteiro de rotação de segredos (`DATA_ENCRYPTION_KEY` não pode ser trocada sem recifrar; as outras podem).                                                                                                                                                  | Médio | 2      |
+
+### 2.2 Loja e cliente
+
+| #   | Achado                                                                                                                                                                                                                              | Sprint |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| D12 | **Não há avaliação de produto** nem comentário de cliente. A vitrine não tem prova social além dos selos calculados.                                                                                                                | 6      |
+| D13 | **O atendimento é só um `mailto:` no rodapé**: sem formulário, protocolo, prazo nem registro. O Decreto 7.962/2013 (art. 4º, V e parágrafo único) exige atendimento eletrônico eficaz e resposta em até 5 dias.                     | 4      |
+| D14 | `/conta/dados` e `/conta/enderecos` aparecem nas regras, mas **não existem**: o cliente não edita nome e e-mail nem guarda endereços (o checkout repete tudo a cada compra, menos o CPF e o celular).                               | 4      |
+| D15 | Não há página de **termos de uso e condições de venda**. Há trocas, privacidade e cookies, mas o decreto pede o contrato acessível antes da compra.                                                                                 | 4      |
+| D16 | Falta o que os grandes players já ensinaram ao cliente a esperar: perguntas e respostas no produto, favoritos, "comprar de novo", rastreio com link direto.                                                                         | 7      |
+| D17 | Não há **funil medido** (produto visto → carrinho → checkout → pago). Sem ele, não dá para saber onde o cliente desiste nem se uma mudança ajudou.                                                                                  | 5      |
+| D18 | A usabilidade só foi verificada por máquina (axe e Lighthouse). O axe acha cerca de metade dos problemas de acessibilidade (Deque, 2021). Não há teste com pessoas nem nota SUS. Falta o link "pular para o conteúdo" (WCAG 2.4.1). | 8      |
+
+### 2.3 Arquitetura e operação
+
+| #   | Achado                                                                                                                              | Sprint |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| D19 | O pagamento depende de o webhook chegar; não há conciliação ativa com o Mercado Pago. O mesmo vale para a etiqueta do Melhor Envio. | 9      |
+| D20 | Não há timeout padrão nas chamadas externas: um Mercado Pago lento prende a Server Action até o limite da função.                   | 9      |
+| D21 | `outbox_events` e `processed_events` só crescem.                                                                                    | 9      |
+| D22 | A vitrine e o produto vão ao banco a cada visita (sem cache de dados).                                                              | 10     |
+| D23 | Não há ambiente de teste com banco próprio: migração, alerta e integração são testados no CI ou em produção.                        | 9      |
+| D24 | **Os termos da Vercel restringem o Hobby a uso pessoal e não comercial** (a confirmar no texto vigente). A loja vende. Ver V1.      | —      |
+| D25 | O worker no Render Free é ponto único de falha (hiberna; o keepalive contorna). O outbox segura os eventos enquanto ele está fora.  | —      |
+
+O que já está forte e não precisa de nova sprint: autorização em três camadas, IDOR testado, 2FA e sessão curta da equipe, login recente, bloqueio progressivo, dados sensíveis cifrados, auditoria imutável, cartão fora do servidor, webhook assinado e idempotente, outbox com dead letter e testes de propriedade nos módulos de dinheiro.
+
+## 3. Comparação com o mercado
+
+Referências escolhidas pelo modelo de negócio: **Etsy** (marketplace de artistas independentes), **Redbubble/Society6** (arte de artista impressa sob demanda, o caso mais parecido) e, pelo hábito do cliente brasileiro, **Mercado Livre, Amazon, Shopee e Magalu**.
+
+| Funcionalidade                       | Etsy                 | Redbubble | ML / Amazon / Shopee  | Paster Stick hoje            | Plano         |
+| ------------------------------------ | -------------------- | --------- | --------------------- | ---------------------------- | ------------- |
+| Avaliação com nota, texto e foto     | Sim                  | Sim       | Sim                   | Não                          | L3, sprint 6  |
+| "Compra verificada" na avaliação     | Sim                  | Sim       | Sim                   | Não                          | L3            |
+| Resposta da loja/artista à avaliação | Sim                  | —         | Sim                   | Não                          | L3            |
+| Perguntas e respostas no produto     | Mensagem ao vendedor | —         | Sim (ML: "Perguntas") | Não                          | L4, sprint 7  |
+| Canal de atendimento com protocolo   | Sim                  | Sim       | Sim                   | Só e-mail no rodapé          | L1, sprint 4  |
+| Favoritos / lista de desejos         | Sim                  | Sim       | Sim                   | Não                          | L5, sprint 7  |
+| Comprar de novo                      | Sim                  | —         | Sim                   | Não                          | L5            |
+| Endereços salvos                     | Sim                  | Sim       | Sim                   | Não                          | L2, sprint 4  |
+| Rastreio na página do pedido         | Sim                  | Sim       | Sim                   | Código de rastreio, sem link | L5            |
+| Página do artista com história       | Sim                  | Sim       | —                     | **Sim**                      | —             |
+| Selo de autoria humana               | —                    | —         | —                     | **Sim** (diferencial)        | —             |
+| Pix com QR Code                      | —                    | —         | Sim                   | **Sim**                      | —             |
+| Reputação externa (Reclame Aqui)     | —                    | —         | Sim                   | Não                          | L6, sprint 10 |
+
+O diferencial da Paster Stick (arte humana declarada, artista como protagonista, produção sob demanda) já está no ar. O que falta é a camada de **confiança e relacionamento** que o cliente espera de qualquer loja: ver o que outros compradores acharam, falar com a loja com facilidade e voltar a comprar sem refazer tudo.
+
+A pesquisa sustenta a prioridade das avaliações: o volume de avaliações afeta as vendas (Chevalier e Mayzlin, 2006); mostrar avaliações aumenta a conversão, com o maior ganho nas primeiras (Askalidis e Malthouse, 2016; Spiegel Research Center, 2017); e a utilidade percebida depende do texto e da profundidade, não só da nota (Mudambi e Schuff, 2010). A confiança é o que antecede a intenção de compra na loja on-line (Gefen, Karahanna e Straub, 2003; McKnight, Choudhury e Kacmar, 2002). Atendimento visível, política clara e prova social são sinais de confiança.
+
+## 4. Decisões
+
+### Tomadas
+
+| #         | Decisão                                                                                                                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O1–O3, O6 | Observabilidade: Vercel Hobby **por enquanto**, Better Stack para logs e uptime, alertas por e-mail e Discord, domínio `pasterstick.com.br` ([detalhe](docs/plano-observabilidade.md#4-decisões)). |
+| P1        | **Ordem**: segurança (sprints 1 e 2) antes de qualquer funcionalidade nova; observabilidade básica logo depois, para detectar abuso e falha.                                                       |
+
+### Em aberto
+
+| #   | Decisão                                     | Recomendação                                                                                                                                                                                                               | Quando            |
+| --- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| V1  | Vercel Pro (cerca de US$ 20/mês)            | Validar nos custos da operação (responsável: dono do projeto). Se os termos vigentes confirmarem a restrição comercial do Hobby, migrar. O Pro também traz o log drain (simplifica a OB4). Até a validação, segue o Hobby. | Antes da sprint 5 |
+| V2  | Worker pago no Render (cerca de US$ 7/mês)  | Quando as vendas justificarem: sem hibernação, sem keepalive.                                                                                                                                                              | Sprint 10         |
+| L-a | Moderação das avaliações                    | **Prévia**: a avaliação só aparece depois de aprovada pela equipe (volume baixo, risco de conteúdo ofensivo e de golpe nos comentários).                                                                                   | Sprint 6          |
+| L-b | Foto na avaliação                           | **Sim, opcional**, pelo mesmo upload assinado do R2 e com moderação. Foto do adesivo aplicado é a prova social mais forte para adesivo.                                                                                    | Sprint 6          |
+| L-c | Anti-spam do formulário de contato          | **Campo-armadilha + rate limit + sessão** para começar; captcha (Cloudflare Turnstile) só se o spam aparecer (é script e origem nova na CSP).                                                                              | Sprint 4          |
+| L-d | Pedido de avaliação por e-mail              | **Um e-mail, 10 dias depois de ENTREGUE**, com descadastro em um clique. É relacionado à compra, mas a LGPD pede base legal (legítimo interesse) e opção de saída; registrar na política de privacidade.                   | Sprint 6          |
+| L-e | Marketing (newsletter, carrinho abandonado) | **Fora** até haver decisão sobre consentimento (o MVP não tem marketing e a política de privacidade diz isso).                                                                                                             | —                 |
+
+## 5. Sprints
+
+Sprints de duas semanas, na ordem de execução. Cada uma é um ou poucos PRs. A coluna "Trilhas" aponta o detalhe.
+
+| Sprint | Tema                                             | Entregas principais                                                                                                                                                                                        | Trilhas         |
+| ------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **1**  | Segurança da cadeia: o audit que ficou para trás | Secret scanning e push protection, Dependabot (alertas, atualizações e `dependabot.yml`), `npm audit` no CI, CodeQL, `SECURITY.md`, as 6 moderadas resolvidas, proteção da `master`                        | S1              |
+| **2**  | Segurança da aplicação                           | Modelo de ameaças, revisão ASVS nível 2 das áreas críticas, verificação de e-mail, "esqueci a senha", `/metrics` com token, backup com restauração testada, roteiro de segredos, avaliação do nonce na CSP | S2, S3          |
+| **3**  | Saber quando cai                                 | OB1 (health verdadeiro, uptime, alertas no Discord e no e-mail) e OB2 (Sentry com versão, source maps e crons), `docs/operacao.md`                                                                         | OB1, OB2        |
+| **4**  | Atendimento e conformidade                       | Central de atendimento com protocolo e prazo de 5 dias (L1), termos de uso (L1), `/conta/dados` e `/conta/enderecos` (L2), link "pular para o conteúdo"                                                    | L1, L2, U       |
+| **5**  | Ver o que acontece                               | OB3 (logs com correlação) e OB4 (Better Stack), funil de compra sem cookie (U1)                                                                                                                            | OB3, OB4, U1    |
+| **6**  | Avaliações de produto                            | Avaliação de compra verificada com nota, texto e foto, moderação, resposta da loja, média na vitrine e no JSON-LD, e-mail de pedido de avaliação                                                           | L3              |
+| **7**  | Comentários e recompra                           | Perguntas e respostas no produto (a aba de comentários), favoritos, comprar de novo, rastreio com link                                                                                                     | L4, L5          |
+| **8**  | Usabilidade medida                               | Avaliação heurística, teste com 5 pessoas por perfil, SUS, revisão WCAG manual (teclado e leitor de tela), correções                                                                                       | U2, U3          |
+| **9**  | Resiliência                                      | Conciliação de pagamentos e etiquetas, timeouts e novas tentativas, retenção do outbox, ambiente de teste com banco próprio                                                                                | A1–A4           |
+| **10** | Escala e saúde do negócio                        | Cache da vitrine, OB5 (`/adm/saude`), OB6 (Web Vitals de campo), OB7 (e-mail entregue), reputação externa, worker pago se V2                                                                               | A5, OB5–OB7, L6 |
 
-A Paster Stick produz adesivos com impressão de alta qualidade. O MVP transforma a landing page atual em uma plataforma com três frentes:
+Pendências do MVP que correm em paralelo, sem sprint (configuração ou trabalho físico): teste do equipamento (etapa 12), Google Search Console e Merchant Center, e conferência dos critérios de pronto do MVP em produção.
 
-| Visão          | Path           | Público                     | Objetivo                                                                 |
-| -------------- | -------------- | --------------------------- | ------------------------------------------------------------------------ |
-| E-commerce     | `/` (raiz)     | Clientes (fãs, compradores) | Comprar adesivos com o menor atrito possível e acompanhar pedidos        |
-| Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes          |
-| Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas |
+## 6. Trilha S: segurança
 
-A landing atual (`/`) continua como porta de entrada institucional e manifesto ("Na era da IA, o que é humano vale ainda mais"), que é o posicionamento a ser mantido em todas as visões.
+### S1. Cadeia de suprimentos e repositório (sprint 1)
 
-**Princípios norteadores**
+- **GitHub** (configuração): ligar _secret scanning_, _push protection_, Dependabot alerts e Dependabot security updates; proteger a `master` (PR obrigatório, CI verde obrigatório, sem _force push_); conferir as permissões dos workflows (`permissions:` mínimas em cada job).
+- **`.github/dependabot.yml`**: npm semanal (agrupando as atualizações de desenvolvimento) e `github-actions` mensal.
+- **`npm audit` no CI**: `npm audit --omit=dev --audit-level=high` **bloqueia** o PR (dependência de produção); o relatório completo, com as de desenvolvimento, sai como aviso.
+- **Resolver as 6 moderadas** (D3): `npm audit fix` ou atualizar o `testcontainers`; conferir que a integração continua verde.
+- **CodeQL** (JavaScript/TypeScript) em PR e semanal, com as consultas `security-extended`; alerta alto bloqueia.
+- **`SECURITY.md`**: como relatar uma vulnerabilidade (e-mail da empresa), prazo de resposta e escopo.
+- Corrigir a afirmação errada em `docs/regras/identidade-e-seguranca.md` (D2).
 
-- **Venda facilitada**: checkout curto, compra sem fricção, Pix como meio principal.
-- **Segurança por padrão**: nenhum dado de cartão trafega ou é armazenado no nosso servidor.
-- **Baixo acoplamento**: monolito modular cujos módulos se comunicam por eventos, para que cada visão possa ser extraída como serviço independente quando a demanda crescer.
-- **Produção sob demanda**: só pedido **faturado** vira pedido de impressão.
-- **Testes como requisito**, não como etapa final.
+Pronto quando: um segredo de teste num commit é barrado pelo _push protection_; um PR com dependência vulnerável de produção fica vermelho; o CodeQL roda e não tem alerta alto aberto.
 
-**Referência de negócio**: o [Nerd Stickers](https://nerdstickers.com.br/) é a base para regras de catálogo, preço e promoções. Elementos aproveitados no MVP: catálogo de stickers prontos com página "Por artista", programa de artistas com comissão por venda (o "Collab" deles), filtros e ordenação (mais vendidos, novidades, preço), descontos progressivos por quantidade, brindes por faixa de carrinho e acompanhamento (rastreio) de pedido. Personalizados com arte do próprio cliente e vendas B2B ficam **fora** do MVP (ver seção 2).
+### S2. Revisão da aplicação (sprint 2)
 
----
+- **Modelo de ameaças** (STRIDE, Shostack, 2014) dos quatro fluxos que movimentam dinheiro ou dado pessoal: checkout e pagamento, webhook, upload de arte e `/adm` (incluindo repasse). Registrar em `docs/seguranca/ameacas.md`: ativos, fronteiras de confiança, ameaças, mitigação existente e lacunas.
+- **Revisão pelo OWASP ASVS 5.0, nível 2**, nos capítulos de autenticação, sessão, controle de acesso, validação, arquivos e API. Cada item que falta vira issue.
+- **Inventário de Server Actions**: um script lista toda `"use server"` e confere que cada uma chama `auth()`/`authorize` e tem teste de autorização. Entra no CI para não regredir.
+- **Verificação de e-mail** no cadastro (Better Auth): a conta funciona para comprar, mas o e-mail só é tido como confirmado depois do link. Trocar o e-mail (L2) exige confirmar o novo.
+- **"Esqueci a senha"**: para o cliente, pelo Better Auth, com token de uso único e curto e sem revelar se o e-mail existe. Para a equipe: a redefinição exige o código do 2FA e derruba as sessões abertas; procedimento de recuperação documentado (2FA perdido = outro ADMIN pelo `identity:grant`, auditado).
+- **`/metrics` com token** (já previsto na OB1, adiantado aqui).
+- **CSP**: medir o custo do _nonce_ nas páginas já dinâmicas (checkout, conta, `/adm`) e decidir; a vitrine estática continua como está.
+- **ZAP ativo** (_full scan_) contra um ambiente de teste, **nunca contra a produção**, uma vez por sprint de segurança.
 
-## 2. Pontos faltantes e decisões em aberto
+### S3. Dados e segredos (sprint 2)
 
-Itens que o briefing não define e que bloqueiam ou influenciam o desenvolvimento. Cada um tinha uma **recomendação**; em 06/12/2026 todas foram **aceitas**, com os ajustes de T1 (Mercado Pago) e T3 (TypeORM).
+- **Backup próprio**: `pg_dump` diário por workflow agendado, cifrado (chave fora do repositório), guardado no R2 num bucket separado com retenção de 30 dias. Conferir antes o que o plano do Supabase já guarda.
+- **Restauração testada** a cada trimestre num banco descartável, com o tempo medido; roteiro em `docs/operacao.md`.
+- **Roteiro de rotação de segredos**: o que cada um protege, onde fica (Vercel, Render, GitHub) e como trocar sem queda. `DATA_ENCRYPTION_KEY` precisa de um script de recifragem antes de poder ser trocada (hoje não há).
+- **Retenção de dados pessoais**: confirmar os prazos (pedido e NF-e por obrigação fiscal; carrinho anônimo 60 dias; logs 30 dias) e registrar na política de privacidade.
 
-### 2.1 Negócio
+## 7. Trilha OB: observabilidade
 
-| #   | Ponto em aberto                                                                                    | Recomendação para o MVP                                                                                                                                                                                                                                                              |
-| --- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| N1  | **O que é "faturado"?** Pagamento aprovado ou nota fiscal (NF-e) emitida?                          | Faturado = pagamento confirmado **e** NF-e emitida. Enquanto não houver integração fiscal, a NF-e é registrada manualmente no `/adm` (número + chave).                                                                                                                               |
-| N2  | **Modelo de comissão dos artistas** (percentual fixo, por produto, por faixa de volume?)           | Percentual fixo por artista (padrão 20% sobre o valor líquido do item), editável no `/adm`, gravado no item do pedido no momento da venda.                                                                                                                                           |
-| N3  | **Repasse ao artista**: periodicidade, valor mínimo, meio (Pix?), retenção de impostos (PF/MEI/PJ) | Fechamento mensal, mínimo de R$ 50, pago por Pix manualmente no MVP; split automático em fase posterior.                                                                                                                                                                             |
-| N4  | **Direitos sobre a arte**: licença não exclusiva? Prazo? O que acontece se o artista sair?         | Termo de licença não exclusiva aceito no envio de cada arte, com versão registrada. Saída do artista despublica os produtos em até 30 dias.                                                                                                                                          |
-| N5  | **Personalizados com arte do cliente** (como no Nerd Stickers) entram no MVP?                      | Fora do MVP. O catálogo é composto por artes curadas (da casa e de parceiros).                                                                                                                                                                                                       |
-| N6  | **Catálogo de produtos**: tamanhos, materiais, acabamentos e tabela de preço                       | Começar com 3 tamanhos (5, 8 e 12 cm no lado maior), 2 materiais (vinil fosco, vinil brilho) e 1 especial (holográfico). Preço por variante. Formatos: Quadrado 1:1, Retangular 3:4 (retrato ou paisagem) e Redondo; a arte segue a proporção do formato (ver AGENTS.md, Curadoria). |
-| N7  | **Política de descontos**: progressivo por quantidade? Cupons? Brindes por faixa?                  | MVP: cupom (percentual/valor fixo) e desconto progressivo por quantidade de itens no carrinho. Brindes ficam para a fase 2.                                                                                                                                                          |
-| N8  | **Frete**: transportadoras, frete grátis a partir de qual valor, retirada?                         | Cotação via agregador (ex.: Melhor Envio) com Correios PAC/SEDEX. Frete grátis a partir de um valor configurável.                                                                                                                                                                    |
-| N9  | **Prazos de produção** (o Nerd Stickers mostra 3–12 dias em um lugar e 7–9 em outro; evitar isso)  | Uma única fonte de verdade: prazo de produção configurável no `/adm`, exibido igual no produto, carrinho e e-mail.                                                                                                                                                                   |
-| N10 | **Política de troca, cancelamento e reembolso** (CDC, art. 49: arrependimento em 7 dias)           | Cancelamento livre até entrar em impressão; após isso, só por defeito. Arrependimento respeitado conforme CDC.                                                                                                                                                                       |
-| N11 | **Venda internacional / multimoeda**                                                               | Fora do MVP: apenas BRL e entrega no Brasil.                                                                                                                                                                                                                                         |
-| N12 | **Compra sem cadastro (guest checkout)?** O briefing pede criação de conta                         | Conta obrigatória, mas criada **dentro** do checkout (e-mail + senha ou link mágico), sem etapa separada. Ver justificativa na seção 10.                                                                                                                                             |
-
-### 2.2 Técnico
-
-| #   | Ponto em aberto                              | Recomendação                                                                                                                                                                                                                |
-| --- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T1  | **Gateway de pagamento**                     | **Decidido: Mercado Pago** (Pix, cartão via Checkout Bricks com tokenização e parcelamento, boleto opcional). Implementado atrás de uma interface `PaymentGateway` para permitir troca.                                     |
-| T2  | **Banco de dados**                           | PostgreSQL (transações ACID, `SELECT ... FOR UPDATE SKIP LOCKED` para a fila).                                                                                                                                              |
-| T3  | **ORM / migrações**                          | **Decidido: TypeORM** com `EntitySchema` (sem decorators, domínio puro) e migrações versionadas; `synchronize` desligado.                                                                                                   |
-| T4  | **Autenticação**                             | **Decidido (06/12/2026): Better Auth** com sessão em banco, e-mail/senha (Argon2id), link mágico e 2FA TOTP; papéis via RBAC próprio. Substitui o Auth.js, que segue em beta na v5 e não suporta sessão em banco com senha. |
-| T5  | **Armazenamento de artes**                   | Object storage compatível com S3 (ex.: Cloudflare R2) com URLs assinadas e upload direto do navegador.                                                                                                                      |
-| T6  | **E-mail transacional**                      | Provedor com API (ex.: Resend ou Amazon SES), templates em React Email.                                                                                                                                                     |
-| T7  | **Hospedagem**                               | Precisa suportar um worker persistente para a fila (Vercel sozinha não basta). Opções: Railway/Render/Fly.io, ou Vercel + worker separado.                                                                                  |
-| T8  | **Emissão de NF-e**                          | Fora do MVP como integração; registro manual (ver N1). Fase 3: integração com emissor (ex.: Focus NFe, eNotas).                                                                                                             |
-| T9  | **Observabilidade**                          | Logs estruturados (pino), rastreamento de erros (Sentry), métricas da fila (tamanho, idade do evento mais antigo, falhas).                                                                                                  |
-| T10 | **Stack atual exige Tailwind/UI libs? Não.** | Manter CSS puro com as variáveis de `app/globals.css`, conforme `AGENTS.md`.                                                                                                                                                |
+Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md). Resumo e encaixe nas sprints:
 
-### 2.3 Conflitos com convenções atuais
-
-- `AGENTS.md` pede "o mínimo de código necessário". Banco, autenticação, pagamento e fila exigem dependências novas; cada uma deve ser justificada no PR que a introduz.
-- O projeto ainda não tem framework de testes. A primeira tarefa técnica é configurá-lo (seção 9) junto com o CI (`.github/workflows/ci.yml`). Concluído no Sprint 0.
-
----
-
-## 3. As três visões do sistema
-
-### 3.1 E-commerce: `/` (rotas na raiz, D3)
-
-**Público (sem login)**
-
-- `/`: vitrine com destaques, novidades, mais vendidos e artistas em destaque.
-- `/adesivos`: listagem com filtros (categoria, material, artista, faixa de preço) e ordenação (relevância, mais vendidos, novidades, menor/maior preço).
-- `/adesivos/[slug]`: página do produto com variantes (tamanho, material), tabela de desconto por quantidade, prazo de produção e frete estimado por CEP.
-- `/artistas` e `/artistas/[slug]`: **Artistas Parceiros**, uma página por artista com bio, redes e produtos.
-- `/carrinho`: carrinho persistido (cookie para anônimo, mesclado à conta no login).
-
-**Autenticado (cliente)**
+| Etapa | Sprint | Entrega                                                                        |
+| ----- | ------ | ------------------------------------------------------------------------------ |
+| OB1   | 3      | `/health` verdadeiro, `/metrics` com token (adiantado na S2), uptime e alertas |
+| OB2   | 3      | Sentry com versão, source maps, contexto sem dado pessoal e crons              |
+| OB3   | 5      | Logs com id de requisição, correlação pela fila e linhas de negócio            |
+| OB4   | 5      | Logs no Better Stack por 30 dias (stream do Render; envio próprio do site)     |
+| OB5   | 10     | `/adm/saude` e alertas de negócio (Pix sem confirmar, pedido parado)           |
+| OB6   | 10     | Web Vitals de campo                                                            |
+| OB7   | 10     | E-mail entregue (webhook do Resend) e chamadas externas                        |
+
+## 8. Trilha L: loja e relacionamento com o cliente
+
+### L1. Atendimento e conformidade (sprint 4)
 
-- `/checkout`: endereço → frete → pagamento → confirmação, em uma única página com etapas.
-- `/conta/pedidos` e `/conta/pedidos/[id]`: histórico, linha do tempo de status, código de rastreio.
-- `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (exportar/excluir dados, LGPD).
-
-### 3.2 Administrativa: `/adm`
-
-- **Painel**: vendas do dia/mês, ticket médio, pedidos por status, fila de impressão, artes aguardando curadoria.
-- **Pedidos**: lista com filtros por status, busca, detalhe com linha do tempo de eventos, ações de transição (ver 4.2), registro de NF-e, cancelamento e reembolso.
-- **Produção**: quadro (kanban) com as etapas de impressão. Só recebe pedidos faturados.
-- **Expedição**: geração de etiqueta, registro de rastreio, marcação de envio.
-- **Catálogo**: produtos, variantes, preços, categorias, cupons e regras de desconto.
-- **Curadoria de artes**: fila de submissões dos artistas, aprovação, pedido de ajuste ou rejeição com motivo.
-- **Artistas**: cadastro, comissão, extrato e repasses.
-- **Clientes**: consulta (somente leitura no MVP), atendimento a solicitações LGPD.
-- **Auditoria**: quem fez o quê e quando, para toda ação administrativa.
-
-### 3.3 Artistas: `/creatorzone`
-
-- **Onboarding**: cadastro, dados para repasse (CPF/CNPJ, chave Pix), aceite do termo de parceria.
-- **Perfil público**: bio, avatar, banner, redes sociais (alimenta `/artistas/[slug]`).
-- **Submissão de artes**: upload do arquivo (validação de formato, resolução e tamanho), título, descrição, tags, sugestão de categorias, aceite da licença.
-- **Minhas artes**: status de cada submissão, comentários da curadoria, reenvio após ajuste.
-- **Vendas e repasses**: unidades vendidas por produto, comissão acumulada, histórico de repasses.
-
-O tom da `/creatorzone` segue o manifesto atual (autenticidade, independência, arte humana).
-
----
-
-## 4. Regras de negócio
-
-### 4.1 Catálogo e preço
-
-- **Produto** = uma arte publicada. **Variante** = combinação tamanho × material, com SKU e preço próprios.
-- Valores monetários sempre em **centavos (inteiro)**, nunca `float`.
-- O pedido grava um **snapshot** do item (nome, variante, preço unitário, comissão do artista) para que mudanças de catálogo não alterem pedidos passados.
-- Produção sob demanda: não há estoque de produto acabado. Disponibilidade = produto publicado e variante ativa.
-- Desconto progressivo por quantidade total de adesivos no carrinho (ex.: 10+ un. 10%, 20+ un. 15%), com faixas configuráveis.
-- Cupons: percentual ou valor fixo, validade, limite de uso total e por cliente, valor mínimo de carrinho. No MVP, no máximo um cupom por pedido; não cumulativo com o progressivo se o negócio assim decidir (configurável).
-- Selos: "Novo" (publicado há menos de N dias) e "Mais Vendido" (top N de vendas em 30 dias) são calculados, não marcados à mão. Usam a cor `--cta`.
-
-### 4.2 Ciclo de vida do pedido
-
-O pedido é uma **máquina de estados** explícita. Toda transição é validada no domínio, gravada em `order_status_history` e publica um evento.
-
-```
-                   ┌──────────────► CANCELADO ◄──────────────┐
-                   │                                         │
-CRIADO ──► AGUARDANDO_PAGAMENTO ──► PAGO ──► FATURADO ──► EM_PRODUCAO ──► PRONTO_PARA_ENVIO ──► ENVIADO ──► ENTREGUE
-                   │                  │
-                   └──► EXPIRADO      └──► REEMBOLSADO
-```
-
-| Transição                       | Quem dispara                           | Regra                                                                   |
-| ------------------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
-| CRIADO → AGUARDANDO_PAGAMENTO   | Sistema, ao gerar cobrança             | Total recalculado no servidor; nunca confiar no valor vindo do cliente. |
-| AGUARDANDO_PAGAMENTO → PAGO     | Webhook do gateway (verificado)        | Idempotente pelo ID do pagamento.                                       |
-| AGUARDANDO_PAGAMENTO → EXPIRADO | Job agendado                           | Pix expira em 30 min, boleto em 3 dias úteis (configurável).            |
-| PAGO → FATURADO                 | Admin (registro de NF-e) ou integração | Só aqui o pedido vira **pedido de impressão**.                          |
-| FATURADO → EM_PRODUCAO          | Admin (quadro de produção)             | Cria `print_job` por item.                                              |
-| EM_PRODUCAO → PRONTO_PARA_ENVIO | Admin                                  | Todos os `print_jobs` do pedido concluídos.                             |
-| PRONTO_PARA_ENVIO → ENVIADO     | Admin                                  | Exige código de rastreio.                                               |
-| ENVIADO → ENTREGUE              | Admin ou webhook da transportadora     |                                                                         |
-| \* → CANCELADO                  | Cliente ou admin                       | Permitido até FATURADO; se pago, dispara reembolso.                     |
-| PAGO/FATURADO → REEMBOLSADO     | Admin                                  | Estorno via gateway; registrado com motivo.                             |
-
-**Toda mudança de status gera notificação ao cliente** (e-mail no MVP; WhatsApp/push em fase posterior), por meio do módulo de notificações consumindo eventos, nunca chamado diretamente pelo módulo de pedidos.
-
-### 4.3 Produção (pedido de impressão)
-
-- Criado **somente** a partir do evento `pedido.faturado`.
-- Etapas do `print_job`: `NA_FILA → IMPRIMINDO → CORTE_E_ACABAMENTO → CONFERENCIA → CONCLUIDO` (com `FALHA` → volta para `NA_FILA` com motivo, para medir desperdício).
-- Agrupamento por material/tamanho para otimizar a impressão em lote (ganho operacional; o quadro permite filtrar por material).
-- A empresa é a única responsável por mover os estágios (briefing); clientes e artistas só visualizam.
-
-### 4.4 Submissão e curadoria de artes
-
-```
-RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUBLICADA ──► DESPUBLICADA
-                              │  ▲
-                              ▼  │
-                     AJUSTES_SOLICITADOS
-                              │
-                              ▼
-                          REJEITADA
-```
-
-- Validação automática no upload: PNG/PDF/SVG, até 50 MB, resolução mínima equivalente a 300 dpi no maior tamanho oferecido, fundo transparente quando aplicável.
-- Checklist de curadoria no `/adm`: qualidade técnica, adequação à linha editorial, indícios de plágio ou violação de marca, conteúdo proibido. O briefing posiciona a marca como arte humana: o termo de envio deve declarar autoria humana e a curadoria deve poder recusar por suspeita de geração automatizada.
-- Na aprovação, o admin define variantes e preço; a publicação cria o `Product` ligado ao artista.
-- Cada transição notifica o artista com o comentário da curadoria.
-
-### 4.5 Comissão e repasse
-
-- No `pedido.faturado`, cada item com artista gera um lançamento `CREDITO_PENDENTE` no extrato do artista.
-- Após o fim do prazo de arrependimento/entrega, vira `DISPONIVEL`. Cancelamento ou reembolso gera `ESTORNO`.
-- O extrato é um **livro-razão (ledger) somente de inserção**: o saldo é derivado, nunca editado.
-
-### 4.6 Conta e identidade
-
-- Uma única tabela de usuários com **papéis**: `CLIENTE`, `ARTISTA`, `ADMIN`, `OPERADOR_PRODUCAO`. Um artista também pode comprar.
-- Acesso por área: `/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (com permissões finas) e 2FA.
-
----
-
-## 5. Arquitetura
-
-### 5.1 Monolito modular
-
-O ponto de partida é **um único app Next.js** organizado em módulos com fronteiras rígidas (bounded contexts, no vocabulário de DDD). A comunicação entre módulos acontece por:
-
-1. **Eventos** (assíncrono, preferencial), via fila transacional (seção 7);
-2. **API pública do módulo** (síncrono, apenas leitura ou quando a consistência imediata é obrigatória), exposta em `modules/<nome>/index.ts`.
-
-Nenhum módulo acessa tabelas de outro. Isso é o que permite, no futuro, extrair cada visão como serviço (padrão _Strangler Fig_) trocando a implementação da fila por um broker (RabbitMQ, SQS, Kafka) sem reescrever o domínio.
-
-```
-┌──────────────────────── Next.js (App Router) ─────────────────────────┐
-│  app/(loja)         app/creatorzone        app/adm        app/api/*   │
-│        │                    │                  │         (webhooks)    │
-│        ▼                    ▼                  ▼              │        │
-│  ┌──────────── camada de aplicação (Server Actions / casos de uso) ──┐ │
-│  │ catalog │ cart │ ordering │ payment │ production │ shipping │     │ │
-│  │ creator │ curation │ payout │ notification │ identity │ audit    │ │
-│  └───────────────────────────┬─────────────────────────────────────┘ │
-│                              ▼                                        │
-│                    outbox (Postgres) ──► worker ──► handlers          │
-└───────────────────────────────────────────────────────────────────────┘
-                PostgreSQL       Object storage       Gateway / E-mail / Frete
-```
-
-### 5.2 Estrutura de pastas proposta
-
-```
-app/
-  page.tsx                      # landing atual
-  (loja)/ ...                   # vitrine, carrinho, checkout, conta
-  creatorzone/ ...
-  adm/ ...
-  api/webhooks/payment/route.ts
-  api/webhooks/shipping/route.ts
-src/
-  modules/
-    <modulo>/
-      domain/                   # entidades, value objects, máquinas de estado (TS puro, sem I/O)
-      application/              # casos de uso (orquestram domínio + portas)
-      infra/                    # EntitySchemas e repositórios TypeORM, adapters externos
-      events.ts                 # contratos dos eventos publicados
-      index.ts                  # API pública do módulo
-  shared/
-    events/                     # outbox, dispatcher, tipos base
-    db/                         # cliente e schema
-    auth/                       # sessão e RBAC
-    money.ts
-worker/
-  index.ts                      # processo consumidor da fila
-tests/
-  e2e/                          # Playwright
-```
-
-- **Arquitetura hexagonal (portas e adaptadores)** dentro de cada módulo: o domínio não conhece TypeORM, Next.js nem o gateway.
-- Fronteiras verificadas no lint (`no-restricted-imports` ou `eslint-plugin-boundaries`): `app/` só importa `modules/*/index.ts`; um módulo não importa o interior de outro.
-- Server Components para leitura; Server Actions para mutações; `"use client"` só em carrinho, formulários e quadro de produção.
-- O `proxy.ts` do Next.js (antigo middleware) protege `/conta`, `/creatorzone` e `/adm` por papel; a checagem é **repetida** em cada caso de uso (defesa em profundidade).
-
-### 5.3 Integrações externas
-
-| Integração | Porta (interface) | Adapter MVP       | Observações                                        |
-| ---------- | ----------------- | ----------------- | -------------------------------------------------- |
-| Pagamento  | `PaymentGateway`  | Mercado Pago      | Webhook assinado, idempotência por `payment_id`    |
-| Frete      | `ShippingQuoter`  | Melhor Envio      | Cotação no carrinho; etiqueta no `/adm`            |
-| E-mail     | `Mailer`          | Resend / SES      | Disparado só por handlers de eventos               |
-| Arquivos   | `FileStorage`     | S3/R2             | Upload direto com URL assinada, antivírus opcional |
-| Fiscal     | `InvoiceIssuer`   | Manual (registro) | Integração na fase 3                               |
-
-Cada adapter tem um **fake** em memória usado nos testes.
-
----
-
-## 6. Modelagem de domínio
-
-### 6.1 Contextos e agregados
-
-| Contexto     | Agregados (raiz)                      | Invariantes principais                                                            |
-| ------------ | ------------------------------------- | --------------------------------------------------------------------------------- |
-| Identity     | `User`                                | E-mail único; papéis válidos; senha com hash Argon2id                             |
-| Catalog      | `Product` (com `Variant`), `Category` | Produto publicado tem ao menos uma variante ativa; preço > 0                      |
-| Pricing      | `Coupon`, `DiscountRule`              | Cupom dentro da validade e do limite de uso                                       |
-| Cart         | `Cart`                                | Quantidade ≥ 1; só variantes ativas                                               |
-| Ordering     | `Order` (com `OrderItem`)             | Transições só pela máquina de estados; total = soma dos itens − descontos + frete |
-| Payment      | `Payment`                             | Um pagamento aprovado por pedido; webhook processado uma única vez                |
-| Production   | `PrintJob`                            | Só existe para pedido faturado                                                    |
-| Shipping     | `Shipment`                            | ENVIADO exige rastreio                                                            |
-| Creator      | `ArtistProfile`                       | Slug único; dados de repasse válidos antes de receber                             |
-| Curation     | `ArtworkSubmission`                   | Transições pela máquina de estados; licença aceita antes de ENVIADA               |
-| Payout       | `LedgerEntry`, `Payout`               | Ledger só de inserção; repasse ≤ saldo disponível                                 |
-| Notification | `Notification`                        | Uma notificação por (evento, destinatário): idempotente                           |
-| Audit        | `AuditLog`                            | Imutável                                                                          |
-
-### 6.2 Modelo relacional (núcleo)
-
-```
-users (id, email UNIQUE, password_hash, name, roles[], created_at, deleted_at)
-addresses (id, user_id FK, cep, street, number, complement, district, city, uf, is_default)
-
-artist_profiles (id, user_id FK UNIQUE, slug UNIQUE, display_name, bio, avatar_url,
-                 social_links JSONB, commission_bps, payout_pix_key_enc, document_enc,
-                 status [PENDENTE|ATIVO|SUSPENSO])
-
-artwork_submissions (id, artist_id FK, title, description, tags[], file_key,
-                     status, license_version, reviewer_id FK NULL, review_notes, created_at)
-artwork_submission_history (id, submission_id FK, from_status, to_status, actor_id, note, at)
-
-categories (id, slug UNIQUE, name, parent_id NULL)
-products (id, slug UNIQUE, title, description, artist_id FK NULL, submission_id FK NULL,
-          status [RASCUNHO|PUBLICADO|DESPUBLICADO], published_at)
-product_categories (product_id, category_id)
-variants (id, product_id FK, sku UNIQUE, size, material, price_cents, active)
-
-coupons (id, code UNIQUE, type [PERCENT|FIXED], value, min_subtotal_cents,
-         starts_at, ends_at, max_uses, max_uses_per_user, used_count)
-discount_rules (id, min_quantity, percent_bps, active)
-
-carts (id, user_id FK NULL, anonymous_token NULL, updated_at)
-cart_items (cart_id FK, variant_id FK, quantity)
-
-orders (id, number UNIQUE, user_id FK, status, subtotal_cents, discount_cents,
-        shipping_cents, total_cents, coupon_code NULL, shipping_address JSONB (snapshot),
-        invoice_number NULL, invoice_key NULL, created_at, version)
-order_items (id, order_id FK, variant_id FK, product_title, variant_label,
-             unit_price_cents, quantity, artist_id NULL, commission_bps)   -- snapshot
-order_status_history (id, order_id FK, from_status, to_status, actor_id NULL, reason, at)
-
-payments (id, order_id FK, provider, provider_payment_id UNIQUE, method [PIX|CARTAO|BOLETO],
-          status, amount_cents, raw_payload JSONB, created_at)
-
-print_jobs (id, order_item_id FK, status, operator_id NULL, failure_reason NULL, updated_at)
-shipments (id, order_id FK, carrier, service, tracking_code, label_url, shipped_at, delivered_at)
-
-ledger_entries (id, artist_id FK, order_item_id FK NULL, type [CREDITO_PENDENTE|DISPONIVEL|ESTORNO|REPASSE],
-                amount_cents, created_at)            -- somente INSERT
-payouts (id, artist_id FK, amount_cents, status, paid_at, proof_url)
-
-outbox_events (id, type, aggregate_type, aggregate_id, payload JSONB, occurred_at,
-               available_at, attempts, last_error, processed_at NULL)
-processed_events (event_id, handler, processed_at, PRIMARY KEY (event_id, handler))
-
-notifications (id, user_id FK, channel, template, event_id, status, sent_at,
-               UNIQUE (event_id, user_id, template))
-audit_logs (id, actor_id, action, entity_type, entity_id, before JSONB, after JSONB, ip, at)
-```
-
-**Decisões de modelagem**
-
-- **Snapshots** em `order_items` e `orders.shipping_address`: o pedido é um documento histórico.
-- **Concorrência otimista** (`orders.version`) para evitar que duas ações de admin atropelem uma à outra.
-- **Dados sensíveis cifrados** em coluna (`*_enc`: CPF/CNPJ, chave Pix), com chave fora do banco.
-- **Soft delete** apenas onde a LGPD e a contabilidade permitem; pedidos e ledger nunca são apagados (anonimiza-se o usuário).
-- **Histórico de status** em tabela própria: base para a linha do tempo do cliente e para métricas (tempo médio por etapa).
-
----
-
-## 7. Fila de eventos no monolito
-
-### 7.1 Padrão: Transactional Outbox
-
-O problema clássico: gravar o pedido e publicar o evento são duas operações; se uma falhar, o sistema fica inconsistente. Solução:
-
-1. O caso de uso altera o agregado **e** insere o evento em `outbox_events` **na mesma transação**.
-2. Um **worker** lê eventos pendentes com `SELECT ... FOR UPDATE SKIP LOCKED` (permite vários workers sem duplicar trabalho), entrega aos handlers e marca `processed_at`.
-3. Falhas fazem retry com **backoff exponencial**; após N tentativas o evento vai para estado de **dead letter** e aparece no `/adm`.
-4. Handlers são **idempotentes** (`processed_events` por `event_id + handler`), pois a entrega é _at-least-once_.
-
-Alternativa pronta: `pg-boss` (fila sobre Postgres). Recomenda-se uma camada própria fina (`shared/events`) com uma interface `EventBus` para que a troca por RabbitMQ/SQS/Kafka na fase distribuída seja só um novo adapter.
-
-### 7.2 Catálogo de eventos (v1)
-
-| Evento                   | Publicado por | Consumidores                                                |
-| ------------------------ | ------------- | ----------------------------------------------------------- |
-| `usuario.cadastrado`     | Identity      | Notification (boas-vindas)                                  |
-| `pedido.criado`          | Ordering      | Payment (gera cobrança), Notification                       |
-| `pagamento.aprovado`     | Payment       | Ordering (→ PAGO)                                           |
-| `pagamento.recusado`     | Payment       | Ordering, Notification                                      |
-| `pedido.pago`            | Ordering      | Notification, Pricing (consome cupom)                       |
-| `pedido.faturado`        | Ordering      | **Production** (cria print_jobs), Payout (crédito pendente) |
-| `pedido.status_alterado` | Ordering      | Notification (todas as mudanças), Audit                     |
-| `impressao.concluida`    | Production    | Ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)      |
-| `pedido.enviado`         | Shipping      | Ordering, Notification (com rastreio)                       |
-| `pedido.cancelado`       | Ordering      | Payment (reembolso), Payout (estorno), Production           |
-| `arte.enviada`           | Curation      | Notification (equipe), Audit                                |
-| `arte.status_alterado`   | Curation      | Notification (artista)                                      |
-| `arte.aprovada`          | Curation      | Catalog (cria produto em rascunho)                          |
-
-Contrato de evento: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Eventos são **versionados**; mudar o payload exige nova versão, nunca quebra da anterior.
-
-### 7.3 Fluxo de ponta a ponta (compra)
-
-1. Cliente finaliza o checkout → `Order` CRIADO, `pedido.criado` no outbox (mesma transação).
-2. Payment cria a cobrança no gateway na mesma requisição do checkout (o QR Code não espera o worker) e publica `pagamento.criado` → pedido AGUARDANDO_PAGAMENTO; cliente vê QR Code Pix.
-3. Gateway chama `/api/webhooks/payment` → assinatura validada → `Payment` atualizado → `pagamento.aprovado`.
-4. Ordering → PAGO → e-mail "pagamento confirmado".
-5. Admin registra NF-e → FATURADO → `pedido.faturado` → Production cria `print_jobs`; Payout lança crédito pendente.
-6. Operador move os jobs no quadro → `impressao.concluida` → pedido PRONTO_PARA_ENVIO.
-7. Admin gera etiqueta e informa rastreio → ENVIADO → e-mail com rastreio.
-
-Essa sequência é uma **saga coreografada**: cada passo reage ao evento anterior e tem ação de compensação (cancelamento → reembolso → estorno de comissão).
-
----
-
-## 8. Segurança e conformidade
-
-- **PCI DSS**: checkout com tokenização do gateway (campos hospedados/SDK do provedor). Dados de cartão nunca tocam nosso servidor, o que mantém o escopo no nível mais simples (SAQ A).
-- **Webhooks**: verificação de assinatura HMAC, checagem de timestamp contra replay, idempotência, e **consulta de confirmação** ao gateway antes de mudar status.
-- **Preço calculado no servidor**: o cliente envia apenas `variantId` e quantidade.
-- **OWASP Top 10 / ASVS**: validação de entrada com schemas (Zod) em toda Server Action e rota; proteção CSRF (nativa nas Server Actions); cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`); rate limit em login, cadastro, cupom e webhooks.
-- **Autenticação**: hash Argon2id, bloqueio progressivo após falhas, 2FA (TOTP) obrigatório no `/adm`, sessões com cookie `HttpOnly`, `Secure`, `SameSite=Lax`.
-- **Autorização**: RBAC checado no middleware **e** no caso de uso; testes de autorização para cada rota protegida (cliente não acessa pedido de outro cliente: IDOR).
-- **Uploads**: validação de tipo pelo conteúdo (magic bytes), limite de tamanho, armazenamento privado com URL assinada de curta duração, sem servir arquivos do mesmo domínio da aplicação.
-- **LGPD**: base legal por finalidade, consentimento para marketing separado, exportação e exclusão (anonimização) de dados pela conta, registro de operações, política de privacidade e de cookies, retenção mínima de dados fiscais conforme a lei.
-- **CDC e Decreto 7.962/2013** (comércio eletrônico): identificação da empresa (CNPJ, endereço) no rodapé, resumo do pedido antes da confirmação, confirmação imediata do recebimento, canal de atendimento, direito de arrependimento.
-- **Segredos** em variáveis de ambiente do provedor, nunca no repositório; `npm audit` e Dependabot no CI.
-- **Auditoria** de toda ação administrativa em `audit_logs`.
-
----
-
-## 9. Estratégia de testes
-
-Cobertura de testes é requisito do MVP. A estratégia segue a **pirâmide de testes**: muitos testes rápidos de domínio, menos de integração, poucos de ponta a ponta.
-
-| Camada                | Ferramenta                                   | O que cobre                                                                                                 | Meta                                 |
-| --------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Unitário (domínio)    | Vitest                                       | Máquinas de estado, cálculo de preço/desconto/frete grátis, comissão, validação de arte                     | ≥ 95% linhas e branches              |
-| Testes de propriedade | fast-check                                   | Invariantes: total nunca negativo, desconto nunca maior que subtotal, transições inválidas rejeitadas       | Nos módulos de dinheiro              |
-| Integração            | Vitest + Testcontainers (Postgres real)      | Repositórios, outbox + worker, idempotência de handlers, concorrência (`SKIP LOCKED`, `version`)            | ≥ 85% da camada de aplicação         |
-| Contrato              | Vitest + payloads gravados do gateway        | Parsing e verificação de webhooks; contratos dos eventos versionados                                        | Todo evento e webhook                |
-| Componentes           | Vitest + Testing Library                     | Carrinho, formulários de checkout e submissão de arte                                                       | Fluxos críticos                      |
-| Ponta a ponta         | Playwright                                   | Compra completa com Pix simulado; curadoria de arte → publicação; pedido percorrendo todo o ciclo no `/adm` | Caminhos felizes + principais falhas |
-| Acessibilidade        | `@axe-core/playwright`                       | WCAG 2.2 AA nas páginas principais                                                                          | Zero violações sérias                |
-| Segurança             | Testes de autorização + OWASP ZAP (baseline) | IDOR, acesso por papel, cabeçalhos                                                                          | Toda rota protegida                  |
-| Mutação (opcional)    | Stryker                                      | Qualidade dos testes do domínio                                                                             | Score ≥ 70% no domínio               |
-
-**Regras de processo**
-
-- Cobertura global mínima de **85%**, verificada no CI; o PR falha abaixo do limite.
-- Toda regra de negócio nova chega com teste (TDD recomendado para domínio).
-- CI (GitHub Actions, `.github/workflows/ci.yml`): lint → typecheck → unit → integração → build → E2E.
-- Fakes em memória para cada porta externa; o E2E usa o sandbox do gateway ou um stub HTTP.
-- O pre-commit (Husky + lint-staged) continua rodando lint e Prettier; testes rodam no CI para não travar o commit.
-
----
-
-## 10. Identidade visual e UX
-
-### 10.1 Identidade
-
-- Todas as visões usam as variáveis de `app/globals.css` e as fontes definidas em `app/layout.tsx` (Space Grotesk 700 nos títulos, Plus Jakarta Sans 400/600 no corpo).
-- Mapeamento de uso, seguindo `AGENTS.md`:
-  - `--cta` (amarelo): **somente** ações de conversão ("Adicionar ao carrinho", "Finalizar compra", "Enviar arte") e selos "Novo"/"Mais Vendido".
-  - `--primary`: links, foco, bordas ativas, títulos de destaque, etapa atual do status.
-  - `--accent` (rosa): tags, descontos, badges do artista.
-  - `--primary-dark`: footer, banners e cabeçalho do `/adm`.
-  - `--surface` + `--border`: cards de produto, tabelas e painéis.
-- Cada visão ganha uma diferença sutil no cabeçalho (ex.: selo "Creator" na `/creatorzone`, barra `--primary-dark` no `/adm`) para o usuário saber onde está, sem quebrar a identidade.
-- Componentes reutilizáveis em CSS puro: botão, card, badge, tag, campo de formulário, tabela, linha do tempo de status, quadro kanban.
-- Responsivo mobile-first: a maior parte das compras em e-commerce no Brasil é feita no celular.
-- Contraste: o amarelo `--cta` exige texto `--text` (escuro) para atingir WCAG AA.
-
-### 10.2 Diretrizes de UX baseadas em evidência
-
-- **Checkout curto**: pesquisas de usabilidade (Baymard Institute) apontam cadastro obrigatório e checkout longo/complexo entre as principais causas de abandono. Por isso a conta é criada **dentro** do checkout, com o mínimo de campos, autopreenchimento de endereço por CEP e Pix em destaque.
-- **Custo total cedo**: frete estimado já na página do produto e no carrinho; custos inesperados no final são a causa nº 1 de abandono nos mesmos estudos.
-- **Confiança**: selos de pagamento seguro, CNPJ visível, política de troca clara, avaliações e contador de vendidos. Estudos sobre confiança no comércio eletrônico (Gefen, Karahanna & Straub, 2003; Kim, Ferrin & Rao, 2008) mostram que confiança percebida afeta diretamente a intenção de compra.
-- **Heurísticas de Nielsen** no `/adm`: visibilidade do status do sistema (linha do tempo), prevenção de erros (confirmação em transições irreversíveis), reconhecimento em vez de memorização (filtros salvos, ações em lote).
-- **Artistas como protagonistas**: página por artista com história e rosto, reforçando o manifesto de arte humana; a narrativa do criador é diferencial frente a catálogos genéricos.
-
----
-
-## 11. Roadmap em fases
-
-### Fase 0: Fundação (1–2 semanas)
-
-- [ ] Vitest, Testing Library, Playwright e cobertura no CI
-- [ ] PostgreSQL + TypeORM + migrações; Docker Compose para desenvolvimento
-- [ ] Estrutura de módulos e regras de fronteira no ESLint
-- [ ] `shared/events`: outbox, worker, retry, dead letter (com testes de integração)
-- [ ] Better Auth + RBAC + proxy por área
-- [ ] Kit de componentes CSS com a identidade visual
-
-### Fase 1: Compra ponta a ponta (3–4 semanas)
-
-- [ ] Catálogo (produtos, variantes, categorias) com cadastro pelo `/adm`
-- [ ] Vitrine, listagem com filtros, página de produto na loja
-- [ ] Carrinho, cupom, desconto progressivo, cotação de frete
-- [ ] Checkout com criação de conta, Pix e cartão (sandbox), webhooks
-- [ ] Máquina de estados do pedido e área "Meus pedidos"
-- [ ] Notificações por e-mail em cada mudança de status
-
-### Fase 2: Operação e artistas (3–4 semanas)
-
-- [ ] `/adm`: pedidos, faturamento (NF-e manual), quadro de produção, expedição, auditoria
-- [ ] `/creatorzone`: onboarding, perfil, submissão de artes
-- [ ] Curadoria no `/adm` e publicação de produtos de artistas
-- [ ] "Artistas Parceiros" na loja
-- [ ] Ledger de comissão e extrato do artista
-- [ ] Painel com indicadores básicos
-
-### Fase 3: Pós-MVP
-
-- [ ] Repasse automático (split de pagamento), emissão automática de NF-e
-- [ ] Brindes por faixa de carrinho, combos, avaliações de produto
-- [ ] Notificações por WhatsApp/push; rastreio automático por webhook da transportadora
-- [ ] Personalizados com arte do cliente
-- [ ] Extração do primeiro módulo como serviço (provável candidato: Notification ou Production) e troca do outbox por broker
-
-**Critérios de pronto do MVP**: compra real em produção com Pix; pedido percorre todo o ciclo até ENVIADO com notificação a cada etapa; artista consegue enviar arte e vê-la publicada; cobertura ≥ 85% e E2E dos três fluxos verdes no CI; Lighthouse ≥ 90 em performance e acessibilidade na vitrine.
-
----
-
-## 12. Fundamentação acadêmica e referências
-
-### 12.1 Arquitetura e modelagem
-
-- **Parnas, D. L. (1972).** _On the Criteria To Be Used in Decomposing Systems into Modules._ Communications of the ACM, 15(12). Base do ocultamento de informação que guia as fronteiras dos módulos.
-- **Conway, M. E. (1968).** _How Do Committees Invent?_ Datamation. A estrutura do sistema tende a espelhar a da organização: as três visões correspondem a três públicos e, no futuro, a três times.
-- **Evans, E. (2003).** _Domain-Driven Design: Tackling Complexity in the Heart of Software._ Addison-Wesley. Contextos delimitados, agregados e linguagem ubíqua (pedido, faturado, curadoria).
-- **Vernon, V. (2013).** _Implementing Domain-Driven Design._ Addison-Wesley. Regras de tamanho de agregado e eventos de domínio.
-- **Cockburn, A. (2005).** _Hexagonal Architecture (Ports and Adapters)._ Isolamento do domínio em relação a gateway, banco e framework.
-- **Garcia-Molina, H. & Salem, K. (1987).** _Sagas._ ACM SIGMOD. Transações longas com compensação, base do fluxo pedido → pagamento → produção → envio.
-- **Helland, P. (2007).** _Life beyond Distributed Transactions: an Apostate's Opinion._ CIDR. Idempotência e entidades como unidade de consistência, fundamentando handlers idempotentes.
-- **Hohpe, G. & Woolf, B. (2003).** _Enterprise Integration Patterns._ Addison-Wesley. Mensageria, dead letter channel, consumidor idempotente.
-- **Richardson, C. (2018).** _Microservices Patterns._ Manning. Transactional Outbox, sagas coreografadas e decomposição por subdomínio.
-- **Kleppmann, M. (2017).** _Designing Data-Intensive Applications._ O'Reilly. Garantias de entrega, consistência e logs de eventos.
-- **Fowler, M. (2004).** _StranglerFigApplication._ Estratégia de migração gradual do monolito para serviços.
-- **van der Aalst, W. M. P. et al. (2003).** _Workflow Patterns._ Distributed and Parallel Databases, 14(1). Modelagem dos fluxos de pedido e curadoria como workflows com estados explícitos.
-
-### 12.2 E-commerce
-
-- **DeLone, W. H. & McLean, E. R. (2004).** _Measuring e-Commerce Success: Applying the DeLone & McLean Information Systems Success Model._ International Journal of Electronic Commerce, 9(1). Qualidade do sistema, da informação e do serviço como determinantes do sucesso; orienta os indicadores do painel.
-- **Davis, F. D. (1989).** _Perceived Usefulness, Perceived Ease of Use, and User Acceptance of Information Technology._ MIS Quarterly, 13(3). Facilidade de uso percebida como motor de adoção, justificando o checkout curto.
-- **Gefen, D., Karahanna, E. & Straub, D. W. (2003).** _Trust and TAM in Online Shopping: An Integrated Model._ MIS Quarterly, 27(1).
-- **Pavlou, P. A. (2003).** _Consumer Acceptance of Electronic Commerce: Integrating Trust and Risk with the Technology Acceptance Model._ International Journal of Electronic Commerce, 7(3).
-- **Kim, D. J., Ferrin, D. L. & Rao, H. R. (2008).** _A Trust-Based Consumer Decision-Making Model in Electronic Commerce._ Decision Support Systems, 44(2).
-- **Baymard Institute.** Pesquisa contínua de usabilidade de checkout e taxa de abandono de carrinho (baymard.com/research). Base empírica para as decisões de checkout.
-
-### 12.3 Administrativo e operação
-
-- **Nielsen, J. (1994).** _10 Usability Heuristics for User Interface Design._ Guia de avaliação das telas do `/adm`.
-- **Hammer, M. (1990).** _Reengineering Work: Don't Automate, Obliterate._ Harvard Business Review. Redesenhar o processo (produção sob demanda, só faturado vira impressão) antes de automatizá-lo.
-- **Forsgren, N., Humble, J. & Kim, G. (2018).** _Accelerate._ IT Revolution. Métricas DORA e entrega contínua com testes automatizados.
-
-### 12.4 Área de criação (plataforma de artistas)
-
-- **Rochet, J.-C. & Tirole, J. (2003).** _Platform Competition in Two-Sided Markets._ Journal of the European Economic Association, 1(4). A Paster Stick é um mercado de dois lados (artistas ↔ fãs).
-- **Parker, G., Van Alstyne, M. & Choudary, S. P. (2016).** _Platform Revolution._ W. W. Norton. Curadoria como mecanismo de qualidade da plataforma.
-- **Hagiu, A. & Wright, J. (2015).** _Multi-Sided Platforms._ International Journal of Industrial Organization, 43.
-- **Bhargava, H. K. (2022).** _The Creator Economy: Managing Ecosystem Supply, Revenue Sharing, and Platform Design._ Management Science, 68(7). Desenho de comissão e repasse para criadores.
-
-### 12.5 Qualidade e segurança
-
-- **Cohn, M. (2009).** _Succeeding with Agile._ Addison-Wesley. Pirâmide de testes.
-- **Beck, K. (2002).** _Test-Driven Development: By Example._ Addison-Wesley.
-- **OWASP.** _Top 10_ (2021) e _Application Security Verification Standard (ASVS) 4.0_.
-- **PCI Security Standards Council.** _PCI DSS v4.0_ e _SAQ A_.
-- **Lei 13.709/2018 (LGPD)**, **Lei 8.078/1990 (CDC)** e **Decreto 7.962/2013** (comércio eletrônico).
-- **W3C.** _Web Content Accessibility Guidelines (WCAG) 2.2._
+- **Central de atendimento** (`/ajuda/contato`, ligada no rodapé, na página do pedido e na `/ajuda`): formulário com assunto (dúvida, pedido, troca ou defeito, **arrependimento em 7 dias**, artista, outro), pedido opcional (o cliente logado escolhe entre os próprios pedidos) e mensagem. Gera um **protocolo** (`#A1001`) mostrado na tela e enviado por e-mail.
+- **Módulo `support`** (novo): tabela `support_tickets` e `support_messages`, status `ABERTO → EM_ATENDIMENTO → RESPONDIDO → ENCERRADO`, eventos `atendimento.aberto` e `atendimento.respondido` (o e-mail ao cliente sai pelo `notification`, como manda a regra).
+- **`/adm/atendimento`** (ADMIN e OPERADOR_PRODUCAO): fila por prazo, resposta pela tela (vai por e-mail com o protocolo), notas internas e ligação com o pedido. Alerta quando um chamado chega a 4 dias sem resposta (o decreto dá 5).
+- Visitante sem conta também abre chamado (com e-mail). Anti-spam pela decisão L-c. O e-mail do visitante fica no chamado e sai na anonimização.
+- **Arrependimento**: o assunto "arrependimento" num pedido ENTREGUE há até 7 dias abre o fluxo de devolução, com a orientação na tela; o reembolso continua pela equipe.
+- **Termos de uso e condições de venda** em `/politicas/termos`: contrato acessível antes da compra (o checkout liga para ele), com a data de atualização e no sitemap.
+- Testes: domínio do status e do prazo, autorização (o cliente só vê os próprios chamados), contrato do evento, E2E de abrir e responder, axe.
+
+### L2. Conta completa (sprint 4)
+
+- `/conta/dados`: nome; troca de e-mail com confirmação no endereço novo e aviso no antigo (exige login recente).
+- `/conta/enderecos`: até 5 endereços salvos, um padrão, autopreenchidos no checkout (o snapshot do pedido continua). O endereço salvo é dado pessoal: entra na exportação LGPD e sai na anonimização.
+- Corrigir as regras que citavam essas telas como existentes (D14).
+
+### L3. Avaliações de produto (sprint 6)
+
+- **Só quem comprou**: a avaliação nasce de um item de pedido ENTREGUE (uma por item e pedido), com o selo "Compra verificada". Sem compra, sem avaliação, o que evita avaliação falsa e golpe.
+- **Conteúdo**: nota de 1 a 5, título opcional, texto (até 2000), até 3 fotos (upload assinado no R2, mesma conferência de tipo pelo conteúdo, imagem reduzida no worker). O nome aparece como "Maria S." e a cidade fica opcional.
+- **Moderação prévia** (L-a) em `/adm/avaliacoes`: aprovar, recusar com motivo fixo (ofensivo, dado pessoal, fora do assunto, propaganda, outro) ou pedir edição. A recusa avisa o cliente.
+- **Resposta pública** da loja; o artista vê as avaliações dos próprios produtos na `/creatorzone` e pode sugerir a resposta.
+- **Exibição**: média e quantidade no card e no produto, distribuição por nota, filtro "com foto", ordenação (mais recentes, mais úteis) e voto de "útil" (um por conta). O JSON-LD do produto ganha `aggregateRating` e `review`, seguindo as regras de _review snippet_ do Google.
+- **Pedido de avaliação** por e-mail (L-d), 10 dias depois de ENTREGUE, com link direto e descadastro.
+- **LGPD**: a anonimização da conta troca o nome por "Cliente" e mantém o texto (decidir no modelo de ameaças se as fotos saem).
+- Testes: domínio (quem pode avaliar, uma por item, média sem `float`), propriedade da média, autorização e IDOR, moderação, JSON-LD, E2E de compra → entrega → avaliação → publicação, axe, medição de desempenho do produto (a avaliação não pode piorar o LCP).
+
+### L4. Perguntas e respostas no produto: a aba de comentários (sprint 7)
+
+- Aba "Perguntas" no produto: o cliente logado pergunta; a equipe (e o artista, nos produtos dele) responde. Só aparece publicada depois de respondida e moderada, para a página não acumular pergunta sem resposta.
+- Antes de perguntar, o cliente vê as perguntas existentes e a `/ajuda` (menos pergunta repetida).
+- Aviso por e-mail quando a pergunta é respondida (evento `pergunta.respondida`).
+- Comentário livre sem compra **não** entra: a avaliação verificada (L3) cumpre a prova social, e a pergunta (L4) cumpre a conversa. Um terceiro canal aberto atrairia spam e exigiria moderação sem retorno.
+
+### L5. Recompra e acompanhamento (sprint 7)
+
+- **Favoritos** (logado; anônimo no cookie, mesclado no login como o carrinho), com a página `/conta/favoritos`.
+- **Comprar de novo** no pedido: põe no carrinho os itens que ainda estão à venda, com o preço atual e o aviso do que mudou.
+- **Rastreio**: link direto para o rastreio dos Correios na página do pedido e no e-mail de envio.
+- Avaliar depois: "Seguir artista" com aviso de arte nova (é comunicação recorrente: exige decisão de consentimento, L-e).
+
+### L6. Reputação externa (sprint 10)
+
+- Perfil verificado no Reclame Aqui, com o selo na página de atendimento. O cliente brasileiro consulta a reputação antes da primeira compra numa loja nova.
+- Avaliações da loja no Google (Perfil da Empresa), se fizer sentido para o negócio.
+
+## 9. Trilha U: usabilidade medida
+
+### U1. Funil de compra (sprint 5)
+
+- Eventos de servidor, **sem cookie e sem identificador pessoal**: produto visto, item adicionado, checkout aberto, pedido criado, pagamento gerado e pago. Cada um vira uma linha de log (`funil`), agregada no Better Stack por dia, com a taxa de passagem entre as etapas.
+- Base para a sprint 8 e para medir cada mudança depois dela. Teste A/B fica fora (precisa de volume que a loja ainda não tem; Kohavi, Tang e Xu, 2020).
+
+### U2. Avaliação heurística e checklist de checkout (sprint 8)
+
+- Duas pessoas avaliam, de forma independente, a loja, o checkout e a conta pelas **10 heurísticas de Nielsen** (1994), com a gravidade de cada problema (0 a 4).
+- Checklist das diretrizes de checkout e de página de produto do **Baymard Institute** (o abandono médio de carrinho que ele mede fica perto de 70%; as maiores causas são custo extra inesperado, conta obrigatória e processo longo). O checkout atual já ataca as três (frete cedo, conta dentro do checkout, uma página); a avaliação confirma ou desmente.
+- `/adm` e `/creatorzone` entram com as mesmas heurísticas (status visível, prevenção de erro, confirmação nas ações irreversíveis).
+
+### U3. Teste com pessoas e acessibilidade manual (sprint 8)
+
+- **Teste com 5 pessoas por perfil** (Nielsen e Landauer, 1993; Nielsen, 2000): cliente de primeira compra no celular e artista enviando a primeira arte. Tarefas: achar um adesivo pelo tema, calcular o frete, comprar com Pix, abrir um chamado. Medir sucesso, tempo, erros e aplicar o **SUS** (Brooke, 1996): meta ≥ 80, acima da média de 68 (Bangor, Kortum e Miller, 2009).
+- **WCAG 2.2 AA manual**: navegação só por teclado em todo o fluxo de compra, leitor de tela (NVDA no desktop, TalkBack no Android), zoom de 200%, foco visível, mensagens de erro anunciadas. O axe continua no CI como piso, não como teto.
+- **Link "pular para o conteúdo"** em todos os layouts (D18), adiantado para a sprint 4.
+- Cada problema achado vira issue com a gravidade; os de gravidade 3 e 4 entram na própria sprint.
+- Repetir U2 e U3 a cada seis meses ou depois de mudança grande de fluxo.
+
+## 10. Trilha A: arquitetura, resiliência e escala
+
+| #   | Sprint | Entrega                                                                                                                                                                                                                                                                                                                          |
+| --- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | 9      | **Conciliação de pagamentos**: job no worker que consulta no Mercado Pago as cobranças PENDENTES há mais de 10 min e aplica o status pelo mesmo caminho do webhook (idempotente por `provider_payment_id`). Webhook perdido é a falha mais comum e mais cara de um e-commerce. O mesmo para a compra de etiqueta parada no meio. |
+| A2  | 9      | **Timeout e nova tentativa** num embrulho comum do `fetch` dos adapters: timeout por operação (`AbortSignal.timeout`), nova tentativa com _backoff_ só em operação idempotente (consulta, ou criação com `X-Idempotency-Key`). Junto com a OB7, que mede.                                                                        |
+| A3  | 9      | **Retenção**: job que apaga `outbox_events` processados há mais de 30 dias (a dead letter fica) e os `processed_events` correspondentes; índices parciais nos pendentes.                                                                                                                                                         |
+| A4  | 9      | **Ambiente de teste**: um preview da Vercel ligado a um banco Supabase separado e a um worker de teste, com Mercado Pago sandbox e Melhor Envio sandbox. Lá rodam o ZAP ativo, os alertas de propósito e as migrações antes da produção.                                                                                         |
+| A5  | 10     | **Cache da vitrine** com Cache Components do Next.js 16, invalidado por tag quando um produto é publicado, despublicado ou tem o preço alterado. O carrinho, a conta e o checkout continuam dinâmicos. É a maior alavanca de escala de uma loja: a leitura é a maior parte do tráfego.                                           |
+| A6  | 10     | **Worker pago** (V2) quando as vendas justificarem.                                                                                                                                                                                                                                                                              |
+| A7  | —      | **Revisão a cada 6 meses** do volume (pedidos/dia, eventos/min, tamanho do banco) contra os limites do Supabase, da Vercel e do Render, registrada aqui.                                                                                                                                                                         |
+
+## 11. O que não fazer agora
+
+Exagero para uma loja deste porte. Cada item volta à mesa só com um número que o justifique (registrado na revisão A7).
+
+| Item                                                                                  | Por que não                                                                                                                                                               |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Microsserviços, Kafka, RabbitMQ                                                       | O outbox no Postgres aguenta milhares de eventos por minuto, muito acima do volume de uma loja de adesivos. A extração de módulo segue como possibilidade, não como meta. |
+| Kubernetes, várias regiões, _service mesh_                                            | Custo e operação sem demanda; a Vercel e o Render já cuidam da infraestrutura.                                                                                            |
+| CQRS com banco de leitura separado, _event sourcing_                                  | O extrato que só recebe inserções já dá a auditoria; o cache da vitrine (A5) resolve a leitura.                                                                           |
+| Redis                                                                                 | O cache do Next.js e o Postgres cobrem a escala; o Redis seria mais um serviço para pagar e vigiar.                                                                       |
+| Tracing distribuído completo (OpenTelemetry com coletor, Prometheus/Grafana próprios) | Sentry e logs correlacionados respondem às perguntas da operação (O5 da observabilidade).                                                                                 |
+| Motor de orquestração de saga (Temporal e semelhantes)                                | A coreografia atual dá conta; o risco é complexidade, não volume.                                                                                                         |
+| Engenharia de caos, orçamento de erro formal                                          | Limiares simples nos alertas bastam por enquanto.                                                                                                                         |
+| Teste A/B                                                                             | Sem volume, o resultado não tem significância; o funil (U1) e o teste com pessoas (U3) dão mais informação.                                                               |
+| Mais camadas de DDD (mediador, CQRS interno, repositório para cada consulta)          | A disciplina já existe; 13 módulos já é bastante. O cuidado agora é não fragmentar mais.                                                                                  |
+| Chat ao vivo                                                                          | Sem equipe para responder na hora, vira promessa quebrada; a central com protocolo e prazo (L1) é o compromisso que dá para cumprir.                                      |
+
+## 12. Referências
+
+Usabilidade e experiência:
+
+- Bangor, A.; Kortum, P.; Miller, J. (2009). Determining what individual SUS scores mean: adding an adjective rating scale. _Journal of Usability Studies_, 4(3), 114–123.
+- Baymard Institute. _Cart & checkout usability research_ e _Cart abandonment rate statistics_ (pesquisa contínua; https://baymard.com).
+- Brooke, J. (1996). SUS: a "quick and dirty" usability scale. In: Jordan, P. W. et al. (eds.). _Usability Evaluation in Industry_. Taylor & Francis.
+- Deque Systems (2021). _Automated testing study identifies 57 percent of digital accessibility issues_.
+- Nielsen, J. (1994). Enhancing the explanatory power of usability heuristics. _Proceedings of CHI '94_, ACM.
+- Nielsen, J.; Landauer, T. K. (1993). A mathematical model of the finding of usability problems. _Proceedings of INTERCHI '93_, ACM.
+- Nielsen, J. (2000). _Why you only need to test with 5 users_. Nielsen Norman Group.
+- W3C (2023). _Web Content Accessibility Guidelines (WCAG) 2.2_.
+
+Avaliações, confiança e comércio eletrônico:
+
+- Askalidis, G.; Malthouse, E. C. (2016). The value of online customer reviews. _Proceedings of the 10th ACM Conference on Recommender Systems (RecSys '16)_.
+- Chevalier, J. A.; Mayzlin, D. (2006). The effect of word of mouth on sales: online book reviews. _Journal of Marketing Research_, 43(3), 345–354.
+- Gefen, D.; Karahanna, E.; Straub, D. W. (2003). Trust and TAM in online shopping: an integrated model. _MIS Quarterly_, 27(1), 51–90.
+- McKnight, D. H.; Choudhury, V.; Kacmar, C. (2002). Developing and validating trust measures for e-commerce: an integrative typology. _Information Systems Research_, 13(3), 334–359.
+- Mudambi, S. M.; Schuff, D. (2010). What makes a helpful online review? A study of customer reviews on Amazon.com. _MIS Quarterly_, 34(1), 185–200.
+- Spiegel Research Center (2017). _How online reviews influence sales_. Northwestern University.
+- Kohavi, R.; Tang, D.; Xu, Y. (2020). _Trustworthy Online Controlled Experiments_. Cambridge University Press.
+
+Segurança e operação:
+
+- OWASP. _Application Security Verification Standard (ASVS) 5.0_; _OWASP Top 10_ (edição vigente).
+- Shostack, A. (2014). _Threat Modeling: Designing for Security_. Wiley.
+- Beyer, B. et al. (2016). _Site Reliability Engineering_. O'Reilly (capítulos de SLO e alertas por sintoma).
+- Kleppmann, M. (2017). _Designing Data-Intensive Applications_. O'Reilly (idempotência, filas e consistência).
+
+Legislação:
+
+- Brasil. Lei 8.078/1990 (Código de Defesa do Consumidor), art. 49 (arrependimento).
+- Brasil. Decreto 7.962/2013 (comércio eletrônico), art. 4º (resumo do contrato, atendimento eletrônico, resposta em 5 dias).
+- Brasil. Lei 13.709/2018 (LGPD).
+- Google Search Central. _Review snippet (Review, AggregateRating) structured data guidelines_.
