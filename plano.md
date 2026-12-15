@@ -1,13 +1,15 @@
 # Plano: observabilidade em produção
 
-> Documento vivo. Versão 0.1 (15/12/2026). Plano da fase seguinte ao MVP. O MVP já está no ar: site na Vercel, worker no Render (plano gratuito), banco no Supabase, arquivos no R2 e domínio próprio. As regras que guiam o código continuam no `AGENTS.md`, que prevalece em caso de conflito. O plano do MVP (justificativas, modelo relacional e referências) foi movido para [`docs/plano-mvp.md`](docs/plano-mvp.md).
+> Documento vivo. Versão 0.2 (15/12/2026): decisões O1, O2, O3 e O6 tomadas (Vercel Hobby, Better Stack, alertas por e-mail e Discord, `pasterstick.com.br`).
+>
+> Versão 0.1 (15/12/2026). Plano da fase seguinte ao MVP. O MVP já está no ar: site na Vercel (Hobby), worker no Render (plano gratuito), banco no Supabase, arquivos no R2 e domínio próprio (`pasterstick.com.br`). As regras que guiam o código continuam no `AGENTS.md`, que prevalece em caso de conflito. O plano do MVP (justificativas, modelo relacional e referências) foi movido para [`docs/plano-mvp.md`](docs/plano-mvp.md).
 
 ## Sumário
 
 1. [Objetivo](#1-objetivo)
 2. [O que já existe](#2-o-que-já-existe)
 3. [Lacunas](#3-lacunas)
-4. [Decisões em aberto](#4-decisões-em-aberto)
+4. [Decisões](#4-decisões)
 5. [Metas de serviço (SLOs)](#5-metas-de-serviço-slos)
 6. [Arquitetura alvo](#6-arquitetura-alvo)
 7. [Etapas](#7-etapas)
@@ -69,18 +71,25 @@ Princípios:
 9. **Falta a visão de negócio em tempo quase real.** Não medimos a taxa de aprovação do cartão, o Pix gerado que expirou sem pagamento, o pedido parado em PAGO sem NF-e nem a etiqueta pendente.
 10. **O e-mail sai, mas não sabemos se chega.** Bounces e reclamações de spam do Resend não voltam para o sistema.
 
-## 4. Decisões em aberto
+## 4. Decisões
 
-Precisam de resposta antes das etapas que dependem delas. A recomendação está em negrito.
+### Tomadas
 
-| #   | Decisão                    | Opções                                                                                                                                                                                                                                                                  | Afeta    |
-| --- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| O1  | Plano da Vercel            | Hobby (logs de 1 h, sem log drain) ou Pro (logs de 1 dia, log drain). **Ficar no Hobby e enviar os logs do site pelo próprio código** (OB4); migrar para o Pro só se o volume pedir.                                                                                    | OB4      |
-| O2  | Onde guardar e buscar logs | **Better Stack** (logs + uptime + página de status; aceita o syslog do Render e ingestão HTTP), Grafana Cloud (Loki, mais poderoso, mais configuração) ou Sentry Logs (um fornecedor a menos; conferir cota). Confirmar os limites do plano gratuito antes de escolher. | OB1, OB4 |
-| O3  | Canal de alerta            | **E-mail + app do celular do fornecedor** para o crítico; Telegram/Discord por webhook como segundo canal. WhatsApp fica fora (pós-MVP, `AGENTS.md`).                                                                                                                   | OB1, OB5 |
-| O4  | Web Vitals de campo        | **Coleta própria** (`useReportWebVitals` → rota → log, sem dependência e sem peso na vitrine) ou Vercel Speed Insights (pronto, mas cota limitada no Hobby e script a mais na loja).                                                                                    | OB6      |
-| O5  | Tracing                    | **Fora por enquanto**: com logs correlacionados e Sentry completo, as perguntas P1–P9 têm resposta. Reavaliar se surgir lentidão sem causa clara (Sentry com amostragem baixa só no servidor, ou OpenTelemetry).                                                        | —        |
-| O6  | Domínio                    | Confirmar o domínio público (`BETTER_AUTH_URL`) que os monitores vão usar.                                                                                                                                                                                              | OB1      |
+| #   | Decisão                    | Escolha (15/12/2026)                                                                                                                                                                                                                                                                                                                                                         | Afeta    |
+| --- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| O1  | Plano da Vercel            | **Hobby** (log de runtime por 1 h, sem log drain). O site envia os próprios logs ao Better Stack pelo código (OB4). Migrar para o Pro só se o volume pedir; aí o log drain nativo substitui o envio próprio.                                                                                                                                                                 | OB4      |
+| O2  | Onde guardar e buscar logs | **Better Stack**: logs dos dois serviços (syslog do Render para o worker, ingestão HTTP para o site), monitores de disponibilidade e, se couber no gratuito, a página de status. Conferir os limites do plano gratuito (volume, retenção, número de monitores) ao criar a conta e registrar aqui.                                                                            | OB1, OB4 |
+| O3  | Canal de alerta            | **E-mail e Discord** (webhook num canal privado da equipe, `#alertas`). Crítico e Alto vão para os dois; Médio e Baixo só para o e-mail e para o resumo diário. A URL do webhook do Discord é segredo: fica só nos painéis do Better Stack e do Sentry (e numa variável do worker, se a OB5 enviar direto), nunca no repositório. WhatsApp fica fora (pós-MVP, `AGENTS.md`). | OB1, OB5 |
+| O6  | Domínio                    | **`pasterstick.com.br`** (o `BETTER_AUTH_URL` de produção). Os monitores e a checagem sintética usam `https://pasterstick.com.br`.                                                                                                                                                                                                                                           | OB1, OB7 |
+
+### Em aberto
+
+A recomendação está em negrito; vale a recomendação se nada for decidido até a etapa que depende dela.
+
+| #   | Decisão             | Opções                                                                                                                                                                                                           | Afeta |
+| --- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| O4  | Web Vitals de campo | **Coleta própria** (`useReportWebVitals` → rota → log, sem dependência e sem peso na vitrine) ou Vercel Speed Insights (pronto, mas cota limitada no Hobby e script a mais na loja).                             | OB6   |
+| O5  | Tracing             | **Fora por enquanto**: com logs correlacionados e Sentry completo, as perguntas P1–P9 têm resposta. Reavaliar se surgir lentidão sem causa clara (Sentry com amostragem baixa só no servidor, ou OpenTelemetry). | —     |
 
 ## 5. Metas de serviço (SLOs)
 
@@ -112,10 +121,10 @@ flowchart LR
     K[Worker<br/>pino + Sentry<br/>/health · /metrics]
   end
   DB[(Supabase<br/>outbox · heartbeats)]
-  L[(Logs<br/>O2)]
+  L[(Better Stack<br/>logs)]
   S[(Sentry<br/>erros · crons · alertas)]
-  U[Uptime externo<br/>O2]
-  A[Alertas<br/>O3]
+  U[Better Stack<br/>uptime]
+  A[Alertas<br/>e-mail · Discord]
 
   B -- erros --> S
   B -- web vitals --> V --> W
@@ -158,13 +167,13 @@ Código:
 - `/metrics` exige `Authorization: Bearer <METRICS_TOKEN>` (comparação em tempo constante); sem a variável, fica desligado em produção. `METRICS_TOKEN` entra no `env-check` do worker como opcional e no `.env.example`.
 - Testes: unidade da decisão saudável/doente (função pura), integração do `/health` com o banco parado.
 
-Configuração (fornecedor de O2):
+Configuração (Better Stack):
 
-- Monitores HTTP a cada 1–3 min, a partir de pelo menos duas regiões: `https://<domínio>/` (espera o texto do manifesto), `https://<domínio>/adesivos`, `https://<worker>/health`.
+- Monitores HTTP a cada 1–3 min, a partir de pelo menos duas regiões: `https://pasterstick.com.br/` (espera o texto do manifesto), `https://pasterstick.com.br/adesivos`, `https://<worker>/health`.
 - Monitor por palavra-chave no `/sitemap.xml` (o sitemap lê o banco: se cair, o banco ou o pooler caíram).
-- Política de alerta pelo canal de O3: avisa após 2 falhas seguidas e avisa também quando volta.
+- Política de alerta por e-mail e Discord (O3): avisa após 2 falhas seguidas e avisa também quando volta.
 - O keepalive do GitHub continua (ele impede a hibernação). Se o monitor de uptime já consultar o `/health` a cada 10 min ou menos, o keepalive pode sair (decidir na OB1).
-- Opcional: página de status pública (`status.<domínio>`), se o fornecedor oferecer no gratuito.
+- Opcional: página de status pública (`status.pasterstick.com.br`), se o fornecedor oferecer no gratuito.
 
 Pronto quando: derrubar o worker (ou apontá-lo para um banco inexistente, num serviço de teste) dispara o alerta em até 5 min e o alerta de volta chega sozinho.
 
@@ -211,8 +220,8 @@ Pronto quando: derrubar o worker (ou apontá-lo para um banco inexistente, num s
 
 **Por quê:** P7 e o SLO de 5xx. Log de 1 hora não serve para investigar a reclamação de ontem.
 
-- **Worker**: log stream do Render (syslog com TLS) para o destino de O2. É só configuração no painel.
-- **Site, no Hobby (O1)**: um destino do pino que acumula as linhas da requisição e envia em lote, por HTTP, ao destino de O2, disparado com `after()` do Next.js para não atrasar a resposta e para não perder linhas quando a função congela. Falha no envio nunca derruba a requisição (só vai para o log local). O token de ingestão entra como `LOG_INGEST_URL`/`LOG_INGEST_TOKEN` (opcionais; `env-check` avisa se faltarem em produção).
+- **Worker**: log stream do Render (syslog com TLS) para o Better Stack. É só configuração no painel.
+- **Site, no Hobby (O1)**: um destino do pino que acumula as linhas da requisição e envia em lote, por HTTP, ao Better Stack, disparado com `after()` do Next.js para não atrasar a resposta e para não perder linhas quando a função congela. Falha no envio nunca derruba a requisição (só vai para o log local). O token de ingestão entra como `LOG_INGEST_URL`/`LOG_INGEST_TOKEN` (opcionais; `env-check` avisa se faltarem em produção).
 - **Site, no Pro**: log drain nativo da Vercel e o destino próprio sai.
 - **Retenção**: 30 dias (o suficiente para investigar e para o arrependimento de 7 dias); nada além disso sem motivo.
 - **Buscas salvas** no fornecedor: por `orderId`, erros por `module` e `release`, webhooks com assinatura inválida, consultas lentas.
@@ -230,7 +239,7 @@ Pronto quando: derrubar o worker (ou apontá-lo para um banco inexistente, num s
   - pedidos parados: PAGO sem NF-e há mais de 1 dia útil, FATURADO sem impressão há mais do prazo de produção (N9), PRONTO_PARA_ENVIO há mais de 2 dias, ENVIADO sem ENTREGUE há mais de 15 dias (`ordering`);
   - curadoria pendente há mais de 3 dias (`curation`);
   - e-mails com falha ou bounce nas últimas 24 h (`notification`, depois da OB7).
-- **Alertas do worker**: um job a cada 5 min confere os limiares da tabela de [Alertas](#8-alertas) e, quando um cruza, escreve `log.warn` com `alert: "<código>"` e manda uma mensagem ao Sentry (agrupada pelo código, para não repetir). O fornecedor de O2 e o Sentry roteiam para o canal de O3.
+- **Alertas do worker**: um job a cada 5 min confere os limiares da tabela de [Alertas](#8-alertas) e, quando um cruza, escreve `log.warn` com `alert: "<código>"` e manda uma mensagem ao Sentry (agrupada pelo código, para não repetir). O Better Stack e o Sentry roteiam para o e-mail e o Discord (O3).
 - Testes: unidade das regras de limiar (funções puras); integração das contagens de cada módulo; autorização da rota (CLIENTE e ARTISTA recebem 403, OPERADOR_PRODUCAO lê); axe na tela; medição de desempenho conforme a rotina.
 
 ### OB6. Web Vitals de campo
@@ -273,14 +282,14 @@ Cada alerta tem um roteiro em `docs/operacao.md` (a criar na OB1 e completar a c
 | `email-bounce`      | Bounce ou reclamação de spam                                          | Resend          | Médio     | OB7      |
 | `consulta-lenta`    | Mais de 10 consultas acima de 500 ms em 15 min                        | Logs            | Baixo     | OB4      |
 
-Crítico e Alto vão para o celular; Médio e Baixo vão para o e-mail e entram num resumo diário.
+Crítico e Alto vão para o e-mail e para o Discord; Médio e Baixo vão só para o e-mail e entram num resumo diário (O3).
 
 ## 9. Privacidade e LGPD
 
 - **Nada de dado pessoal na telemetria**: e-mail, nome, CPF/CNPJ, celular, endereço, chave Pix e IP não vão para logs, Sentry nem métricas. Os ids (UUID do usuário, número do pedido) bastam para investigar no `/adm`. A redação do pino continua sendo a rede de proteção, não a regra principal: o campo sensível não deve nem ser passado ao log.
 - **Sentry**: `sendDefaultPii: false`, "Prevent Storing of IP Addresses" ligado no projeto e o _data scrubber_ do servidor ativo.
 - **Retenção**: logs por 30 dias, erros pelo padrão do Sentry. A exclusão de conta (anonimização) não precisa apagar telemetria, porque ela não guarda o dado pessoal.
-- **Operadores**: Sentry e o fornecedor de O2 tratam dados fora do Brasil. Eles entram na política de privacidade (`/politicas/privacidade`) como operadores, com a data de atualização, na etapa que os ativar.
+- **Operadores**: Sentry e Better Stack tratam dados fora do Brasil. Eles entram na política de privacidade (`/politicas/privacidade`) como operadores, com a data de atualização, na etapa que os ativar.
 - **Web Vitals**: sem cookie e sem identificador, então não pedem consentimento (a política de cookies não muda).
 
 ## 10. Custos
@@ -290,7 +299,7 @@ Meta: **R$ 0 por mês** nos planos gratuitos, com as cotas conferidas antes de a
 | Serviço            | Uso                               | Cuidado com a cota                                                       |
 | ------------------ | --------------------------------- | ------------------------------------------------------------------------ |
 | Sentry (Developer) | Erros, crons, alertas             | Limite de eventos por mês: filtrar ruído (bots, extensões do navegador)  |
-| O2 (logs/uptime)   | Logs dos dois serviços, monitores | Volume de ingestão e retenção: `info` em produção, Web Vitals a 25%      |
+| Better Stack       | Logs dos dois serviços, monitores | Volume de ingestão e retenção: `info` em produção, Web Vitals a 25%      |
 | Render (Free)      | Log stream                        | Já usado; a hibernação continua contornada pelo keepalive ou pelo uptime |
 | GitHub Actions     | Keepalive e checagem sintética    | Minutos do plano; os jobs são curtos (`curl`)                            |
 
