@@ -11,7 +11,8 @@ import {
   isPayable,
 } from "@/modules/ordering";
 import {
-  MAX_INSTALLMENTS,
+  getInstallmentSettings,
+  installmentsAllowed,
   listOrderPayments,
   paymentMode,
   rejectionMessage,
@@ -64,7 +65,10 @@ export default async function OrderPage({
   const user = await guardArea("conta", `/conta/pedidos/${id}`);
   const order = await getCustomerOrder(user, id);
   if (!order) notFound();
-  const payments = await listOrderPayments(user, id);
+  const [payments, installments] = await Promise.all([
+    listOrderPayments(user, id),
+    getInstallmentSettings(),
+  ]);
   const payable = isPayable(order, new Date());
   const approved = payments.find((p) => p.status === "APROVADO");
   const pix = payments.find(
@@ -197,7 +201,10 @@ export default async function OrderPage({
                   amountCents={order.totalCents}
                   email={user.email}
                   publicKey={process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? ""}
-                  maxInstallments={MAX_INSTALLMENTS}
+                  maxInstallments={installmentsAllowed(
+                    installments,
+                    order.totalCents,
+                  )}
                 />
               )}
             </section>

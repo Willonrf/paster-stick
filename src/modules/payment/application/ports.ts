@@ -1,6 +1,11 @@
 import type { EntityManager } from "typeorm";
 import type { Cents } from "@/shared/money";
-import type { Payment, PaymentMethod, PaymentStatus } from "../domain/payment";
+import type {
+  InstallmentSettings,
+  Payment,
+  PaymentMethod,
+  PaymentStatus,
+} from "../domain/payment";
 
 /** Pagamento como o gateway informa (a API é a fonte da verdade). */
 export interface GatewayPayment {
@@ -140,6 +145,11 @@ export interface OrderForPayment {
 
 export interface OrderPort {
   find(orderId: string): Promise<OrderForPayment | null>;
+}
+
+export interface PaymentSettingsRepository {
+  get(manager: EntityManager): Promise<InstallmentSettings>;
+  save(manager: EntityManager, settings: InstallmentSettings): Promise<void>;
 }
 
 export interface PaymentRepository {

@@ -24,6 +24,7 @@ import { AddContourFormat1796830470241 } from "./1796830470241-AddContourFormat"
 import { AddPrintBatches1796831509704 } from "./1796831509704-AddPrintBatches";
 import { AllowHouseArtworks1796834376877 } from "./1796834376877-AllowHouseArtworks";
 import { AddOrderBuyerContact1797357263340 } from "./1797357263340-AddOrderBuyerContact";
+import { AddPaymentSettings1797359009910 } from "./1797359009910-AddPaymentSettings";
 import { CreateRateLimitCounters1796792909035 } from "./1796792909035-CreateRateLimitCounters";
 import { AddUserAnonymizedAt1796791279242 } from "./1796791279242-AddUserAnonymizedAt";
 import { AddLedgerProduct1796789645555 } from "./1796789645555-AddLedgerProduct";
@@ -63,4 +64,5 @@ export const migrations: MixedList<string | (new () => unknown)> = [
   AddPrintBatches1796831509704,
   AllowHouseArtworks1796834376877,
   AddOrderBuyerContact1797357263340,
+  AddPaymentSettings1797359009910,
 ];

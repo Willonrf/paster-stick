@@ -1,3 +1,4 @@
+import { PaymentError } from "./errors";
 import type { Cents } from "@/shared/money";
 
 export type PaymentMethod = "PIX" | "CARTAO";
@@ -22,8 +23,56 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   ESTORNADO: "Estornado (contestação)",
 };
 
-/** Parcelas aceitas no cartão (regra configurável no /adm numa próxima sprint). */
-export const MAX_INSTALLMENTS = 3;
+/**
+ * Parcelamento no cartão de crédito, configurado no /adm/pagamentos: até
+ * `maxInstallments` vezes, sem parcela menor que `minInstallmentCents`
+ * (null = sem mínimo). Débito é sempre à vista.
+ */
+export interface InstallmentSettings {
+  maxInstallments: number;
+  minInstallmentCents: number | null;
+}
+
+/** Limite do Mercado Pago no Brasil. */
+export const INSTALLMENTS_LIMIT = 12;
+
+export const DEFAULT_INSTALLMENT_SETTINGS: InstallmentSettings = {
+  maxInstallments: 3,
+  minInstallmentCents: null,
+};
+
+export function assertInstallmentSettings(settings: InstallmentSettings) {
+  const { maxInstallments: max, minInstallmentCents: min } = settings;
+  if (!Number.isInteger(max) || max < 1 || max > INSTALLMENTS_LIMIT) {
+    throw new PaymentError(
+      `O número de parcelas vai de 1 a ${INSTALLMENTS_LIMIT}.`,
+    );
+  }
+  if (min !== null && (!Number.isInteger(min) || min < 1 || min > 100_000)) {
+    throw new PaymentError(
+      "A parcela mínima vai de R$ 0,01 a R$ 1.000,00 (ou fica em branco).",
+    );
+  }
+}
+
+/** "em até 3 vezes" ou "à vista" (texto da loja, a partir do máximo). */
+export const installmentsLabel = (settings: InstallmentSettings) =>
+  settings.maxInstallments > 1
+    ? `em até ${settings.maxInstallments} vezes`
+    : "à vista";
+
+/** Quantas vezes o pedido pode ser parcelado (pelo menos 1). */
+export function installmentsAllowed(
+  settings: InstallmentSettings,
+  totalCents: number,
+  debit = false,
+): number {
+  if (debit) return 1;
+  const byMinimum = settings.minInstallmentCents
+    ? Math.floor(totalCents / settings.minInstallmentCents)
+    : settings.maxInstallments;
+  return Math.max(1, Math.min(settings.maxInstallments, byMinimum));
+}
 
 /**
  * Tentativas com cartão (contra teste de cartões roubados): por pedido e por
@@ -51,11 +100,6 @@ export function splitName(fullName: string): {
 } {
   const [firstName = "", ...rest] = fullName.trim().split(/\s+/);
   return { firstName, lastName: rest.join(" ") };
-}
-
-/** Débito é sempre à vista; crédito em até MAX_INSTALLMENTS vezes. */
-export function maxInstallmentsFor(debit: boolean): number {
-  return debit ? 1 : MAX_INSTALLMENTS;
 }
 
 export interface Payment {

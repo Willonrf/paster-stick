@@ -1,3 +1,7 @@
+import {
+  DEFAULT_INSTALLMENT_SETTINGS,
+  type InstallmentSettings,
+} from "../domain/payment";
 import { describe, expect, it, vi } from "vitest";
 import type { EntityManager } from "typeorm";
 import type { CurrentUser } from "@/modules/identity";
@@ -97,6 +101,7 @@ function setup(options: {
   payments?: Payment[];
   cardsOnOrder?: number;
   cardsLastHour?: number;
+  installments?: InstallmentSettings;
 }) {
   const gateway = {
     provider: "mercado_pago",
@@ -134,16 +139,33 @@ function setup(options: {
     options.foundOrder === undefined ? order : options.foundOrder,
   );
   const publish = vi.fn();
+  const settings = {
+    get: vi.fn(
+      async () => options.installments ?? DEFAULT_INSTALLMENT_SETTINGS,
+    ),
+    save: vi.fn(),
+  };
+  const recordAuditLog = vi.fn();
   const payments = makePayments({
     gateway,
     orders: { find },
     repository,
     events: { publish },
+    settings,
+    recordAuditLog,
     read: async () => ({}) as EntityManager,
     write: async (run) => run({} as EntityManager),
     now: () => NOW,
   });
-  return { payments, gateway, repository, find, publish };
+  return {
+    payments,
+    gateway,
+    repository,
+    find,
+    publish,
+    settings,
+    recordAuditLog,
+  };
 }
 
 describe("sync (webhook)", () => {
@@ -352,5 +374,76 @@ describe("listForStaff", () => {
     expect(await payments.listForStaff(staff, ORDER_ID)).toHaveLength(1);
     expect(await payments.listForStaff(staff, "x")).toEqual([]);
     await expect(payments.listForStaff(user, ORDER_ID)).rejects.toThrow();
+  });
+});
+
+describe("payWithCard: parcelamento do /adm", () => {
+  it("aceita até o máximo e recusa acima, sem chamar o gateway", async () => {
+    const { payments, gateway } = setup({
+      installments: { maxInstallments: 6, minInstallmentCents: null },
+    });
+    await payments.payWithCard(user, ORDER_ID, { ...card, installments: 6 });
+    expect(gateway.createCard).toHaveBeenCalledOnce();
+    await expect(
+      payments.payWithCard(user, ORDER_ID, { ...card, installments: 7 }),
+    ).rejects.toThrow("Parcele em até 6 vezes");
+  });
+
+  it("parcela mínima: pedido de R$ 19,94 com mínimo de R$ 10 vai em até 1 vez", async () => {
+    const { payments, gateway } = setup({
+      installments: { maxInstallments: 6, minInstallmentCents: 1000 },
+    });
+    await expect(
+      payments.payWithCard(user, ORDER_ID, { ...card, installments: 2 }),
+    ).rejects.toThrow("só à vista");
+    expect(gateway.createCard).not.toHaveBeenCalled();
+  });
+
+  it("débito é sempre à vista", async () => {
+    const { payments } = setup({});
+    await expect(
+      payments.payWithCard(user, ORDER_ID, {
+        ...card,
+        paymentTypeId: "debit_card",
+        installments: 2,
+      }),
+    ).rejects.toThrow("débito é só à vista");
+  });
+});
+
+describe("regra de parcelamento", () => {
+  const admin = { ...user, roles: ["ADMIN" as const], twoFactorEnabled: true };
+
+  it("só ADMIN muda; regra inválida é recusada; a mudança é auditada", async () => {
+    const { payments, settings, recordAuditLog } = setup({});
+    await expect(
+      payments.updateInstallmentSettings(user, {
+        maxInstallments: 6,
+        minInstallmentCents: null,
+      }),
+    ).rejects.toThrow();
+    await expect(
+      payments.updateInstallmentSettings(admin, {
+        maxInstallments: 13,
+        minInstallmentCents: null,
+      }),
+    ).rejects.toThrow("1 a 12");
+    await payments.updateInstallmentSettings(admin, {
+      maxInstallments: 6,
+      minInstallmentCents: 2000,
+    });
+    expect(settings.save).toHaveBeenCalledOnce();
+    expect(settings.save).toHaveBeenCalledWith(expect.anything(), {
+      maxInstallments: 6,
+      minInstallmentCents: 2000,
+    });
+    expect(recordAuditLog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: "payment.parcelamento_alterado",
+        before: { maxInstallments: 3, minInstallmentCents: null },
+        after: { maxInstallments: 6, minInstallmentCents: 2000 },
+      }),
+    );
   });
 });

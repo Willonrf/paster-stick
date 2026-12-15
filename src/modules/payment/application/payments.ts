@@ -6,8 +6,10 @@ import { PaymentError } from "../domain/errors";
 import {
   CARD_ATTEMPTS_PER_HOUR,
   CARD_ATTEMPTS_PER_ORDER,
+  assertInstallmentSettings,
+  installmentsAllowed,
   isDebitCard,
-  maxInstallmentsFor,
+  type InstallmentSettings,
   PAGAMENTO_CRIADO,
   splitName,
   statusEvent,
@@ -22,6 +24,7 @@ import type {
   OrderPort,
   PaymentGateway,
   PaymentRepository,
+  PaymentSettingsRepository,
 } from "./ports";
 import { loggerFor } from "@/shared/log";
 
@@ -34,6 +37,18 @@ export function makePayments(deps: {
   orders: OrderPort;
   repository: PaymentRepository;
   events: EventBus;
+  settings: PaymentSettingsRepository;
+  recordAuditLog: (
+    manager: EntityManager,
+    entry: {
+      actorId: string | null;
+      action: string;
+      entityType: string;
+      entityId: string;
+      before?: Record<string, unknown> | null;
+      after?: Record<string, unknown> | null;
+    },
+  ) => Promise<void>;
   read: () => Promise<EntityManager>;
   write: <T>(run: (manager: EntityManager) => Promise<T>) => Promise<T>;
   now?: () => Date;
@@ -192,6 +207,32 @@ export function makePayments(deps: {
       return record(gp, order);
     },
 
+    /** Regra de parcelamento (vale para todos; a loja mostra o máximo). */
+    async installmentSettings(): Promise<InstallmentSettings> {
+      return deps.settings.get(await read());
+    },
+
+    /** Só ADMIN: muda a regra de parcelamento, com auditoria. */
+    async updateInstallmentSettings(
+      actor: CurrentUser,
+      next: InstallmentSettings,
+    ) {
+      authorize(actor, ["ADMIN"]);
+      assertInstallmentSettings(next);
+      await write(async (manager) => {
+        const before = await deps.settings.get(manager);
+        await deps.settings.save(manager, next);
+        await deps.recordAuditLog(manager, {
+          actorId: actor.id,
+          action: "payment.parcelamento_alterado",
+          entityType: "payment_settings",
+          entityId: "1",
+          before: { ...before },
+          after: { ...next },
+        });
+      });
+    },
+
     /** Cartão tokenizado no navegador (Card Payment Brick): só o token chega aqui. */
     async payWithCard(
       user: CurrentUser,
@@ -200,7 +241,13 @@ export function makePayments(deps: {
       deviceId: string | null = null,
     ): Promise<Payment> {
       const debit = isDebitCard(card.paymentMethodId, card.paymentTypeId);
-      const max = maxInstallmentsFor(debit);
+      const order = await payableOrder(user, orderId);
+      const manager = await read();
+      const max = installmentsAllowed(
+        await deps.settings.get(manager),
+        order.totalCents,
+        debit,
+      );
       if (
         !Number.isInteger(card.installments) ||
         card.installments < 1 ||
@@ -209,12 +256,12 @@ export function makePayments(deps: {
         throw new PaymentError(
           debit
             ? "Cartão de débito é só à vista."
-            : `Parcele em até ${max} vezes.`,
+            : max === 1
+              ? "Este pedido é só à vista."
+              : `Parcele em até ${max} vezes.`,
         );
       }
-      const order = await payableOrder(user, orderId);
       // Contra teste de cartões roubados: a recusa também conta
-      const manager = await read();
       if (
         (await repository.countByOrder(manager, orderId, "CARTAO")) >=
         CARD_ATTEMPTS_PER_ORDER

@@ -44,6 +44,7 @@ const UFS = [
 /** Entrega e pagamento: CEP (preenche o endereço e o frete), endereço e meio. */
 export function CheckoutForm({
   recipient,
+  installments,
   buyer,
   postalCode,
   shippingPostalCode,
@@ -54,6 +55,8 @@ export function CheckoutForm({
   checkoutKey,
 }: {
   recipient: string;
+  /** "em até 3 vezes" ou "à vista" (regra do /adm/pagamentos). */
+  installments: string;
   /** CPF e celular do último pedido (já formatados), para não pedir de novo. */
   buyer: { document: string; phone: string } | null;
   postalCode: string | null;
@@ -272,7 +275,7 @@ export function CheckoutForm({
               />
               <span>
                 <strong>Cartão de crédito ou débito</strong>
-                <span className="product-meta"> · crédito em até 3 vezes</span>
+                <span className="product-meta"> · crédito {installments}</span>
               </span>
             </label>
           </fieldset>

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   isDebitCard,
-  maxInstallmentsFor,
+  DEFAULT_INSTALLMENT_SETTINGS,
+  assertInstallmentSettings,
+  installmentsAllowed,
+  installmentsLabel,
   rejectionMessage,
   splitName,
   statusEvent,
@@ -15,9 +18,40 @@ describe("cartão de débito", () => {
     expect(isDebitCard("master", null)).toBe(false);
   });
 
-  it("débito só à vista; crédito em até 3 vezes", () => {
-    expect(maxInstallmentsFor(true)).toBe(1);
-    expect(maxInstallmentsFor(false)).toBe(3);
+  it("débito só à vista; crédito até o máximo, sem parcela abaixo do mínimo", () => {
+    const rule = DEFAULT_INSTALLMENT_SETTINGS;
+    expect(installmentsAllowed(rule, 10_000, true)).toBe(1);
+    expect(installmentsAllowed(rule, 10_000)).toBe(3);
+    const withMinimum = { maxInstallments: 6, minInstallmentCents: 2000 };
+    expect(installmentsAllowed(withMinimum, 10_000)).toBe(5); // R$ 100 / R$ 20
+    expect(installmentsAllowed(withMinimum, 50_000)).toBe(6);
+    expect(installmentsAllowed(withMinimum, 1500)).toBe(1); // abaixo do mínimo: à vista
+    expect(installmentsLabel(rule)).toBe("em até 3 vezes");
+    expect(installmentsLabel({ ...rule, maxInstallments: 1 })).toBe("à vista");
+  });
+
+  it("a regra fica entre 1 e 12 vezes, com mínimo positivo ou sem mínimo", () => {
+    expect(() =>
+      assertInstallmentSettings({
+        maxInstallments: 12,
+        minInstallmentCents: null,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertInstallmentSettings({
+        maxInstallments: 13,
+        minInstallmentCents: null,
+      }),
+    ).toThrow("1 a 12");
+    expect(() =>
+      assertInstallmentSettings({
+        maxInstallments: 0,
+        minInstallmentCents: null,
+      }),
+    ).toThrow("1 a 12");
+    expect(() =>
+      assertInstallmentSettings({ maxInstallments: 3, minInstallmentCents: 0 }),
+    ).toThrow("parcela mínima");
   });
 });
 
