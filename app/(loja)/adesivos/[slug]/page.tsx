@@ -84,6 +84,8 @@ export default async function ProductPage({
             artistName={artist?.displayName}
             priority
             size={640}
+            // Largura do hero no celular (~380 px; no desktop a imagem é maior, mas o zoom abre o original)
+            sizes="380px"
           />
         </ProductZoom>
       ) : (

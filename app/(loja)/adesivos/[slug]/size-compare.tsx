@@ -1,4 +1,6 @@
+import { getImageProps } from "next/image";
 import { dimensionsMm, type StickerFormat } from "@/shared/sticker-format";
+import { isOptimizable } from "../../../_components/product-card";
 
 /** Cartão de crédito (ISO/IEC 7810 ID-1), referência de tamanho conhecida. */
 const CARD = { width: 85.6, height: 53.98 };
@@ -22,6 +24,12 @@ export function SizeCompare({
   sizesMm: number[];
   imageUrl: string | null;
 }) {
+  // A arte é pequena no desenho: a versão reduzida basta
+  const art =
+    imageUrl && isOptimizable(imageUrl)
+      ? getImageProps({ src: imageUrl, alt: "", width: 128, height: 128 }).props
+          .src
+      : imageUrl;
   const stickers = sizesMm.map((side) => ({
     side,
     ...dimensionsMm(format, side),
@@ -102,9 +110,9 @@ export function SizeCompare({
             </g>
           ) : (
             <g key={i}>
-              {imageUrl ? (
+              {art ? (
                 <image
-                  href={imageUrl}
+                  href={art}
                   x={item.x}
                   y={item.y}
                   width={item.width}
