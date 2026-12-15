@@ -38,6 +38,10 @@ export interface ChargeDetails {
     lastName: string;
     /** Cadastro do cliente na loja: conta antiga pesa a favor no antifraude. */
     registeredAt: Date | null;
+    /** CPF (11 dígitos) informado no checkout; nulo nos pedidos antigos. */
+    document: string | null;
+    /** Telefone com DDD (10 ou 11 dígitos); nulo nos pedidos antigos. */
+    phone: string | null;
   };
   address: {
     postalCode: string;
@@ -114,6 +118,8 @@ export interface OrderForPayment {
   customerEmail: string;
   customerName: string;
   customerRegisteredAt: Date | null;
+  /** CPF e telefone do checkout (nulos em pedidos antigos ou anonimizados). */
+  buyer: { document: string; phone: string } | null;
   items: {
     sku: string;
     productName: string;

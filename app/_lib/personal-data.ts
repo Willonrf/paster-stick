@@ -4,12 +4,14 @@ import { listMyArtworks } from "@/modules/curation";
 import { getMyAccountData, type CurrentUser } from "@/modules/identity";
 import { getCustomerOrder, listCustomerOrders } from "@/modules/ordering";
 import { listOrderPayments } from "@/modules/payment";
+import { maskCpf, maskPhone } from "@/shared/documents";
 
 /**
  * Exportação dos dados pessoais (LGPD, art. 18, II e V): conta, pedidos com
  * endereço e pagamentos e, para artistas, perfil e artes. Montada a partir
  * das APIs públicas de cada módulo, sempre com a sessão da própria pessoa.
- * Documento e chave Pix do artista saem mascarados.
+ * Documento e chave Pix do artista, CPF e telefone dos pedidos saem
+ * mascarados.
  */
 export async function collectPersonalData(user: CurrentUser, now: Date) {
   const account = await getMyAccountData(user);
@@ -28,6 +30,8 @@ export async function collectPersonalData(user: CurrentUser, now: Date) {
         nome: order.customerName,
         email: order.customerEmail,
         endereco: order.address,
+        cpf: order.buyer && maskCpf(order.buyer.document),
+        telefone: order.buyer && maskPhone(order.buyer.phone),
         itens: order.items.map((item) => ({
           adesivo: item.productName,
           tamanho: item.size,

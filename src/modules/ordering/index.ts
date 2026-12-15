@@ -20,6 +20,7 @@ export {
   isPayable,
   type Order,
   type OrderItem,
+  type BuyerContact,
   type PaymentMethod,
   type ShippingAddress,
   type Uf,
@@ -73,6 +74,10 @@ const ordering = makeOrdering({
 
 /** Checkout: cria o pedido a partir do carrinho (recalculado no servidor). */
 export const placeOrder = (input: PlaceOrderInput) => ordering.place(input);
+
+/** CPF e telefone do último pedido do cliente (preenche o checkout). */
+export const getLastBuyerContact = (user: CurrentUser) =>
+  ordering.lastBuyer(user);
 
 export const listCustomerOrders = (user: CurrentUser) =>
   ordering.listForCustomer(user);

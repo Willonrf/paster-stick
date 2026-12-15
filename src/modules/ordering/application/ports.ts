@@ -63,7 +63,12 @@ export interface OrderRepository {
   ): Promise<{ revenueCents: number; orders: number; items: number }>;
   /** O cliente tem pedido que ainda não terminou (entregue, cancelado…)? */
   hasOpenOrders(manager: EntityManager, customerId: string): Promise<boolean>;
-  /** Conta excluída: troca o e-mail gravado nos pedidos do cliente. */
+  /** Contato do comprador no último pedido do cliente (preenche o checkout). */
+  lastBuyer(
+    manager: EntityManager,
+    customerId: string,
+  ): Promise<Order["buyer"]>;
+  /** Conta excluída: troca o e-mail e apaga CPF e telefone dos pedidos. */
   anonymizeCustomer(
     manager: EntityManager,
     customerId: string,

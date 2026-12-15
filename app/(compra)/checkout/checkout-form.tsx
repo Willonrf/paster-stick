@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import type { ShippingChoice } from "@/modules/cart";
 import { FormFeedback, type ActionState } from "../../_components/action-form";
 import { DeviceIdField } from "../../_components/device-id";
@@ -44,6 +44,7 @@ const UFS = [
 /** Entrega e pagamento: CEP (preenche o endereço e o frete), endereço e meio. */
 export function CheckoutForm({
   recipient,
+  buyer,
   postalCode,
   shippingPostalCode,
   shipping,
@@ -53,6 +54,8 @@ export function CheckoutForm({
   checkoutKey,
 }: {
   recipient: string;
+  /** CPF e celular do último pedido (já formatados), para não pedir de novo. */
+  buyer: { document: string; phone: string } | null;
   postalCode: string | null;
   /** CEP do frete calculado (8 dígitos), ou null sem frete. */
   shippingPostalCode: string | null;
@@ -113,11 +116,57 @@ export function CheckoutForm({
         <ShippingForm options={shipping.options} selected={shipping.selected} />
       )}
       {shippingPostalCode ? (
-        <form action={action} className="stack" key={found?.postalCode}>
+        <form
+          action={action}
+          // Envia sem o reset automático do React: se o servidor recusar
+          // (CPF, total mudou…), o cliente não perde o que digitou
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            startTransition(() => action(data));
+          }}
+          className="stack"
+          key={found?.postalCode}
+        >
           <input type="hidden" name="postalCode" value={shippingPostalCode} />
           <input type="hidden" name="expectedTotalCents" value={totalCents} />
           <input type="hidden" name="checkoutKey" value={checkoutKey} />
           <DeviceIdField enabled={antifraud} />
+          <div className="checkout-row">
+            <div className="field">
+              <label htmlFor="document">CPF</label>
+              <input
+                id="document"
+                name="document"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="000.000.000-00"
+                maxLength={14}
+                defaultValue={buyer?.document}
+                aria-describedby="buyer-hint"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="phone">Celular</label>
+              <input
+                id="phone"
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder="(11) 91234-5678"
+                maxLength={20}
+                defaultValue={buyer?.phone}
+                aria-describedby="buyer-hint"
+                required
+              />
+            </div>
+          </div>
+          <p id="buyer-hint" className="field-hint">
+            De quem compra. Vão só para o Mercado Pago aprovar o pagamento e
+            para falarmos com você sobre a entrega.
+          </p>
           <div className="field">
             <label htmlFor="recipient">Quem recebe</label>
             <input

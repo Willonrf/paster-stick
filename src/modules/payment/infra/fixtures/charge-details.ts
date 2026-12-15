@@ -6,6 +6,8 @@ export const chargeDetails: ChargeDetails = {
     firstName: "Ana",
     lastName: "Clara Souza",
     registeredAt: new Date("2026-11-20T13:00:00.000Z"),
+    document: "52998224725",
+    phone: "11912345678",
   },
   address: {
     postalCode: "01310100",

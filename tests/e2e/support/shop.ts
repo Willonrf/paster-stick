@@ -60,6 +60,8 @@ export async function fillAddress(page: Page) {
   await expect(page.getByLabel("UF")).toHaveValue("SP");
   await expect(page.getByRole("radio", { name: /PAC/ })).toBeChecked();
   await page.getByLabel("Número").fill("1000");
+  await page.getByLabel("CPF").fill("529.982.247-25");
+  await page.getByLabel("Celular").fill("(11) 91234-5678");
 }
 
 /**

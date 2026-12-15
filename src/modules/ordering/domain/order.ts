@@ -53,6 +53,16 @@ export interface ShippingAddress {
   state: Uf;
 }
 
+/**
+ * Contato do comprador, pedido no checkout e enviado com a cobrança
+ * (antifraude e qualidade da integração do Mercado Pago). CPF só os 11
+ * dígitos, cifrado no banco; telefone com DDD (10 ou 11 dígitos).
+ */
+export interface BuyerContact {
+  document: string;
+  phone: string;
+}
+
 /** Item do pedido: snapshot do catálogo e do preço no momento da compra. */
 export interface OrderItem {
   sku: string;
@@ -88,6 +98,8 @@ export interface Order {
   shippingService: string;
   shippingDays: number;
   address: ShippingAddress;
+  /** Nulo nos pedidos antigos e depois da exclusão da conta (LGPD). */
+  buyer: BuyerContact | null;
   paymentMethod: PaymentMethod;
   /** Pagamento que confirmou o pedido (id do módulo payment). */
   paymentId: string | null;

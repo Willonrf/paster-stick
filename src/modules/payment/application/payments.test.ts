@@ -30,6 +30,7 @@ const order: OrderForPayment = {
   customerEmail: user.email,
   customerName: user.name,
   customerRegisteredAt: null,
+  buyer: { document: "52998224725", phone: "11912345678" },
   items: [],
   subtotalCents: 1000,
   discountCents: 0,

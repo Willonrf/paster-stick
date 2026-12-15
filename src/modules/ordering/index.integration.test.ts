@@ -47,6 +47,7 @@ import {
   countOrdersByStatus,
   expireOverdueOrders,
   getCustomerOrder,
+  getLastBuyerContact,
   getOrderForAdmin,
   getSalesSummary,
   hasOpenOrders,
@@ -80,6 +81,9 @@ const user = (id: string, roles: CurrentUser["roles"] = ["CLIENTE"]) => ({
 const admin = user("admin", ["ADMIN"]);
 const SKU = "PS-PIPOCA-8x8-VB";
 let productId: string;
+
+/** CPF válido e celular com DDD, em formato de tela (o pedido normaliza). */
+const buyer = { document: "529.982.247-25", phone: "(11) 91234-5678" };
 
 const address: ShippingAddress = {
   recipient: "Ana Clara",
@@ -130,6 +134,7 @@ async function checkout(customer: CurrentUser, coupon?: string) {
     customer,
     cartId,
     address,
+    buyer,
     paymentMethod: "PIX",
     expectedTotalCents: totalCents,
     checkoutKey: randomUUID(),
@@ -192,6 +197,7 @@ describe("compra com Pix", () => {
       customer: ana,
       cartId: null,
       address,
+      buyer,
       paymentMethod: "PIX",
       expectedTotalCents: cart.pricing.price.totalCents,
       checkoutKey: randomUUID(),
@@ -206,6 +212,18 @@ describe("compra com Pix", () => {
       totalCents: cart.pricing.price.totalCents,
     });
     expect(order.number).toBeGreaterThanOrEqual(1001);
+    // CPF e celular só com os dígitos; o CPF fica cifrado no banco
+    expect(order.buyer).toEqual({
+      document: "52998224725",
+      phone: "11912345678",
+    });
+    const [stored] = await db.query(
+      `SELECT buyer_document_enc, buyer_phone FROM orders WHERE id = $1`,
+      [order.id],
+    );
+    expect(stored.buyer_phone).toBe("11912345678");
+    expect(stored.buyer_document_enc).not.toContain("52998224725");
+    expect(await getLastBuyerContact(ana)).toEqual(order.buyer);
     expect(order.items).toEqual([
       expect.objectContaining({
         sku: SKU,
@@ -428,16 +446,40 @@ describe("regras do checkout", () => {
         customer: user("sem-carrinho"),
         cartId: null,
         address,
+        buyer,
         paymentMethod: "PIX",
         expectedTotalCents: 0,
         checkoutKey: randomUUID(),
       }),
     ).rejects.toThrow("carrinho está vazio");
+    await expect(
+      placeOrder({
+        customer: user("cpf-errado"),
+        cartId: null,
+        address,
+        buyer: { ...buyer, document: "529.982.247-24" },
+        paymentMethod: "PIX",
+        expectedTotalCents: 0,
+        checkoutKey: randomUUID(),
+      }),
+    ).rejects.toThrow("CPF inválido");
+    await expect(
+      placeOrder({
+        customer: user("fone-errado"),
+        cartId: null,
+        address,
+        buyer: { ...buyer, phone: "1234" },
+        paymentMethod: "PIX",
+        expectedTotalCents: 0,
+        checkoutKey: randomUUID(),
+      }),
+    ).rejects.toThrow("Telefone inválido");
     const { cartId, totalCents } = await readyCart(caio);
     const base = {
       customer: caio,
       cartId,
       address,
+      buyer,
       paymentMethod: "PIX" as const,
       checkoutKey: randomUUID(),
     };
@@ -469,6 +511,7 @@ describe("idempotência do checkout", () => {
       customer: lia,
       cartId,
       address,
+      buyer,
       paymentMethod: "PIX" as const,
       expectedTotalCents: totalCents,
       checkoutKey: randomUUID(),
@@ -493,6 +536,7 @@ describe("idempotência do checkout", () => {
       customer: mel,
       cartId,
       address,
+      buyer,
       paymentMethod: "PIX" as const,
       expectedTotalCents: totalCents,
       checkoutKey: randomUUID(),
@@ -1461,7 +1505,7 @@ describe("comissão do artista (N2)", () => {
 });
 
 describe("conta excluída (LGPD)", () => {
-  it("o pedido fica sem o e-mail e o carrinho é apagado", async () => {
+  it("o pedido fica sem o e-mail, o CPF e o telefone, e o carrinho é apagado", async () => {
     const customer = user("gil-exclui");
     const order = await checkout(customer);
     await addToCart({ cartId: null, customerId: customer.id }, SKU, 2);
@@ -1488,6 +1532,13 @@ describe("conta excluída (LGPD)", () => {
       [order.id],
     );
     expect(row).toEqual({ customer_email: email, customer_name: "Ana Clara" });
+    // CPF e telefone saem do pedido junto com a conta
+    const [contact] = await db.query(
+      `SELECT buyer_document_enc, buyer_phone FROM orders WHERE id = $1`,
+      [order.id],
+    );
+    expect(contact).toEqual({ buyer_document_enc: null, buyer_phone: null });
+    expect(await getLastBuyerContact(customer)).toBeNull();
     const [{ count }] = await db.query(
       `SELECT count(*)::int AS count FROM carts WHERE customer_id = $1`,
       [customer.id],

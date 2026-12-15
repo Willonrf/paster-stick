@@ -161,6 +161,15 @@ export function orderDetails(details: ChargeDetails, amountCents: number) {
     payer: {
       first_name: details.payer.firstName,
       ...(details.payer.lastName && { last_name: details.payer.lastName }),
+      ...(details.payer.document && {
+        identification: { type: "CPF", number: details.payer.document },
+      }),
+      ...(details.payer.phone && {
+        phone: {
+          area_code: details.payer.phone.slice(0, 2),
+          number: details.payer.phone.slice(2),
+        },
+      }),
       address,
     },
     shipment: { address },

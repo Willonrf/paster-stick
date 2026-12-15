@@ -179,13 +179,21 @@ describe("orderItems", () => {
       details: {
         ...details,
         deviceId: null,
-        payer: { firstName: "Ana", lastName: "", registeredAt: null },
+        payer: {
+          firstName: "Ana",
+          lastName: "",
+          registeredAt: null,
+          document: null,
+          phone: null,
+        },
         address: { ...details.address, complement: "Apto 12" },
       },
     });
     const [, init] = fetch.mock.calls[0];
     const body = JSON.parse(String(init?.body));
     expect(body.payer).not.toHaveProperty("last_name");
+    expect(body.payer).not.toHaveProperty("identification");
+    expect(body.payer).not.toHaveProperty("phone");
     expect(body).not.toHaveProperty("additional_info");
     expect(body.shipment.address.complement).toBe("Apto 12");
     expect(init?.headers).not.toHaveProperty("X-meli-session-id");
@@ -237,6 +245,9 @@ describe("createMercadoPagoGateway", () => {
         email: "ana@exemplo.com",
         first_name: "Ana",
         last_name: "Clara Souza",
+        // CPF e celular do checkout (qualidade da integração e antifraude)
+        identification: { type: "CPF", number: "52998224725" },
+        phone: { area_code: "11", number: "912345678" },
         address,
       },
       shipment: { address },
@@ -292,7 +303,9 @@ describe("createMercadoPagoGateway", () => {
       payer: {
         email: "ana@exemplo.com",
         first_name: "Ana",
+        // o CPF do titular do cartão (Brick) vale sobre o do checkout
         identification: { type: "CPF", number: "19119119100" },
+        phone: { area_code: "11", number: "912345678" },
       },
       items: expect.any(Array),
       transactions: {

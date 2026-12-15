@@ -51,3 +51,44 @@ export function formatCnpj(value: string): string {
   if (d.length !== 14) return value;
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
 }
+
+/** 529.982.247-25 */
+export function formatCpf(cpf: string): string {
+  const d = digits(cpf);
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+/** CPF só com o final visível: •••.•••.247-25. */
+export function maskCpf(cpf: string): string {
+  const d = digits(cpf);
+  return `•••.•••.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+/**
+ * Telefone brasileiro: DDD (11 a 99) e número fixo (8 dígitos, começa em 2
+ * a 5) ou celular (9 dígitos, começa em 9). Aceita o +55 na frente.
+ * Devolve só os dígitos (10 ou 11), ou null.
+ */
+export function normalizePhone(value: string): string | null {
+  let d = digits(value);
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) {
+    d = d.slice(2);
+  }
+  if (!/^[1-9][1-9]/.test(d)) return null;
+  if (d.length === 11 && d[2] === "9") return d;
+  if (d.length === 10 && /[2-5]/.test(d[2])) return d;
+  return null;
+}
+
+/** (11) 91234-5678 ou (11) 3123-4567. */
+export function formatPhone(phone: string): string {
+  const d = digits(phone);
+  const local = d.slice(2);
+  return `(${d.slice(0, 2)}) ${local.slice(0, -4)}-${local.slice(-4)}`;
+}
+
+/** Telefone só com o final visível: (11) •••••-5678. */
+export function maskPhone(phone: string): string {
+  const d = digits(phone);
+  return `(${d.slice(0, 2)}) ${"•".repeat(d.length - 6)}-${d.slice(-4)}`;
+}
