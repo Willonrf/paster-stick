@@ -73,16 +73,35 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   // busca com filtros
   await page.goto(search);
   await expect(page.getByText("1 adesivo encontrado")).toBeVisible();
-  await page.getByLabel("Material").selectOption("Holográfico");
-  await page.getByLabel("Ordenar por").selectOption("Menor preço");
-  await page.getByRole("button", { name: "Aplicar filtros" }).click();
+  // No celular os filtros abrem num painel lateral
+  const filtersForm = async () => {
+    const open = page.getByRole("link", { name: /^Filtrar e ordenar/ });
+    if (await open.isVisible()) {
+      await open.click();
+      const panel = page.getByRole("dialog", { name: "Filtrar e ordenar" });
+      await expect(panel).toBeVisible();
+      return panel;
+    }
+    return page.getByRole("form", { name: "Filtros" });
+  };
+  let form = await filtersForm();
+  await form.getByLabel("Material").selectOption("Holográfico");
+  await form.getByLabel("Ordenar por").selectOption("Menor preço");
+  await expectNoSeriousA11yViolations(page);
+  await form.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect(page).toHaveURL(/material=HOLOGRAFICO/);
   // "a partir de" considera só a variante holográfica
   await expect(
     page.getByRole("link", { name: new RegExp(name) }),
   ).toContainText("R$ 14,90");
-  await page.getByLabel("Tamanho").selectOption("12 cm");
-  await page.getByRole("button", { name: "Aplicar filtros" }).click();
+  const applied = page.getByRole("link", {
+    name: "Filtrar e ordenar (2 aplicados)",
+  });
+  if (page.viewportSize()!.width < 900) await expect(applied).toBeVisible();
+  else await expect(applied).toBeHidden();
+  form = await filtersForm();
+  await form.getByLabel("Tamanho").selectOption("12 cm");
+  await form.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect(
     page.getByText("Nenhum adesivo com esses filtros."),
   ).toBeVisible();
@@ -218,3 +237,23 @@ for (const path of ["/", "/adesivos"]) {
     await expectNoSeriousA11yViolations(page);
   });
 }
+
+test("filtros da listagem sem JavaScript: o link leva ao formulário da página", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 412, height: 915 },
+  });
+  const page = await context.newPage();
+  await page.goto("/adesivos");
+  const form = page.getByRole("form", { name: "Filtros" });
+  await expect(form).toBeHidden();
+  await page.getByRole("link", { name: "Filtrar e ordenar" }).click();
+  await expect(page).toHaveURL(/#filtros$/);
+  await expect(form).toBeVisible();
+  await form.getByLabel("Ordenar por").selectOption("Menor preço");
+  await form.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(page).toHaveURL(/ordem=/);
+  await context.close();
+});

@@ -261,7 +261,7 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 
   // Artistas Parceiros: do produto para a página do artista
-  await page.getByRole("link", { name: "Rui Aquarela" }).click();
+  await page.getByRole("link", { name: "Rui Aquarela", exact: true }).click();
   await expect(page).toHaveURL(/\/artistas\/rui-aquarela/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Rui Aquarela",

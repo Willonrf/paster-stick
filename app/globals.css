@@ -1052,25 +1052,26 @@ dialog.drawer-right[open] {
   font-weight: 400;
   font-size: 0.85rem;
 }
-.filters-panel > summary {
-  list-style: none;
-  display: inline-block;
-  margin-bottom: 1rem;
+.filters-open {
+  justify-self: start;
 }
-.filters-panel > summary::-webkit-details-marker {
+/* No celular o formulário da página só aparece sem JavaScript (#filtros) */
+.filters-inline {
   display: none;
+}
+.filters-inline:target {
+  display: grid;
 }
 @media (min-width: 900px) {
   .catalog-layout {
     grid-template-columns: 260px 1fr;
   }
   /* No desktop os filtros ficam sempre visíveis na lateral */
-  .filters-panel > summary {
+  .catalog-layout .filters-open {
     display: none;
   }
-  .filters-panel::details-content {
-    content-visibility: visible;
-    display: contents;
+  .filters-inline {
+    display: grid;
   }
   .catalog-head {
     grid-column: 1 / -1;
