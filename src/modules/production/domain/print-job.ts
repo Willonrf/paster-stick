@@ -43,6 +43,8 @@ export interface PrintJob {
   completedAt: Date | null;
   /** Pedido cancelado antes da impressão: sai do quadro e não se move mais. */
   canceledAt: Date | null;
+  /** Lote de impressão em que está (null: fora de lote). */
+  batchId: string | null;
   version: number;
 }
 
@@ -135,6 +137,8 @@ export function fail(
       stage: "NA_FILA",
       failureCount: job.failureCount + 1,
       lastFailureReason: trimmed,
+      // Volta à fila fora do lote: entra no próximo
+      batchId: null,
     },
     changes: [
       { from: job.stage, to: "FALHA", actorId, reason: trimmed, at },

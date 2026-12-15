@@ -117,6 +117,11 @@ export interface CatalogRepository {
     slug: string,
   ): Promise<ProductDetailRow | null>;
   listForAdmin(manager: EntityManager): Promise<AdminProductRow[]>;
+  /** Arte da curadoria de cada SKU (produtos da casa: null). */
+  artworksBySku(
+    manager: EntityManager,
+    skus: readonly string[],
+  ): Promise<Map<string, string | null>>;
   findVariantsBySku(
     manager: EntityManager,
     skus: readonly string[],

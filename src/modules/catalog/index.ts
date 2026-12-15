@@ -124,6 +124,10 @@ export const getCatalogSettings = async () => queries.settings(await read());
 export const getVariantsBySku = async (skus: readonly string[]) =>
   queries.variantsBySku(await read(), skus);
 
+/** Arte da curadoria de cada SKU (produção: arquivo de impressão). */
+export const getArtworksBySku = async (skus: readonly string[]) =>
+  typeormCatalogRepository.artworksBySku(await read(), skus);
+
 /** Produtos à venda de um artista, com selos. */
 export const getArtistProducts = async (artistId: string) =>
   queries.byArtist(await read(), artistId);

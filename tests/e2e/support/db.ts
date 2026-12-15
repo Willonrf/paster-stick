@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { Client } from "pg";
 
 /** Abre uma conexão com o banco do app (mesmo DATABASE_URL), roda e fecha. */
@@ -21,7 +23,10 @@ export const uniqueSuffix = () =>
  * é coberto em catalog.spec.ts). 8 × 8 Vinil brilho R$ 10,00 e 12 × 12
  * Holográfico R$ 25,00.
  */
-export async function seedProduct(name: string) {
+export async function seedProduct(
+  name: string,
+  options: { artworkId?: string } = {},
+) {
   const slug = name
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -34,9 +39,9 @@ export async function seedProduct(name: string) {
     const {
       rows: [{ id }],
     } = await db.query(
-      `INSERT INTO products (slug, name, description, status, published_at)
-       VALUES ($1, $2, '', 'PUBLICADO', now()) RETURNING id`,
-      [slug, name],
+      `INSERT INTO products (slug, name, description, status, published_at, artwork_id)
+       VALUES ($1, $2, '', 'PUBLICADO', now(), $3) RETURNING id`,
+      [slug, name, options.artworkId ?? null],
     );
     await db.query(
       `INSERT INTO product_variants (product_id, size, material, sku, price_cents, active)
@@ -46,6 +51,43 @@ export async function seedProduct(name: string) {
     );
   });
   return { slug, name };
+}
+
+/**
+ * Produto de arte já aprovada, com o arquivo de impressão no armazenamento
+ * local (o caminho envio → curadoria → derivados é coberto em artworks.spec).
+ */
+export async function seedArtworkProduct(name: string) {
+  const { default: sharp } = await import("sharp");
+  const png = await sharp({
+    create: { width: 300, height: 300, channels: 3, background: "#6D28D9" },
+  })
+    .png()
+    .toBuffer();
+  const printKey = `derivados/${crypto.randomUUID()}/impressao.png`;
+  const file = join(process.env.LOCAL_STORAGE_DIR ?? ".storage", printKey);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, png);
+  await writeFile(
+    `${file}.meta.json`,
+    JSON.stringify({ contentType: "image/png" }),
+  );
+  const artworkId = await withDb(async (db) => {
+    const {
+      rows: [{ id }],
+    } = await db.query(
+      `INSERT INTO artworks (artist_id, title, format, status, submissions)
+       VALUES ($1, $2, 'QUADRADO', 'PUBLICADA', 1) RETURNING id`,
+      [crypto.randomUUID(), name],
+    );
+    await db.query(
+      `INSERT INTO artwork_submissions (artwork_id, number, file_key, file_kind, file_size, license_version, authorship_declared_at, submitted_at, print_key)
+       VALUES ($1, 1, $2, 'PNG', $3, '1', now(), now(), $4)`,
+      [id, `artes/e2e/${crypto.randomUUID()}.png`, png.length, printKey],
+    );
+    return id as string;
+  });
+  return seedProduct(name, { artworkId });
 }
 
 /** Remetente das etiquetas (a loja), exigido para comprar a etiqueta. */

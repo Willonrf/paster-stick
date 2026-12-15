@@ -20,8 +20,13 @@ export async function expectNoSeriousA11yViolations(page: Page) {
 export const orderStatus = (page: Page) =>
   page.getByRole("main").locator(".badge");
 
-export async function addToCart(page: Page, quantity: string) {
-  const product = await seedProduct(`Pastel Voador ${uniqueSuffix()}`);
+export async function addToCart(
+  page: Page,
+  quantity: string,
+  seeded?: { slug: string; name: string },
+) {
+  const product =
+    seeded ?? (await seedProduct(`Pastel Voador ${uniqueSuffix()}`));
   await page.goto(`/adesivos/${product.slug}`);
   await page.getByLabel("Quantidade").fill(quantity);
   await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
@@ -50,8 +55,12 @@ export async function fillAddress(page: Page) {
  * Compra pela tela com conta nova e Pix simulado, até o pedido ficar PAGO.
  * Devolve o e-mail do cliente, o número e o caminho do pedido.
  */
-export async function buyWithPix(page: Page, name = "Cliente Teste") {
-  await addToCart(page, "2");
+export async function buyWithPix(
+  page: Page,
+  name = "Cliente Teste",
+  product?: { slug: string; name: string },
+) {
+  await addToCart(page, "2", product);
   await page.goto("/checkout");
   const email = uniqueEmail("compra");
   await page.getByLabel("Nome").fill(name);
@@ -79,4 +88,15 @@ export async function buyWithPix(page: Page, name = "Cliente Teste") {
     number: heading!.replace("Pedido ", ""),
     path: new URL(page.url()).pathname,
   };
+}
+
+/** Chave de NF-e válida (modelo 55, dígito verificador) para o número dado. */
+export function accessKey(number: number) {
+  const first43 = `43261212345678000195550010${String(number).padStart(8, "0")}112345678`;
+  let sum = 0;
+  for (let i = 0; i < 43; i++) {
+    sum += Number(first43[i]) * (2 + ((42 - i) % 8));
+  }
+  const rest = sum % 11;
+  return first43 + (rest < 2 ? 0 : 11 - rest);
 }

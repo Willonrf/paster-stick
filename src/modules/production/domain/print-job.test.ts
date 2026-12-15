@@ -28,6 +28,7 @@ const job = (overrides: Partial<PrintJob> = {}): PrintJob => ({
   createdAt: at,
   completedAt: null,
   canceledAt: null,
+  batchId: null,
   version: 1,
   ...overrides,
 });

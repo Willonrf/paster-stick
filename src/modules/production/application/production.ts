@@ -83,6 +83,62 @@ export function makeProduction(deps: ProductionDeps) {
     });
   }
 
+  async function step(
+    manager: EntityManager,
+    actor: CurrentUser,
+    job: PrintJob,
+    siblings: PrintJob[],
+    to: Stage,
+  ) {
+    const at = clock();
+    const { job: moved, changes } = advance(job, to, {
+      actorId: actor.id,
+      at,
+    });
+    await save(
+      manager,
+      actor,
+      job,
+      moved,
+      changes,
+      "production.etapa_avancada",
+    );
+    const events: NewEvent[] = [];
+    if (to === "IMPRIMINDO") {
+      const payload: ImpressaoIniciadaV1 = {
+        printJobId: job.id,
+        orderId: job.orderId,
+        orderNumber: job.orderNumber,
+        actorId: actor.id,
+      };
+      events.push({
+        type: IMPRESSAO_INICIADA,
+        version: 1,
+        aggregateId: job.orderId,
+        payload,
+      });
+    }
+    if (to === "CONCLUIDO") {
+      const payload: ImpressaoConcluidaV1 = {
+        printJobId: job.id,
+        orderId: job.orderId,
+        orderNumber: job.orderNumber,
+        actorId: actor.id,
+        orderCompleted: siblings.every(
+          (j) => j.id === job.id || j.stage === "CONCLUIDO",
+        ),
+      };
+      events.push({
+        type: IMPRESSAO_CONCLUIDA,
+        version: 1,
+        aggregateId: job.orderId,
+        payload,
+      });
+    }
+    await deps.events.publish(manager, events);
+    return { ...moved, version: moved.version + 1 };
+  }
+
   return {
     async board(actor: CurrentUser, filters: BoardFilters) {
       authorize(actor, STAFF);
@@ -113,54 +169,31 @@ export function makeProduction(deps: ProductionDeps) {
       authorize(actor, STAFF);
       return write(async (manager) => {
         const { job, siblings } = await load(manager, input);
-        const at = clock();
-        const { job: moved, changes } = advance(job, input.to, {
-          actorId: actor.id,
-          at,
-        });
-        await save(
-          manager,
-          actor,
-          job,
-          moved,
-          changes,
-          "production.etapa_avancada",
-        );
-        const events: NewEvent[] = [];
-        if (input.to === "IMPRIMINDO") {
-          const payload: ImpressaoIniciadaV1 = {
-            printJobId: job.id,
-            orderId: job.orderId,
-            orderNumber: job.orderNumber,
-            actorId: actor.id,
-          };
-          events.push({
-            type: IMPRESSAO_INICIADA,
-            version: 1,
-            aggregateId: job.orderId,
-            payload,
-          });
+        if (job.batchId) {
+          throw new ProductionError(
+            "Este item está num lote de impressão: mova pelo lote.",
+          );
         }
-        if (input.to === "CONCLUIDO") {
-          const payload: ImpressaoConcluidaV1 = {
-            printJobId: job.id,
-            orderId: job.orderId,
-            orderNumber: job.orderNumber,
-            actorId: actor.id,
-            orderCompleted: siblings.every(
-              (j) => j.id === job.id || j.stage === "CONCLUIDO",
-            ),
-          };
-          events.push({
-            type: IMPRESSAO_CONCLUIDA,
-            version: 1,
-            aggregateId: job.orderId,
-            payload,
-          });
-        }
-        await deps.events.publish(manager, events);
-        return { ...moved, version: moved.version + 1 };
+        return step(manager, actor, job, siblings, input.to);
       });
+    },
+
+    /**
+     * Avança um item dentro da transação de quem chama (lote): trava o
+     * pedido, confere a etapa e publica os eventos. Sem checar a versão vista
+     * (quem move é o lote, com a versão dele).
+     */
+    async advanceInBatch(
+      manager: EntityManager,
+      actor: CurrentUser,
+      jobId: string,
+      to: Stage,
+    ) {
+      const job = await repository.find(manager, jobId);
+      if (!job) throw new ProductionError("Item não encontrado.");
+      const siblings = await repository.lockOrder(manager, job.orderId);
+      const locked = siblings.find((j) => j.id === jobId)!;
+      return step(manager, actor, locked, siblings, to);
     },
 
     /** FALHA com motivo: o item volta para a fila (reimpressão). */

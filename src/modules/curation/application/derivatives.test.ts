@@ -141,4 +141,17 @@ describe("derivados da arte", () => {
       expect.objectContaining({ cutKey: "derivados/s1/corte.svg" }),
     );
   });
+
+  it("arquivos de impressão para a produção: só arte aprovada com arquivo", async () => {
+    const { derivatives, event, artwork } = setup("PNG", "ENVIADA", "CONTORNO");
+    await derivatives.handlers()[0].handle(event, manager);
+    expect((await derivatives.printFiles([ID])).size).toBe(0); // em curadoria
+    artwork.status = "PUBLICADA";
+    const files = await derivatives.printFiles([ID, ID]);
+    expect(files.get(ID)).toEqual({
+      kind: "PNG",
+      key: "derivados/s1/impressao.png",
+      cutKey: "derivados/s1/corte.svg",
+    });
+  });
 });

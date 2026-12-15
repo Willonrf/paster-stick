@@ -23,6 +23,7 @@ const toJob = (row: PrintJobRow): PrintJob => ({
   createdAt: row.createdAt,
   completedAt: row.completedAt,
   canceledAt: row.canceledAt,
+  batchId: row.batchId,
   version: row.version,
 });
 
@@ -64,6 +65,7 @@ export const typeormPrintJobRepository: PrintJobRepository = {
         failureCount: job.failureCount,
         lastFailureReason: job.lastFailureReason,
         completedAt: job.completedAt,
+        batchId: job.batchId,
         version: () => "version + 1",
       })
       .where("id = :id AND version = :version", {
