@@ -11,14 +11,20 @@ import {
   isSimulated,
   lazyGateway,
 } from "./infra/gateway-from-env";
+import { recordAuditLog } from "@/modules/audit";
 import { typeormPaymentRepository } from "./infra/payment.repository";
+import { typeormPaymentSettingsRepository } from "./infra/payment-settings.repository";
+import type { InstallmentSettings } from "./domain/payment";
 import { handleWebhook } from "./infra/webhook";
 
 export { paymentSchemas } from "./infra/payment.schema";
 export { PaymentError } from "./domain/errors";
 export {
-  MAX_INSTALLMENTS,
+  INSTALLMENTS_LIMIT,
+  installmentsAllowed,
+  installmentsLabel,
   PAYMENT_STATUS_LABELS,
+  type InstallmentSettings,
   rejectionMessage,
   type Payment,
   type PaymentMethod,
@@ -39,9 +45,21 @@ const payments = makePayments({
   orders: ordersAdapter,
   repository: typeormPaymentRepository,
   events: outboxEventBus,
+  settings: typeormPaymentSettingsRepository,
+  // Embrulhada: os módulos se carregam em ciclo (registro de entidades)
+  recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
   read: async () => (await getDataSource()).manager,
   write: async (run) => (await getDataSource()).transaction(run),
 });
+
+/** Regra de parcelamento do cartão (/adm/pagamentos). */
+export const getInstallmentSettings = () => payments.installmentSettings();
+
+/** Só ADMIN: muda a regra de parcelamento, com auditoria. */
+export const updateInstallmentSettings = (
+  actor: CurrentUser,
+  next: InstallmentSettings,
+) => payments.updateInstallmentSettings(actor, next);
 
 /** Gera (ou reaproveita) o Pix do pedido do cliente. */
 export const payWithPix = (

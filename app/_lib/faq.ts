@@ -1,6 +1,8 @@
 /** Perguntas frequentes da página /ajuda (texto puro: vai também para o JSON-LD). */
 export function faqItems(
   leadTime: string,
+  /** "em até 3 vezes" ou "à vista", da regra do /adm/pagamentos. */
+  installments: string,
 ): { question: string; answer: string }[] {
   return [
     {
@@ -9,8 +11,7 @@ export function faqItems(
     },
     {
       question: "Quais formas de pagamento vocês aceitam?",
-      answer:
-        "Pix, aprovado na hora, e cartão de crédito em até 3 vezes ou débito. O pagamento é processado pelo Mercado Pago: os dados do cartão não passam pelo nosso site.",
+      answer: `Pix, aprovado na hora, e cartão de crédito ${installments} ou débito. O pagamento é processado pelo Mercado Pago: os dados do cartão não passam pelo nosso site.`,
     },
     {
       question: "O tamanho do adesivo é de qual lado?",

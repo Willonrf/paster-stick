@@ -10,7 +10,11 @@ import {
 } from "@/modules/catalog";
 import { getCurrentUser } from "@/modules/identity";
 import { getLastBuyerContact } from "@/modules/ordering";
-import { paymentMode } from "@/modules/payment";
+import {
+  getInstallmentSettings,
+  installmentsLabel,
+  paymentMode,
+} from "@/modules/payment";
 import { formatPostalCode } from "@/modules/shipping";
 import { formatCpf, formatPhone } from "@/shared/documents";
 import { formatBRL } from "@/shared/money";
@@ -30,12 +34,14 @@ const NEXT = "/checkout";
 /** Checkout em uma página: conta (criada aqui mesmo), entrega e pagamento. */
 export default async function CheckoutPage() {
   const user = await getCurrentUser(await headers());
-  const [cart, settings, savedPostalCode, lastBuyer] = await Promise.all([
-    cartOwner(user).then((owner) => getCart(owner)),
-    getCatalogSettings(),
-    lastPostalCode(),
-    user ? getLastBuyerContact(user) : null,
-  ]);
+  const [cart, settings, savedPostalCode, lastBuyer, installments] =
+    await Promise.all([
+      cartOwner(user).then((owner) => getCart(owner)),
+      getCatalogSettings(),
+      lastPostalCode(),
+      user ? getLastBuyerContact(user) : null,
+      getInstallmentSettings(),
+    ]);
   if (cart.items.length === 0) {
     return (
       <section className="stack narrow">
@@ -122,6 +128,7 @@ export default async function CheckoutPage() {
                 checkoutKey={randomUUID()}
                 antifraud={paymentMode() === "mercado_pago"}
                 recipient={user.name}
+                installments={installmentsLabel(installments)}
                 buyer={
                   lastBuyer && {
                     document: formatCpf(lastBuyer.document),

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/modules/identity";
 import {
-  MAX_INSTALLMENTS,
+  INSTALLMENTS_LIMIT,
   payWithCard,
   payWithPix,
   rejectionMessage,
@@ -72,7 +72,7 @@ const cardInput = z.object({
   payment_method_id: z.string().min(2).max(40),
   payment_type_id: z.enum(["credit_card", "debit_card"]).nullish(),
   issuer_id: z.union([z.string(), z.number()]).nullish(),
-  installments: z.coerce.number().int().min(1).max(MAX_INSTALLMENTS),
+  installments: z.coerce.number().int().min(1).max(INSTALLMENTS_LIMIT),
   payer: z.object({
     email: z.email(),
     identification: z

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getShowcase, type ProductSummary } from "@/modules/catalog";
+import { getInstallmentSettings } from "@/modules/payment";
 import { ArtistGrid } from "../_components/artist-card";
 import { JsonLd } from "../_components/json-ld";
 import { ProductGrid } from "../_components/product-card";
@@ -45,8 +46,17 @@ function Section({
 }
 
 export default async function StorePage() {
-  const [{ featured, newest, bestSellers, categories }, artists, company] =
-    await Promise.all([getShowcase(), listPartnerArtists(), getCompany()]);
+  const [
+    { featured, newest, bestSellers, categories },
+    artists,
+    company,
+    installments,
+  ] = await Promise.all([
+    getShowcase(),
+    listPartnerArtists(),
+    getCompany(),
+    getInstallmentSettings(),
+  ]);
   const empty = newest.length === 0;
   return (
     <div className="stack-lg">
@@ -111,7 +121,10 @@ export default async function StorePage() {
 
       <ul className="trust" aria-label="Por que comprar aqui">
         <li>
-          <strong>Pix na hora</strong> ou cartão em até 3x
+          <strong>Pix na hora</strong> ou cartão{" "}
+          {installments.maxInstallments > 1
+            ? `em até ${installments.maxInstallments}x`
+            : "à vista"}
         </li>
         <li>
           <strong>Entrega em todo o Brasil</strong> pelos Correios

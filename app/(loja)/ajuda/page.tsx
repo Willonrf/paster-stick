@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { formatLeadTime, getCatalogSettings } from "@/modules/catalog";
+import { getInstallmentSettings, installmentsLabel } from "@/modules/payment";
 import { JsonLd } from "../../_components/json-ld";
 import { faqItems } from "../../_lib/faq";
 
@@ -12,8 +13,14 @@ export const metadata: Metadata = {
 };
 
 export default async function HelpPage() {
-  const { productionDays } = await getCatalogSettings();
-  const faq = faqItems(formatLeadTime(productionDays));
+  const [{ productionDays }, installments] = await Promise.all([
+    getCatalogSettings(),
+    getInstallmentSettings(),
+  ]);
+  const faq = faqItems(
+    formatLeadTime(productionDays),
+    installmentsLabel(installments),
+  );
   return (
     <article className="stack-lg narrow">
       <JsonLd

@@ -66,4 +66,36 @@ export const PaymentSchema = new EntitySchema<PaymentRow>({
   indices: [{ name: "IDX_payments_order", columns: ["orderId", "createdAt"] }],
 });
 
-export const paymentSchemas = [PaymentSchema];
+export interface PaymentSettingsRow {
+  id: number;
+  maxInstallments: number;
+  minInstallmentCents: number | null;
+}
+
+/** Configuração do pagamento (uma linha só), editada no /adm/pagamentos. */
+export const PaymentSettingsSchema = new EntitySchema<PaymentSettingsRow>({
+  name: "PaymentSettings",
+  tableName: "payment_settings",
+  columns: {
+    id: { type: "smallint", primary: true },
+    maxInstallments: { type: "smallint", name: "max_installments" },
+    minInstallmentCents: {
+      type: "integer",
+      name: "min_installment_cents",
+      nullable: true,
+    },
+  },
+  checks: [
+    { name: "CHK_payment_settings_single_row", expression: `"id" = 1` },
+    {
+      name: "CHK_payment_settings_installments",
+      expression: `"max_installments" BETWEEN 1 AND 12`,
+    },
+    {
+      name: "CHK_payment_settings_min_installment",
+      expression: `"min_installment_cents" > 0`,
+    },
+  ],
+});
+
+export const paymentSchemas = [PaymentSchema, PaymentSettingsSchema];
