@@ -4,10 +4,10 @@ import { deniedDestination, safeNext } from "./access";
 describe("safeNext", () => {
   it.each([
     ["/adm/pedidos", "/adm/pedidos"],
-    ["https://golpe.com", "/clientzone/conta"],
-    ["//golpe.com", "/clientzone/conta"],
-    ["/\\golpe.com", "/clientzone/conta"],
-    [undefined, "/clientzone/conta"],
+    ["https://golpe.com", "/conta"],
+    ["//golpe.com", "/conta"],
+    ["/\\golpe.com", "/conta"],
+    [undefined, "/conta"],
   ])("%s → %s", (value, expected) => {
     expect(safeNext(value)).toBe(expected);
   });
@@ -19,7 +19,7 @@ describe("deniedDestination", () => {
       "/entrar?proximo=%2Fadm%3Fx%3D1",
     );
     expect(deniedDestination("two-factor", "/adm")).toBe(
-      "/clientzone/conta/seguranca?proximo=%2Fadm",
+      "/conta/seguranca?proximo=%2Fadm",
     );
     expect(deniedDestination("forbidden", "/adm")).toBe("/acesso-negado");
   });

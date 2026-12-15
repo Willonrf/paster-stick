@@ -79,6 +79,12 @@ export interface CatalogRepository {
   /** Grava o produto; variantes fora da lista ficam inativas (nunca são apagadas). */
   updateProduct(manager: EntityManager, product: Product): Promise<void>;
   categoryExists(manager: EntityManager, id: string): Promise<boolean>;
+  findCategory(manager: EntityManager, id: string): Promise<Category | null>;
+  updateCategoryPage(
+    manager: EntityManager,
+    id: string,
+    page: Pick<Category, "heading" | "description">,
+  ): Promise<void>;
   categorySlugTaken(manager: EntityManager, slug: string): Promise<boolean>;
   insertCategory(
     manager: EntityManager,
@@ -115,6 +121,12 @@ export interface CatalogRepository {
     manager: EntityManager,
     skus: readonly string[],
   ): Promise<PurchasableVariant[]>;
+  /** Produtos à venda com as variantes ativas (feed do Google Merchant). */
+  listPublishedDetails(manager: EntityManager): Promise<ProductDetailRow[]>;
+  /** Produtos à venda (endereço e última alteração), para o sitemap. */
+  sitemapProducts(
+    manager: EntityManager,
+  ): Promise<{ slug: string; updatedAt: Date }[]>;
   /** Artistas com produto à venda, publicação mais recente primeiro. */
   artistsInStore(
     manager: EntityManager,

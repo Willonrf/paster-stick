@@ -11,10 +11,8 @@ import {
 test("área logada exige login e volta para onde o cliente queria ir", async ({
   page,
 }) => {
-  await page.goto("/clientzone/conta/seguranca");
-  await expect(page).toHaveURL(
-    "/entrar?proximo=%2Fclientzone%2Fconta%2Fseguranca",
-  );
+  await page.goto("/conta/seguranca");
+  await expect(page).toHaveURL("/entrar?proximo=%2Fconta%2Fseguranca");
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
 });
 
@@ -37,7 +35,7 @@ test("cliente cria conta e não acessa as áreas de artista e da equipe", async 
   await page.getByRole("link", { name: "Ir para minha conta" }).click();
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL("/entrar");
-  await page.goto("/clientzone/conta");
+  await page.goto("/conta");
   await expect(page).toHaveURL(/\/entrar\?proximo=/);
 });
 
@@ -85,7 +83,7 @@ test("equipe precisa de 2FA para entrar no /adm", async ({ page }) => {
 
   // sem 2FA: vai para a ativação, com aviso
   await page.goto("/adm");
-  await expect(page).toHaveURL("/clientzone/conta/seguranca?proximo=%2Fadm");
+  await expect(page).toHaveURL("/conta/seguranca?proximo=%2Fadm");
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "precisam ativar a verificação em duas etapas",
   );

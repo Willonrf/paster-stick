@@ -21,14 +21,15 @@ const user = (roles: Role[], twoFactorEnabled = false): CurrentUser => ({
 
 describe("areaFromPath", () => {
   it.each([
-    ["/clientzone/conta", "conta"],
-    ["/clientzone/conta/pedidos/1", "conta"],
+    ["/conta", "conta"],
+    ["/conta/pedidos/1", "conta"],
     ["/creatorzone", "creatorzone"],
     ["/creatorzone/artes", "creatorzone"],
     ["/adm", "adm"],
     ["/adm/pedidos", "adm"],
     ["/clientzone", null],
-    ["/clientzone/produtos", null],
+    ["/conta-excluida", null],
+    ["/adesivos", null],
     ["/admin", null],
     ["/creatorzone-falso", null],
     ["/", null],

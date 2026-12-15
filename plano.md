@@ -27,7 +27,7 @@ A Paster Stick produz adesivos com impressão de alta qualidade. O MVP transform
 
 | Visão          | Path           | Público                     | Objetivo                                                                 |
 | -------------- | -------------- | --------------------------- | ------------------------------------------------------------------------ |
-| E-commerce     | `/clientzone`  | Clientes (fãs, compradores) | Comprar adesivos com o menor atrito possível e acompanhar pedidos        |
+| E-commerce     | `/` (raiz)     | Clientes (fãs, compradores) | Comprar adesivos com o menor atrito possível e acompanhar pedidos        |
 | Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes          |
 | Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas |
 
@@ -90,21 +90,21 @@ Itens que o briefing não define e que bloqueiam ou influenciam o desenvolviment
 
 ## 3. As três visões do sistema
 
-### 3.1 E-commerce: `/clientzone`
+### 3.1 E-commerce: `/` (rotas na raiz, D3)
 
 **Público (sem login)**
 
-- `/clientzone`: vitrine com destaques, novidades, mais vendidos e artistas em destaque.
-- `/clientzone/produtos`: listagem com filtros (categoria, material, artista, faixa de preço) e ordenação (relevância, mais vendidos, novidades, menor/maior preço).
-- `/clientzone/produtos/[slug]`: página do produto com variantes (tamanho, material), tabela de desconto por quantidade, prazo de produção e frete estimado por CEP.
-- `/clientzone/artistas` e `/clientzone/artistas/[slug]`: **Artistas Parceiros**, uma página por artista com bio, redes e produtos.
-- `/clientzone/carrinho`: carrinho persistido (cookie para anônimo, mesclado à conta no login).
+- `/`: vitrine com destaques, novidades, mais vendidos e artistas em destaque.
+- `/adesivos`: listagem com filtros (categoria, material, artista, faixa de preço) e ordenação (relevância, mais vendidos, novidades, menor/maior preço).
+- `/adesivos/[slug]`: página do produto com variantes (tamanho, material), tabela de desconto por quantidade, prazo de produção e frete estimado por CEP.
+- `/artistas` e `/artistas/[slug]`: **Artistas Parceiros**, uma página por artista com bio, redes e produtos.
+- `/carrinho`: carrinho persistido (cookie para anônimo, mesclado à conta no login).
 
 **Autenticado (cliente)**
 
-- `/clientzone/checkout`: endereço → frete → pagamento → confirmação, em uma única página com etapas.
-- `/clientzone/conta/pedidos` e `/clientzone/conta/pedidos/[id]`: histórico, linha do tempo de status, código de rastreio.
-- `/clientzone/conta/dados`, `/clientzone/conta/enderecos`, `/clientzone/conta/privacidade` (exportar/excluir dados, LGPD).
+- `/checkout`: endereço → frete → pagamento → confirmação, em uma única página com etapas.
+- `/conta/pedidos` e `/conta/pedidos/[id]`: histórico, linha do tempo de status, código de rastreio.
+- `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (exportar/excluir dados, LGPD).
 
 ### 3.2 Administrativa: `/adm`
 
@@ -121,7 +121,7 @@ Itens que o briefing não define e que bloqueiam ou influenciam o desenvolviment
 ### 3.3 Artistas: `/creatorzone`
 
 - **Onboarding**: cadastro, dados para repasse (CPF/CNPJ, chave Pix), aceite do termo de parceria.
-- **Perfil público**: bio, avatar, banner, redes sociais (alimenta `/clientzone/artistas/[slug]`).
+- **Perfil público**: bio, avatar, banner, redes sociais (alimenta `/artistas/[slug]`).
 - **Submissão de artes**: upload do arquivo (validação de formato, resolução e tamanho), título, descrição, tags, sugestão de categorias, aceite da licença.
 - **Minhas artes**: status de cada submissão, comentários da curadoria, reenvio após ajuste.
 - **Vendas e repasses**: unidades vendidas por produto, comissão acumulada, histórico de repasses.
@@ -202,7 +202,7 @@ RASCUNHO ──► ENVIADA ──► EM_REVISAO ──► APROVADA ──► PUB
 ### 4.6 Conta e identidade
 
 - Uma única tabela de usuários com **papéis**: `CLIENTE`, `ARTISTA`, `ADMIN`, `OPERADOR_PRODUCAO`. Um artista também pode comprar.
-- Acesso por área: `/clientzone/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (com permissões finas) e 2FA.
+- Acesso por área: `/conta/*` exige sessão; `/creatorzone/*` exige `ARTISTA` aprovado; `/adm/*` exige `ADMIN` ou `OPERADOR_PRODUCAO` (com permissões finas) e 2FA.
 
 ---
 
@@ -219,7 +219,7 @@ Nenhum módulo acessa tabelas de outro. Isso é o que permite, no futuro, extrai
 
 ```
 ┌──────────────────────── Next.js (App Router) ─────────────────────────┐
-│  app/clientzone      app/creatorzone        app/adm        app/api/*   │
+│  app/(loja)         app/creatorzone        app/adm        app/api/*   │
 │        │                    │                  │         (webhooks)    │
 │        ▼                    ▼                  ▼              │        │
 │  ┌──────────── camada de aplicação (Server Actions / casos de uso) ──┐ │
@@ -237,7 +237,7 @@ Nenhum módulo acessa tabelas de outro. Isso é o que permite, no futuro, extrai
 ```
 app/
   page.tsx                      # landing atual
-  clientzone/ ...               # vitrine, carrinho, checkout, conta
+  (loja)/ ...                   # vitrine, carrinho, checkout, conta
   creatorzone/ ...
   adm/ ...
   api/webhooks/payment/route.ts
@@ -264,7 +264,7 @@ tests/
 - **Arquitetura hexagonal (portas e adaptadores)** dentro de cada módulo: o domínio não conhece TypeORM, Next.js nem o gateway.
 - Fronteiras verificadas no lint (`no-restricted-imports` ou `eslint-plugin-boundaries`): `app/` só importa `modules/*/index.ts`; um módulo não importa o interior de outro.
 - Server Components para leitura; Server Actions para mutações; `"use client"` só em carrinho, formulários e quadro de produção.
-- O `proxy.ts` do Next.js (antigo middleware) protege `/clientzone/conta`, `/creatorzone` e `/adm` por papel; a checagem é **repetida** em cada caso de uso (defesa em profundidade).
+- O `proxy.ts` do Next.js (antigo middleware) protege `/conta`, `/creatorzone` e `/adm` por papel; a checagem é **repetida** em cada caso de uso (defesa em profundidade).
 
 ### 5.3 Integrações externas
 
@@ -492,7 +492,7 @@ Cobertura de testes é requisito do MVP. A estratégia segue a **pirâmide de te
 ### Fase 1: Compra ponta a ponta (3–4 semanas)
 
 - [ ] Catálogo (produtos, variantes, categorias) com cadastro pelo `/adm`
-- [ ] Vitrine, listagem com filtros, página de produto em `/clientzone`
+- [ ] Vitrine, listagem com filtros, página de produto na loja
 - [ ] Carrinho, cupom, desconto progressivo, cotação de frete
 - [ ] Checkout com criação de conta, Pix e cartão (sandbox), webhooks
 - [ ] Máquina de estados do pedido e área "Meus pedidos"
@@ -503,7 +503,7 @@ Cobertura de testes é requisito do MVP. A estratégia segue a **pirâmide de te
 - [ ] `/adm`: pedidos, faturamento (NF-e manual), quadro de produção, expedição, auditoria
 - [ ] `/creatorzone`: onboarding, perfil, submissão de artes
 - [ ] Curadoria no `/adm` e publicação de produtos de artistas
-- [ ] "Artistas Parceiros" em `/clientzone`
+- [ ] "Artistas Parceiros" na loja
 - [ ] Ledger de comissão e extrato do artista
 - [ ] Painel com indicadores básicos
 

@@ -206,7 +206,7 @@ describe("link mágico", () => {
       expect(
         await actions.requestMagicLink(new Headers(), {
           email,
-          callbackURL: "/clientzone/conta",
+          callbackURL: "/conta",
         }),
       ).toEqual({ ok: true, data: undefined });
     }

@@ -22,7 +22,7 @@ export const orderStatus = (page: Page) =>
 
 export async function addToCart(page: Page, quantity: string) {
   const product = await seedProduct(`Pastel Voador ${uniqueSuffix()}`);
-  await page.goto(`/clientzone/produtos/${product.slug}`);
+  await page.goto(`/adesivos/${product.slug}`);
   await page.getByLabel("Quantidade").fill(quantity);
   await page.getByRole("button", { name: "Adicionar ao carrinho" }).click();
   await expect(page.getByText("Adicionado ao carrinho.")).toBeVisible();
@@ -47,7 +47,7 @@ export async function fillAddress(page: Page) {
  */
 export async function buyWithPix(page: Page, name = "Cliente Teste") {
   await addToCart(page, "2");
-  await page.goto("/clientzone/checkout");
+  await page.goto("/checkout");
   const email = uniqueEmail("compra");
   await page.getByLabel("Nome").fill(name);
   await page.getByLabel("E-mail").fill(email);
@@ -57,7 +57,7 @@ export async function buyWithPix(page: Page, name = "Cliente Teste") {
   await fillAddress(page);
   await page.getByRole("button", { name: "Finalizar compra" }).click();
   // Cria o pedido e a cobrança Pix antes de redirecionar
-  await expect(page).toHaveURL(/\/clientzone\/conta\/pedidos\/[0-9a-f-]{36}$/, {
+  await expect(page).toHaveURL(/\/conta\/pedidos\/[0-9a-f-]{36}$/, {
     timeout: 15_000,
   });
   const heading = await page

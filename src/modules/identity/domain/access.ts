@@ -7,7 +7,7 @@ export type AccessDecision =
   { allowed: true } | { allowed: false; reason: AccessDenial };
 
 const AREA_PREFIXES: [string, Area][] = [
-  ["/clientzone/conta", "conta"],
+  ["/conta", "conta"],
   ["/creatorzone", "creatorzone"],
   ["/adm", "adm"],
 ];

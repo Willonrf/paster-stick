@@ -10,11 +10,13 @@ import {
   SIZES,
   FORMATS,
   SIZE_LABELS,
+  CATEGORY_DESCRIPTION_MAX,
   createCategory,
   createProduct,
   publishProduct,
   unpublishProduct,
   updateCatalogSettings,
+  updateCategoryPage,
   updateProduct,
   type ProductInput,
 } from "@/modules/catalog";
@@ -98,7 +100,7 @@ function parseProductForm(form: FormData): ProductInput | string {
 
 const revalidateCatalog = () => {
   revalidatePath("/adm/catalogo", "layout");
-  revalidatePath("/clientzone", "layout");
+  revalidatePath("/", "layout");
 };
 
 export async function saveProductAction(
@@ -170,6 +172,34 @@ export async function createCategoryAction(
   }
   revalidateCatalog();
   return { message: `Categoria "${input.data.name}" criada.` };
+}
+
+export async function updateCategoryPageAction(
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const actor = await currentAdmin();
+  const input = z
+    .object({
+      id: z.uuid(),
+      heading: z.string().max(80, "Título com até 80 caracteres."),
+      description: z
+        .string()
+        .max(
+          CATEGORY_DESCRIPTION_MAX,
+          `Introdução com até ${CATEGORY_DESCRIPTION_MAX} caracteres.`,
+        ),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!input.success) return { error: input.error.issues[0].message };
+  const { id, ...page } = input.data;
+  try {
+    await updateCategoryPage(actor, id, page);
+  } catch (error) {
+    return { error: failure(error) };
+  }
+  revalidateCatalog();
+  return { message: "Página da categoria salva." };
 }
 
 export async function updateSettingsAction(

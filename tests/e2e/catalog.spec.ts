@@ -48,7 +48,7 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   await expect(page.getByText("Produto criado como rascunho.")).toBeVisible();
 
   // rascunho não aparece na loja
-  const search = `/clientzone/produtos?busca=${encodeURIComponent(suffix)}`;
+  const search = `/adesivos?busca=${encodeURIComponent(suffix)}`;
   const editUrl = page.url();
   await page.goto(search);
   await expect(page.getByText("0 adesivos encontrados")).toBeVisible();
@@ -63,7 +63,7 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   ).toBeVisible();
 
   // vitrine: novidades, com selo calculado
-  await page.goto("/clientzone");
+  await page.goto("/");
   const newest = page.getByRole("list", { name: "Novidades" });
   const card = newest.getByRole("link", { name: new RegExp(name) });
   await expect(card).toBeVisible();
@@ -107,6 +107,46 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   );
   await expectNoSeriousA11yViolations(page);
 
+  // página da categoria, pelo breadcrumb do produto
+  await page
+    .getByRole("navigation", { name: "Navegação estrutural" })
+    .getByRole("link", { name: category })
+    .click();
+  await expect(page).toHaveURL(/\/categorias\/[a-z0-9-]+$/);
+  const categoryUrl = page.url();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    `Adesivos de ${category}`,
+  );
+  await expect(
+    page.getByRole("link", { name: new RegExp(name) }),
+  ).toBeVisible();
+
+  // título e introdução editados no /adm
+  await page.goto("/adm/catalogo/categorias");
+  await page
+    .getByRole("link", { name: `Editar página de ${category}` })
+    .click();
+  await expectNoSeriousA11yViolations(page);
+  await page
+    .getByLabel("Título (opcional)")
+    .fill(`Adesivos espaciais ${suffix}`);
+  await page
+    .getByLabel("Introdução")
+    .fill(
+      "Planetas, foguetes e gatos astronautas.\n\nArte de gente de verdade.",
+    );
+  await page.getByRole("button", { name: "Salvar página" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Página da categoria salva.",
+  );
+  await page.goto(categoryUrl);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    `Adesivos espaciais ${suffix}`,
+  );
+  await expect(page.getByText("Arte de gente de verdade.")).toBeVisible();
+  await expect(page).toHaveTitle(`Adesivos espaciais ${suffix} | Paster Stick`);
+  await expectNoSeriousA11yViolations(page);
+
   // despublicar tira da loja
   await page.goto(editUrl);
   await page.getByRole("button", { name: "Despublicar" }).click();
@@ -118,6 +158,8 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   ).toBeVisible();
   await page.goto(search);
   await expect(page.getByText("0 adesivos encontrados")).toBeVisible();
+  // categoria sem adesivo à venda sai da loja
+  expect((await page.goto(categoryUrl))?.status()).toBe(404);
 });
 
 test("catálogo do /adm é só do ADMIN", async ({ page }) => {
@@ -140,21 +182,23 @@ test("cliente não acessa o catálogo do /adm", async ({ page }) => {
 test("cabeçalho da loja: navegação e entrada para quem não tem conta", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.getByRole("link", { name: "Ver a loja" }).click();
-  await expect(page).toHaveURL("/clientzone");
+  await page.goto("/manifesto");
+  await page.getByRole("link", { name: "Loja", exact: true }).click();
+  await expect(page).toHaveURL("/");
   const nav = page.getByRole("navigation", { name: "Principal" });
   await expect(nav.getByRole("link", { name: "Loja" })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await nav.getByRole("link", { name: "Adesivos" }).click();
-  await expect(page.getByRole("heading", { name: "Adesivos" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Adesivos", exact: true }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Entrar" }).click();
-  await expect(page).toHaveURL("/entrar?proximo=%2Fclientzone");
+  await expect(page).toHaveURL("/entrar?proximo=%2F");
 });
 
-for (const path of ["/clientzone", "/clientzone/produtos"]) {
+for (const path of ["/", "/adesivos"]) {
   test(`${path} não tem violações sérias de acessibilidade`, async ({
     page,
   }) => {

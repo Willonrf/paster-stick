@@ -21,6 +21,7 @@ export type { ArtworkProductRow } from "./application/ports";
 export { CatalogError } from "./domain/errors";
 export { BADGE_LABELS, type Badge } from "./domain/badges";
 export type { Category } from "./domain/category";
+export { CATEGORY_DESCRIPTION_MAX, categoryHeading } from "./domain/category";
 export {
   PRODUCT_STATUS_LABELS,
   type Product,
@@ -110,6 +111,10 @@ export const listCategories = async () => queries.categories(await read());
 export const listStoreCategories = async () =>
   queries.storeCategories(await read());
 
+/** Categoria com produto à venda, pelo slug (página /categorias/[slug]); ou null. */
+export const getStoreCategory = async (slug: string) =>
+  queries.storeCategory(await read(), slug);
+
 export const getCatalogSettings = async () => queries.settings(await read());
 
 /** Variantes pelo SKU com preço atual e disponibilidade (carrinho, checkout). */
@@ -119,6 +124,14 @@ export const getVariantsBySku = async (skus: readonly string[]) =>
 /** Produtos à venda de um artista, com selos. */
 export const getArtistProducts = async (artistId: string) =>
   queries.byArtist(await read(), artistId);
+
+/** Produtos à venda com as variantes ativas (feed do Google Merchant Center). */
+export const listProductsForFeed = async () =>
+  queries.feedProducts(await read());
+
+/** Produtos à venda (slug e última alteração), para o sitemap. */
+export const listProductsForSitemap = async () =>
+  queries.sitemapProducts(await read());
 
 /** Artistas com produto à venda (mais recente primeiro) e a contagem. */
 export const listArtistsInStore = async () =>
@@ -157,6 +170,16 @@ export const unpublishProduct = (actor: CurrentUser, id: string) =>
 
 export const createCategory = (actor: CurrentUser, name: string) =>
   write((manager) => admin.createCategory(manager, actor, name));
+
+export const getCategoryForAdmin = async (actor: CurrentUser, id: string) =>
+  queries.category(await read(), actor, id);
+
+/** Título e introdução da página da categoria (ADMIN, auditado). */
+export const updateCategoryPage = (
+  actor: CurrentUser,
+  id: string,
+  input: { heading: string; description: string },
+) => write((manager) => admin.updateCategoryPage(manager, actor, id, input));
 
 export const updateCatalogSettings = (
   actor: CurrentUser,

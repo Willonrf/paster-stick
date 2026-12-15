@@ -175,6 +175,9 @@ main,
   margin-block: 1rem 2rem;
   opacity: 0.85;
 }
+.banner-link {
+  color: #fff;
+}
 
 .footer {
   background: var(--primary-dark);
@@ -721,6 +724,24 @@ details[open] summary {
 .shelf {
   display: grid;
   gap: 1rem;
+}
+.trust {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+.trust li {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--muted);
+}
+.trust strong {
+  display: block;
+  color: var(--text);
 }
 
 .product-grid {

@@ -13,7 +13,7 @@ export async function signUp(page: Page, name: string, email: string) {
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page).toHaveURL("/clientzone/conta");
+  await expect(page).toHaveURL("/conta");
 }
 
 export async function signIn(page: Page, email: string, next?: string) {

@@ -47,5 +47,5 @@ export async function closeAccountAction(
     }
     throw error;
   }
-  redirect("/clientzone/conta-excluida");
+  redirect("/conta-excluida");
 }

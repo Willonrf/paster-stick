@@ -21,6 +21,22 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // A loja saiu de /clientzone (D3): links antigos e indexados continuam valendo
+  async redirects() {
+    return [
+      { source: "/clientzone", destination: "/", permanent: true },
+      {
+        source: "/clientzone/produtos/:path*",
+        destination: "/adesivos/:path*",
+        permanent: true,
+      },
+      {
+        source: "/clientzone/:path*",
+        destination: "/:path*",
+        permanent: true,
+      },
+    ];
+  },
   poweredByHeader: false,
   experimental: {
     // Embute o CSS no HTML: evita uma requisição que bloqueia a renderização em redes lentas

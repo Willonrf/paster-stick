@@ -4,5 +4,5 @@ import { protectAreas } from "./app/_lib/proxy";
 export const proxy = protectAreas;
 
 export const config = {
-  matcher: ["/clientzone/conta/:path*", "/creatorzone/:path*", "/adm/:path*"],
+  matcher: ["/conta/:path*", "/creatorzone/:path*", "/adm/:path*"],
 };

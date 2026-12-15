@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { listCategories } from "@/modules/catalog";
 import { ActionForm } from "../../../_components/action-form";
 import { createCategoryAction } from "../../../_lib/catalog-actions";
@@ -40,7 +41,10 @@ export default async function CategoriesPage() {
               <thead>
                 <tr>
                   <th scope="col">Nome</th>
-                  <th scope="col">Endereço</th>
+                  <th scope="col">Endereço na loja</th>
+                  <th scope="col">
+                    <span className="visually-hidden">Ações</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -48,7 +52,13 @@ export default async function CategoriesPage() {
                   <tr key={c.id}>
                     <td>{c.name}</td>
                     <td>
-                      <code>?categoria={c.slug}</code>
+                      <code>/categorias/{c.slug}</code>
+                    </td>
+                    <td>
+                      <Link href={`/adm/catalogo/categorias/${c.id}`}>
+                        Editar página
+                        <span className="visually-hidden"> de {c.name}</span>
+                      </Link>
                     </td>
                   </tr>
                 ))}

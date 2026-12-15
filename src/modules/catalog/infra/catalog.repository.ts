@@ -1,3 +1,4 @@
+import type { EntityManager } from "typeorm";
 import type { StickerFormat } from "@/shared/sticker-format";
 import type {
   AdminProductRow,
@@ -15,6 +16,7 @@ import {
   CategorySchema,
   ProductSchema,
   VariantSchema,
+  type CategoryRow,
 } from "./catalog.schema";
 
 interface SummarySqlRow {
@@ -78,6 +80,55 @@ const ORDER_BY: Record<Sort, (rank: () => string) => string> = {
 /** Escapa curingas do ILIKE para a busca por texto livre. */
 const likePattern = (text: string) =>
   `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+const toCategory = (row: CategoryRow): Category => ({
+  id: row.id,
+  name: row.name,
+  slug: row.slug,
+  heading: row.heading,
+  description: row.description,
+});
+
+/** Produtos publicados com as variantes ativas (página do produto, feed). */
+async function publishedDetails(
+  manager: EntityManager,
+  where: string,
+  params: unknown[],
+  tail = "",
+): Promise<ProductDetailRow[]> {
+  const rows: (SummarySqlRow & {
+    description: string;
+    format: StickerFormat;
+    category_slug: string | null;
+  })[] = await manager.query(
+    `SELECT * FROM (
+       SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.artist_id, p.description, p.format,
+         c.name AS category_name, c.slug AS category_slug,
+         MIN(v.price_cents)::int AS price_from
+       FROM products p
+       JOIN product_variants v ON v.product_id = p.id AND v.active
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE ${where} AND p.status = 'PUBLICADO'
+       GROUP BY p.id, c.name, c.slug) s ${tail}`,
+    params,
+  );
+  if (rows.length === 0) return [];
+  const variants: (VariantSqlRow & { product_id: string })[] =
+    await manager.query(
+      `SELECT product_id, ${VARIANT_COLUMNS} FROM product_variants
+       WHERE product_id = ANY($1) AND active`,
+      [rows.map((r) => r.id)],
+    );
+  return rows.map((row) => ({
+    ...toSummary(row),
+    description: row.description,
+    format: row.format,
+    categorySlug: row.category_slug,
+    variants: sortVariants(
+      variants.filter((v) => v.product_id === row.id).map(toVariant),
+    ),
+  }));
+}
 
 export const typeormCatalogRepository: CatalogRepository = {
   async findProduct(manager, id) {
@@ -147,6 +198,15 @@ export const typeormCatalogRepository: CatalogRepository = {
   categorySlugTaken: (manager, slug) =>
     manager.existsBy(CategorySchema, { slug }),
 
+  async findCategory(manager, id) {
+    const row = await manager.findOneBy(CategorySchema, { id });
+    return row ? toCategory(row) : null;
+  },
+
+  async updateCategoryPage(manager, id, page) {
+    await manager.update(CategorySchema, { id }, page);
+  },
+
   async insertCategory(manager, category) {
     const { identifiers } = await manager.insert(CategorySchema, category);
     return { id: identifiers[0].id as string, ...category };
@@ -168,13 +228,14 @@ export const typeormCatalogRepository: CatalogRepository = {
   listCategories: (manager, options): Promise<Category[]> =>
     manager.query(
       options?.inStore
-        ? `SELECT c.id, c.name, c.slug FROM categories c
+        ? `SELECT c.id, c.name, c.slug, c.heading, c.description FROM categories c
            WHERE EXISTS (
              SELECT 1 FROM products p
              JOIN product_variants v ON v.product_id = p.id AND v.active
              WHERE p.category_id = c.id AND p.status = 'PUBLICADO')
            ORDER BY c.name ASC`
-        : `SELECT id, name, slug FROM categories ORDER BY name ASC`,
+        : `SELECT id, name, slug, heading, description FROM categories
+           ORDER BY name ASC`,
     ),
 
   async listPublished(manager, { featured, ids, artistId, limit }) {
@@ -241,35 +302,27 @@ export const typeormCatalogRepository: CatalogRepository = {
   },
 
   async findPublishedBySlug(manager, slug): Promise<ProductDetailRow | null> {
-    const [row]: (SummarySqlRow & {
-      description: string;
-      format: StickerFormat;
-      category_slug: string | null;
-    })[] = await manager.query(
-      `SELECT * FROM (
-         SELECT p.id, p.slug, p.name, p.image_url, p.published_at, p.artist_id, p.description, p.format,
-           c.name AS category_name, c.slug AS category_slug,
-           MIN(v.price_cents)::int AS price_from
-         FROM products p
-         JOIN product_variants v ON v.product_id = p.id AND v.active
-         LEFT JOIN categories c ON c.id = p.category_id
-         WHERE p.slug = $1 AND p.status = 'PUBLICADO'
-         GROUP BY p.id, c.name, c.slug) s`,
-      [slug],
+    const [product] = await publishedDetails(manager, "p.slug = $1", [slug]);
+    return product ?? null;
+  },
+
+  listPublishedDetails: (manager) =>
+    publishedDetails(
+      manager,
+      "TRUE",
+      [],
+      "ORDER BY published_at DESC LIMIT 5000",
+    ),
+
+  async sitemapProducts(manager) {
+    const rows: { slug: string; updated_at: Date }[] = await manager.query(
+      `SELECT p.slug, p.updated_at FROM products p
+         WHERE p.status = 'PUBLICADO'
+           AND EXISTS (SELECT 1 FROM product_variants v
+                       WHERE v.product_id = p.id AND v.active)
+         ORDER BY p.published_at DESC`,
     );
-    if (!row) return null;
-    const variants: VariantSqlRow[] = await manager.query(
-      `SELECT ${VARIANT_COLUMNS} FROM product_variants
-       WHERE product_id = $1 AND active`,
-      [row.id],
-    );
-    return {
-      ...toSummary(row),
-      description: row.description,
-      format: row.format,
-      categorySlug: row.category_slug,
-      variants: sortVariants(variants.map(toVariant)),
-    };
+    return rows.map((r) => ({ slug: r.slug, updatedAt: r.updated_at }));
   },
 
   async artistsInStore(manager) {

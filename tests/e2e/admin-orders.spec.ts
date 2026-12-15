@@ -176,7 +176,7 @@ test("equipe leva o pedido pago da nota fiscal à entrega", async ({
     );
 
   // Expedição: etiqueta (simulada no E2E), rastreio e entrega
-  await staff.goto(order.path.replace("/clientzone/conta", "/adm"));
+  await staff.goto(order.path.replace("/conta", "/adm"));
   await expect(staff.locator(".status")).toHaveText("Pronto para envio");
   await staff.getByLabel("CPF do destinatário").fill("111.111.111-11");
   await staff.getByRole("button", { name: "Comprar etiqueta" }).click();

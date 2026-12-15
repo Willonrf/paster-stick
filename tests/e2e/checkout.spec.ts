@@ -14,7 +14,7 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   page,
 }) => {
   const product = await addToCart(page, "2");
-  await page.goto("/clientzone/carrinho");
+  await page.goto("/carrinho");
   await page.getByRole("link", { name: "Finalizar compra" }).click();
   await expect(
     page.getByRole("heading", { name: "Finalizar compra" }),
@@ -26,7 +26,7 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta e continuar" }).click();
-  await expect(page).toHaveURL("/clientzone/checkout");
+  await expect(page).toHaveURL("/checkout");
   await expect(page.getByText("Comprando como Rita Compradora")).toBeVisible();
   const summary = page.getByRole("complementary", { name: "Resumo do pedido" });
   await expect(summary).toContainText(`2 × ${product.name}`);
@@ -37,7 +37,7 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   const total = await summary.locator(".summary-total dd").textContent();
   await page.getByRole("button", { name: "Finalizar compra" }).click();
 
-  await expect(page).toHaveURL(/\/clientzone\/conta\/pedidos\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/conta\/pedidos\/[0-9a-f-]{36}$/);
   const orderUrl = new URL(page.url()).pathname;
   await expect(
     page.getByRole("heading", { name: /^Pedido #\d+$/ }),
@@ -77,7 +77,7 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
       .getByRole("navigation", { name: "Principal" })
       .getByRole("link", { name: "Carrinho", exact: true }),
   ).toBeVisible();
-  await page.goto("/clientzone/conta/pedidos");
+  await page.goto("/conta/pedidos");
   await expect(
     page.getByRole("row", { name: /Pagamento confirmado/ }),
   ).toContainText(total!);
@@ -96,11 +96,11 @@ test("cartão de crédito recusado explica o motivo e o débito aprova", async (
 }) => {
   await signUp(page, "Caio Cartão", uniqueEmail("cartao"));
   await addToCart(page, "1");
-  await page.goto("/clientzone/checkout");
+  await page.goto("/checkout");
   await fillAddress(page);
   await page.getByRole("radio", { name: /Cartão de crédito/ }).check();
   await page.getByRole("button", { name: "Finalizar compra" }).click();
-  await expect(page).toHaveURL(/\/clientzone\/conta\/pedidos\//);
+  await expect(page).toHaveURL(/\/conta\/pedidos\//);
 
   await page.getByLabel("Cartão de teste").selectOption("simulado-recusado");
   await page.getByRole("button", { name: "Pagar com cartão de teste" }).click();

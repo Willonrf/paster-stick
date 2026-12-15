@@ -94,7 +94,7 @@ export async function grantRolesByEmail(email: string, add: Role[]) {
   });
 }
 
-// ---------- LGPD (/clientzone/conta/privacidade) ----------
+// ---------- LGPD (/conta/privacidade) ----------
 
 /** Dados da própria conta, para a exportação (sem senha nem segredo do 2FA). */
 export async function getMyAccountData(actor: CurrentUser) {

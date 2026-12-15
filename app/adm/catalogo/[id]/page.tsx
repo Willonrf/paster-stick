@@ -47,7 +47,7 @@ export default async function EditProductPage({
           </p>
         </div>
         {published && (
-          <Link href={`/clientzone/produtos/${product.slug}`}>Ver na loja</Link>
+          <Link href={`/adesivos/${product.slug}`}>Ver na loja</Link>
         )}
       </div>
       {created && (

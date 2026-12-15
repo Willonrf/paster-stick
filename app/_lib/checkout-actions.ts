@@ -40,7 +40,7 @@ export async function checkoutPostalCodeAction(
     lookupAddress(cep),
   ]);
   await Promise.all([rememberCart(cartId), rememberPostalCode(cep)]);
-  revalidatePath("/clientzone/checkout");
+  revalidatePath("/checkout");
   return { address };
 }
 
@@ -112,8 +112,6 @@ export async function placeOrderAction(
       log.error({ error, orderId }, "Falha ao gerar o Pix do pedido");
     });
   }
-  revalidatePath("/clientzone", "layout");
-  redirect(
-    `/clientzone/conta/pedidos/${orderId}${pixFailed ? "?pix=erro" : ""}`,
-  );
+  revalidatePath("/", "layout");
+  redirect(`/conta/pedidos/${orderId}${pixFailed ? "?pix=erro" : ""}`);
 }

@@ -91,9 +91,7 @@ export default async function MyArtworkPage({
           {product?.status === "PUBLICADO" && (
             <p className="alert" role="status">
               Sua arte está à venda.{" "}
-              <Link href={`/clientzone/produtos/${product.slug}`}>
-                Ver na loja
-              </Link>
+              <Link href={`/adesivos/${product.slug}`}>Ver na loja</Link>
             </p>
           )}
           {artwork.description && <p>{artwork.description}</p>}

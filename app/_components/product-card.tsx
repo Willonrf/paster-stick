@@ -26,11 +26,14 @@ export function ProductArt({
   imageUrl,
   priority = false,
   size = 480,
+  artistName,
 }: {
   name: string;
   imageUrl: string | null;
   priority?: boolean;
   size?: number;
+  /** Entra no texto alternativo ("Adesivo X, arte de Y"). */
+  artistName?: string;
 }) {
   if (!imageUrl) {
     return (
@@ -44,7 +47,11 @@ export function ProductArt({
       {/* URL externa definida no /adm: sem otimização até o FileStorage (Sprint 6) */}
       <Image
         src={imageUrl}
-        alt={`Adesivo ${name}`}
+        alt={
+          artistName
+            ? `Adesivo ${name}, arte de ${artistName}`
+            : `Adesivo ${name}`
+        }
         width={size}
         height={size}
         unoptimized
@@ -67,7 +74,7 @@ export function ProductCard({
   const Heading = `h${headingLevel}` as const;
   return (
     <article className="product-card">
-      <Link href={`/clientzone/produtos/${product.slug}`}>
+      <Link href={`/adesivos/${product.slug}`}>
         <ProductArt
           name={product.name}
           imageUrl={product.imageUrl}

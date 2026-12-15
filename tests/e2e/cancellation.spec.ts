@@ -50,7 +50,7 @@ test("equipe cancela o pedido com motivo; o pagamento é reembolsado", async ({
 
   const staff = page;
   await signUpStaff(staff, "Ari Atendimento", ["OPERADOR_PRODUCAO"]);
-  await staff.goto(order.path.replace("/clientzone/conta", "/adm"));
+  await staff.goto(order.path.replace("/conta", "/adm"));
   const payments = staff.getByRole("region", { name: "Pagamentos" });
   await expect(payments).toContainText("Pix");
   await expect(payments).toContainText("Aprovado");

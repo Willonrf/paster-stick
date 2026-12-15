@@ -9,11 +9,15 @@ import {
   createCategory,
   createProduct,
   getCatalogSettings,
+  getCategoryForAdmin,
+  getStoreCategory,
   getProduct,
   getProductForAdmin,
   getVariantsBySku,
   getShowcase,
   listCategories,
+  listProductsForFeed,
+  listProductsForSitemap,
   listStoreCategories,
   listProductsForAdmin,
   parseSearchParams,
@@ -21,6 +25,7 @@ import {
   searchProducts,
   unpublishProduct,
   updateCatalogSettings,
+  updateCategoryPage,
   updateProduct,
 } from ".";
 
@@ -92,8 +97,47 @@ describe("API pública de catalog", () => {
       expect.objectContaining({ format: "RETANGULAR_RETRATO", size: "8x8" }),
     ]);
 
+    expect(await listProductsForSitemap()).toEqual([
+      { slug: "pizza-sorridente", updatedAt: expect.any(Date) },
+    ]);
+
+    expect(await listProductsForFeed()).toEqual([
+      expect.objectContaining({
+        slug: "pizza-sorridente",
+        categoryName: "Comidas",
+        variants: [
+          expect.objectContaining({ sku: "PS-PIZZA-SORRIDENTE-8x8-VB" }),
+        ],
+      }),
+    ]);
+
+    // página da categoria: título e introdução editados no /adm
+    expect(await getStoreCategory("comidas")).toMatchObject({
+      heading: null,
+      description: "",
+    });
+    await updateCategoryPage(admin, category.id, {
+      heading: " Adesivos de comida ",
+      description: "Pizza, café e sushi.",
+    });
+    expect(await getStoreCategory("comidas")).toMatchObject({
+      heading: "Adesivos de comida",
+      description: "Pizza, café e sushi.",
+    });
+    expect((await getCategoryForAdmin(admin, category.id))?.name).toBe(
+      "Comidas",
+    );
+    await expect(
+      updateCategoryPage(admin, crypto.randomUUID(), {
+        heading: "",
+        description: "",
+      }),
+    ).rejects.toThrow("Categoria não encontrada.");
+
     await unpublishProduct(admin, id);
     expect(await getProduct("pizza-sorridente")).toBeNull();
+    expect(await listProductsForSitemap()).toEqual([]);
+    expect(await getStoreCategory("comidas")).toBeNull();
 
     await updateCatalogSettings(admin, {
       productionDays: 7,
