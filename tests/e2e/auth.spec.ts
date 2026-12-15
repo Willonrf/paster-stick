@@ -46,15 +46,21 @@ test("senha errada mostra o erro e, repetida, bloqueia a conta", async ({
   const email = uniqueEmail("senha-errada");
   await page.goto("/entrar");
   const alert = page.getByRole("main").getByRole("alert");
+  const password = page.getByLabel("Senha");
+  const submit = page.getByRole("button", { name: "Entrar", exact: true });
   for (let attempt = 1; attempt <= 5; attempt++) {
     await page.getByLabel("E-mail", { exact: true }).fill(email);
-    await page.getByLabel("Senha").fill(`senha-errada-${attempt}00`);
+    await password.fill(`senha-errada-${attempt}00`);
     // Espera a resposta da Server Action: o alerta repete o mesmo texto
     await Promise.all([
       page.waitForResponse((r) => r.request().method() === "POST"),
-      page.getByRole("button", { name: "Entrar", exact: true }).click(),
+      submit.click(),
     ]);
     await expect(alert).toHaveText("E-mail ou senha incorretos.");
+    // O React limpa o formulário ao fim da action: preencher antes disso
+    // perde o que foi digitado e o próximo clique não envia nada
+    await expect(password).toHaveValue("");
+    await expect(submit).toBeEnabled();
   }
   await page.getByLabel("E-mail", { exact: true }).fill(email);
   await page.getByLabel("Senha").fill("senha-errada-600");
