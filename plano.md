@@ -1,315 +1,321 @@
-# Plano: observabilidade em produção
+# Plano de evolução pós-MVP
 
-> Documento vivo. Versão 0.2 (15/12/2026): decisões O1, O2, O3 e O6 tomadas (Vercel Hobby, Better Stack, alertas por e-mail e Discord, `pasterstick.com.br`).
+> Documento vivo. Versão 0.1 (15/12/2026). O MVP está no ar em https://pasterstick.com.br (Vercel Hobby, worker no Render Free, Supabase, R2). Este plano junta o que vem depois: **segurança primeiro**, depois a observabilidade, o que falta de e-commerce para o cliente, a usabilidade medida e a resiliência da arquitetura, em sprints ordenadas. As regras que guiam o código ficam no `AGENTS.md`, que prevalece em caso de conflito.
 >
-> Versão 0.1 (15/12/2026). Plano da fase seguinte ao MVP. O MVP já está no ar: site na Vercel (Hobby), worker no Render (plano gratuito), banco no Supabase, arquivos no R2 e domínio próprio (`pasterstick.com.br`). As regras que guiam o código continuam no `AGENTS.md`, que prevalece em caso de conflito. O plano do MVP (justificativas, modelo relacional e referências) foi movido para [`docs/plano-mvp.md`](docs/plano-mvp.md).
+> Detalhe das trilhas: observabilidade em [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md); plano do MVP (modelo relacional e referências da fase anterior) em [`docs/plano-mvp.md`](docs/plano-mvp.md).
 
 ## Sumário
 
-1. [Objetivo](#1-objetivo)
-2. [O que já existe](#2-o-que-já-existe)
-3. [Lacunas](#3-lacunas)
+1. [Princípios](#1-princípios)
+2. [Diagnóstico do estado atual](#2-diagnóstico-do-estado-atual)
+3. [Comparação com o mercado](#3-comparação-com-o-mercado)
 4. [Decisões](#4-decisões)
-5. [Metas de serviço (SLOs)](#5-metas-de-serviço-slos)
-6. [Arquitetura alvo](#6-arquitetura-alvo)
-7. [Etapas](#7-etapas)
-8. [Alertas](#8-alertas)
-9. [Privacidade e LGPD](#9-privacidade-e-lgpd)
-10. [Custos](#10-custos)
-11. [Definição de Pronto da fase](#11-definição-de-pronto-da-fase)
+5. [Sprints](#5-sprints)
+6. [Trilha S: segurança](#6-trilha-s-segurança)
+7. [Trilha OB: observabilidade](#7-trilha-ob-observabilidade)
+8. [Trilha L: loja e relacionamento com o cliente](#8-trilha-l-loja-e-relacionamento-com-o-cliente)
+9. [Trilha U: usabilidade medida](#9-trilha-u-usabilidade-medida)
+10. [Trilha A: arquitetura, resiliência e escala](#10-trilha-a-arquitetura-resiliência-e-escala)
+11. [O que não fazer agora](#11-o-que-não-fazer-agora)
+12. [Referências](#12-referências)
 
 ---
 
-## 1. Objetivo
+## 1. Princípios
 
-Hoje, se algo quebra em produção, é provável que a gente só descubra por um cliente reclamando. A meta desta fase é **descobrir antes do cliente** e conseguir **explicar o que aconteceu** em poucos minutos, sem acesso ao servidor (o plano gratuito do Render não tem shell e a Vercel guarda pouco log).
+- **Segurança antes de funcionalidade.** É um e-commerce: guarda CPF, endereço e pedidos, e movimenta dinheiro (Pix, cartão, repasse a artistas). Nenhuma funcionalidade nova passa na frente de uma falha de segurança conhecida.
+- **Medir antes de otimizar.** Mudança de UX e de conversão só depois de existir a medida (funil, Web Vitals de campo, teste com usuários). Sem dado, a mudança é opinião.
+- **Obrigação legal é requisito, não melhoria.** O Decreto 7.962/2013 e o CDC (atendimento eletrônico, termos do contrato, arrependimento) entram na frente das funcionalidades de conversão.
+- **O tamanho certo.** A arquitetura já está acima da média para uma loja deste porte. A próxima camada é aguentar falhas nas bordas e operar bem, não adicionar padrões (ver [O que não fazer agora](#11-o-que-não-fazer-agora)).
+- **Toda sprint fecha pela Definição de Pronto do `AGENTS.md`**: testes, CI verde, autorização testada, documento da área atualizado e medição das telas.
 
-A observabilidade precisa responder, a qualquer momento, a estas perguntas:
+## 2. Diagnóstico do estado atual
 
-| #   | Pergunta                                                                   | Hoje                                        |
-| --- | -------------------------------------------------------------------------- | ------------------------------------------- |
-| P1  | A loja está no ar e rápida para o cliente?                                 | Só medindo à mão (Lighthouse, DevTools)     |
-| P2  | O cliente consegue pagar? O Pix pago virou PAGO?                           | Só abrindo o pedido no `/adm`               |
-| P3  | O worker está vivo e a fila anda?                                          | Log a cada minuto, retido por poucos dias   |
-| P4  | Algum evento parou na dead letter?                                         | Só entrando em `/adm/fila`                  |
-| P5  | Os e-mails estão saindo e chegando?                                        | Não sabemos se chegam (bounce, spam)        |
-| P6  | Que erro o cliente viu, em que tela, depois de qual deploy?                | Sentry sem versão e com stack minificada    |
-| P7  | O que aconteceu com o pedido #1042 entre o checkout e o envio?             | Histórico no banco; log espalhado e efêmero |
-| P8  | Algum pedido está parado além do prazo (N9)?                               | Ninguém avisa                               |
-| P9  | As integrações (Mercado Pago, Melhor Envio, Resend, R2) estão respondendo? | Só pelo erro quando o cliente usa           |
+Verificado em 15/12/2026 no repositório e no GitHub.
 
-Princípios:
+### 2.1 Segurança
 
-- **Alerta acionável ou nenhum alerta.** Cada alerta tem dono, limiar e um roteiro do que fazer (`docs/operacao.md`). Alerta que ninguém resolve vira ruído e passa a ser ignorado.
-- **Sem dado pessoal na telemetria.** As regras de redação de log e de Sentry que já existem continuam valendo (ver [Privacidade](#9-privacidade-e-lgpd)).
-- **Custo zero enquanto der.** Usar os planos gratuitos e o que já está no projeto (pino, Sentry, outbox) antes de qualquer dependência nova. Cada dependência nova é justificada no PR, como manda o `AGENTS.md`.
-- **Sem peso na vitrine.** Nada de SDK novo no carregamento da loja. A meta do Lighthouse (≥ 90) continua valendo.
+| #   | Achado                                                                                                                                                                                                                                                             | Risco | Sprint |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------ |
+| D1  | O repositório é **público** e está com _secret scanning_, _push protection_ e Dependabot **desligados** (API do GitHub). A busca no histórico por padrões de credencial (Mercado Pago, Resend, chaves privadas, URL do Supabase com senha, `.env`) não achou nada. | Alto  | 1      |
+| D2  | As regras diziam "`npm audit` e Dependabot no CI", mas **não há** passo de `npm audit` no `ci.yml` nem `.github/dependabot.yml`. Este é o audit que ficou para trás.                                                                                               | Alto  | 1      |
+| D3  | `npm audit`: 6 vulnerabilidades moderadas, **todas em dependências de desenvolvimento** (`testcontainers` → `archiver` → `glob`/`minimatch`); `npm audit --omit=dev` dá 0.                                                                                         | Baixo | 1      |
+| D4  | Não há análise estática de segurança (CodeQL é gratuito em repositório público) nem `SECURITY.md` com o canal para relatar vulnerabilidade.                                                                                                                        | Médio | 1      |
+| D5  | O `/metrics` do worker é público (volume da fila e da dead letter).                                                                                                                                                                                                | Baixo | 2      |
+| D6  | **O cadastro não verifica o e-mail.** É possível criar conta com o e-mail de outra pessoa, e ela passa a receber os e-mails transacionais.                                                                                                                         | Médio | 2      |
+| D7  | **Não existe "esqueci a senha".** O cliente tem o link mágico, mas a equipe não tem (2FA), então uma senha perdida só se resolve com outro ADMIN ou no banco.                                                                                                      | Médio | 2      |
+| D8  | A CSP libera script inline (aceito e documentado, por causa das páginas estáticas do Next.js). Avaliar o _nonce_ nas páginas dinâmicas sensíveis (checkout, conta, `/adm`) sem custar a vitrine estática.                                                          | Médio | 2      |
+| D9  | Não há backup próprio do banco nem restauração testada. Pedidos, extrato e NF-e são obrigação fiscal.                                                                                                                                                              | Alto  | 2      |
+| D10 | Não há modelo de ameaças escrito nem revisão sistemática contra um padrão (OWASP ASVS). O ZAP do CI é só a varredura passiva (baseline).                                                                                                                           | Médio | 2      |
+| D11 | Não há roteiro de rotação de segredos (`DATA_ENCRYPTION_KEY` não pode ser trocada sem recifrar; as outras podem).                                                                                                                                                  | Médio | 2      |
 
-## 2. O que já existe
+### 2.2 Loja e cliente
 
-| Peça                 | Onde                                        | O que faz                                                                                                            |
-| -------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Logs estruturados    | `src/shared/log.ts` (pino)                  | JSON por linha, `service` (`web`/`worker`), `env`, `module`; redação de senha, token, e-mail, documento, Pix         |
-| Erros de requisição  | `instrumentation.ts` (`onRequestError`)     | Log + Sentry para render, Server Action e rota                                                                       |
-| Sentry               | servidor, navegador (import tardio), worker | Só erros, `tracesSampleRate: 0`, ativo só com DSN                                                                    |
-| Métricas da fila     | `src/shared/events/metrics.ts`              | Prontos, em retry, dead letter, idade do mais antigo, processados na última hora; log a cada minuto e `GET /metrics` |
-| Health do worker     | `worker/index.ts`                           | `GET /health` sempre 200 (usado pelo Render e pelo keepalive)                                                        |
-| Keepalive            | `.github/workflows/keepalive-worker.yml`    | Chama o `/health` a cada 10 min para o Render gratuito não hibernar                                                  |
-| Checagem do ambiente | `src/shared/env-check.ts`                   | Variáveis obrigatórias na partida do worker e no `npm run env:check`                                                 |
-| Dados de operação    | `/adm`, `/adm/fila`, `/adm/auditoria`       | Painel de vendas, dead letter, auditoria imutável                                                                    |
+| #   | Achado                                                                                                                                                                                                                              | Sprint |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| D12 | **Não há avaliação de produto** nem comentário de cliente. A vitrine não tem prova social além dos selos calculados.                                                                                                                | 6      |
+| D13 | **O atendimento é só um `mailto:` no rodapé**: sem formulário, protocolo, prazo nem registro. O Decreto 7.962/2013 (art. 4º, V e parágrafo único) exige atendimento eletrônico eficaz e resposta em até 5 dias.                     | 4      |
+| D14 | `/conta/dados` e `/conta/enderecos` aparecem nas regras, mas **não existem**: o cliente não edita nome e e-mail nem guarda endereços (o checkout repete tudo a cada compra, menos o CPF e o celular).                               | 4      |
+| D15 | Não há página de **termos de uso e condições de venda**. Há trocas, privacidade e cookies, mas o decreto pede o contrato acessível antes da compra.                                                                                 | 4      |
+| D16 | Falta o que os grandes players já ensinaram ao cliente a esperar: perguntas e respostas no produto, favoritos, "comprar de novo", rastreio com link direto.                                                                         | 7      |
+| D17 | Não há **funil medido** (produto visto → carrinho → checkout → pago). Sem ele, não dá para saber onde o cliente desiste nem se uma mudança ajudou.                                                                                  | 5      |
+| D18 | A usabilidade só foi verificada por máquina (axe e Lighthouse). O axe acha cerca de metade dos problemas de acessibilidade (Deque, 2021). Não há teste com pessoas nem nota SUS. Falta o link "pular para o conteúdo" (WCAG 2.4.1). | 8      |
 
-## 3. Lacunas
+### 2.3 Arquitetura e operação
 
-1. **Logs somem rápido e ficam separados.** Na Vercel, o log de runtime fica guardado por 1 hora no Hobby e 1 dia no Pro, e o log drain é só para o Pro. No Render, a retenção depende do plano do workspace (7 dias no Hobby). Não dá para buscar um pedido nos logs do site e do worker ao mesmo tempo.
-2. **Ninguém é avisado.** Dead letter, worker parado, site fora do ar e webhook recusado não geram alerta. O keepalive não é monitoramento: o cron do GitHub Actions atrasa ou pula execuções, e uma falha só aparece como workflow vermelho.
-3. **O `/health` mente.** Ele responde 200 mesmo com o banco fora ou com o loop da fila travado, então nem o Render nem o keepalive percebem um worker zumbi.
-4. **O `/metrics` é público.** Sem autenticação, qualquer pessoa vê o volume da fila e da dead letter. O dado não é sensível, mas revela o volume de operação.
-5. **O Sentry está pela metade.** Ele não registra a versão do código nem os source maps, então a stack do navegador sai minificada e não dá para saber qual deploy introduziu o erro. O worker fixa `environment` em `production`. Os jobs do worker (expiração de pedidos, liberação de comissões) não fazem check-in, e não há regra de alerta configurada.
-6. **Pouco log, e sem correlação.** Só 8 arquivos chamam `loggerFor`. Transições de pedido, pagamento aprovado, compra de etiqueta, geração de derivados, arquivos do lote e envio de e-mail não deixam rastro de sucesso. Não há id de requisição, e o log do handler não traz o `aggregateId` (o pedido).
-7. **Não há dados de campo.** As Web Vitals só existem nas medições manuais da rotina de desempenho. O celular real do cliente, em rede real, nunca é medido.
-8. **Consultas lentas são invisíveis.** O `DataSource` não registra consultas acima de um limite.
-9. **Falta a visão de negócio em tempo quase real.** Não medimos a taxa de aprovação do cartão, o Pix gerado que expirou sem pagamento, o pedido parado em PAGO sem NF-e nem a etiqueta pendente.
-10. **O e-mail sai, mas não sabemos se chega.** Bounces e reclamações de spam do Resend não voltam para o sistema.
+| #   | Achado                                                                                                                              | Sprint |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| D19 | O pagamento depende de o webhook chegar; não há conciliação ativa com o Mercado Pago. O mesmo vale para a etiqueta do Melhor Envio. | 9      |
+| D20 | Não há timeout padrão nas chamadas externas: um Mercado Pago lento prende a Server Action até o limite da função.                   | 9      |
+| D21 | `outbox_events` e `processed_events` só crescem.                                                                                    | 9      |
+| D22 | A vitrine e o produto vão ao banco a cada visita (sem cache de dados).                                                              | 10     |
+| D23 | Não há ambiente de teste com banco próprio: migração, alerta e integração são testados no CI ou em produção.                        | 9      |
+| D24 | **Os termos da Vercel restringem o Hobby a uso pessoal e não comercial** (a confirmar no texto vigente). A loja vende. Ver V1.      | —      |
+| D25 | O worker no Render Free é ponto único de falha (hiberna; o keepalive contorna). O outbox segura os eventos enquanto ele está fora.  | —      |
+
+O que já está forte e não precisa de nova sprint: autorização em três camadas, IDOR testado, 2FA e sessão curta da equipe, login recente, bloqueio progressivo, dados sensíveis cifrados, auditoria imutável, cartão fora do servidor, webhook assinado e idempotente, outbox com dead letter e testes de propriedade nos módulos de dinheiro.
+
+## 3. Comparação com o mercado
+
+Referências escolhidas pelo modelo de negócio: **Etsy** (marketplace de artistas independentes), **Redbubble/Society6** (arte de artista impressa sob demanda, o caso mais parecido) e, pelo hábito do cliente brasileiro, **Mercado Livre, Amazon, Shopee e Magalu**.
+
+| Funcionalidade                       | Etsy                 | Redbubble | ML / Amazon / Shopee  | Paster Stick hoje            | Plano         |
+| ------------------------------------ | -------------------- | --------- | --------------------- | ---------------------------- | ------------- |
+| Avaliação com nota, texto e foto     | Sim                  | Sim       | Sim                   | Não                          | L3, sprint 6  |
+| "Compra verificada" na avaliação     | Sim                  | Sim       | Sim                   | Não                          | L3            |
+| Resposta da loja/artista à avaliação | Sim                  | —         | Sim                   | Não                          | L3            |
+| Perguntas e respostas no produto     | Mensagem ao vendedor | —         | Sim (ML: "Perguntas") | Não                          | L4, sprint 7  |
+| Canal de atendimento com protocolo   | Sim                  | Sim       | Sim                   | Só e-mail no rodapé          | L1, sprint 4  |
+| Favoritos / lista de desejos         | Sim                  | Sim       | Sim                   | Não                          | L5, sprint 7  |
+| Comprar de novo                      | Sim                  | —         | Sim                   | Não                          | L5            |
+| Endereços salvos                     | Sim                  | Sim       | Sim                   | Não                          | L2, sprint 4  |
+| Rastreio na página do pedido         | Sim                  | Sim       | Sim                   | Código de rastreio, sem link | L5            |
+| Página do artista com história       | Sim                  | Sim       | —                     | **Sim**                      | —             |
+| Selo de autoria humana               | —                    | —         | —                     | **Sim** (diferencial)        | —             |
+| Pix com QR Code                      | —                    | —         | Sim                   | **Sim**                      | —             |
+| Reputação externa (Reclame Aqui)     | —                    | —         | Sim                   | Não                          | L6, sprint 10 |
+
+O diferencial da Paster Stick (arte humana declarada, artista como protagonista, produção sob demanda) já está no ar. O que falta é a camada de **confiança e relacionamento** que o cliente espera de qualquer loja: ver o que outros compradores acharam, falar com a loja com facilidade e voltar a comprar sem refazer tudo.
+
+A pesquisa sustenta a prioridade das avaliações: o volume de avaliações afeta as vendas (Chevalier e Mayzlin, 2006); mostrar avaliações aumenta a conversão, com o maior ganho nas primeiras (Askalidis e Malthouse, 2016; Spiegel Research Center, 2017); e a utilidade percebida depende do texto e da profundidade, não só da nota (Mudambi e Schuff, 2010). A confiança é o que antecede a intenção de compra na loja on-line (Gefen, Karahanna e Straub, 2003; McKnight, Choudhury e Kacmar, 2002). Atendimento visível, política clara e prova social são sinais de confiança.
 
 ## 4. Decisões
 
 ### Tomadas
 
-| #   | Decisão                    | Escolha (15/12/2026)                                                                                                                                                                                                                                                                                                                                                         | Afeta    |
-| --- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| O1  | Plano da Vercel            | **Hobby** (log de runtime por 1 h, sem log drain). O site envia os próprios logs ao Better Stack pelo código (OB4). Migrar para o Pro só se o volume pedir; aí o log drain nativo substitui o envio próprio.                                                                                                                                                                 | OB4      |
-| O2  | Onde guardar e buscar logs | **Better Stack**: logs dos dois serviços (syslog do Render para o worker, ingestão HTTP para o site), monitores de disponibilidade e, se couber no gratuito, a página de status. Conferir os limites do plano gratuito (volume, retenção, número de monitores) ao criar a conta e registrar aqui.                                                                            | OB1, OB4 |
-| O3  | Canal de alerta            | **E-mail e Discord** (webhook num canal privado da equipe, `#alertas`). Crítico e Alto vão para os dois; Médio e Baixo só para o e-mail e para o resumo diário. A URL do webhook do Discord é segredo: fica só nos painéis do Better Stack e do Sentry (e numa variável do worker, se a OB5 enviar direto), nunca no repositório. WhatsApp fica fora (pós-MVP, `AGENTS.md`). | OB1, OB5 |
-| O6  | Domínio                    | **`pasterstick.com.br`** (o `BETTER_AUTH_URL` de produção). Os monitores e a checagem sintética usam `https://pasterstick.com.br`.                                                                                                                                                                                                                                           | OB1, OB7 |
+| #         | Decisão                                                                                                                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| O1–O3, O6 | Observabilidade: Vercel Hobby **por enquanto**, Better Stack para logs e uptime, alertas por e-mail e Discord, domínio `pasterstick.com.br` ([detalhe](docs/plano-observabilidade.md#4-decisões)). |
+| P1        | **Ordem**: segurança (sprints 1 e 2) antes de qualquer funcionalidade nova; observabilidade básica logo depois, para detectar abuso e falha.                                                       |
 
 ### Em aberto
 
-A recomendação está em negrito; vale a recomendação se nada for decidido até a etapa que depende dela.
+| #   | Decisão                                     | Recomendação                                                                                                                                                                                                               | Quando            |
+| --- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| V1  | Vercel Pro (cerca de US$ 20/mês)            | Validar nos custos da operação (responsável: dono do projeto). Se os termos vigentes confirmarem a restrição comercial do Hobby, migrar. O Pro também traz o log drain (simplifica a OB4). Até a validação, segue o Hobby. | Antes da sprint 5 |
+| V2  | Worker pago no Render (cerca de US$ 7/mês)  | Quando as vendas justificarem: sem hibernação, sem keepalive.                                                                                                                                                              | Sprint 10         |
+| L-a | Moderação das avaliações                    | **Prévia**: a avaliação só aparece depois de aprovada pela equipe (volume baixo, risco de conteúdo ofensivo e de golpe nos comentários).                                                                                   | Sprint 6          |
+| L-b | Foto na avaliação                           | **Sim, opcional**, pelo mesmo upload assinado do R2 e com moderação. Foto do adesivo aplicado é a prova social mais forte para adesivo.                                                                                    | Sprint 6          |
+| L-c | Anti-spam do formulário de contato          | **Campo-armadilha + rate limit + sessão** para começar; captcha (Cloudflare Turnstile) só se o spam aparecer (é script e origem nova na CSP).                                                                              | Sprint 4          |
+| L-d | Pedido de avaliação por e-mail              | **Um e-mail, 10 dias depois de ENTREGUE**, com descadastro em um clique. É relacionado à compra, mas a LGPD pede base legal (legítimo interesse) e opção de saída; registrar na política de privacidade.                   | Sprint 6          |
+| L-e | Marketing (newsletter, carrinho abandonado) | **Fora** até haver decisão sobre consentimento (o MVP não tem marketing e a política de privacidade diz isso).                                                                                                             | —                 |
 
-| #   | Decisão             | Opções                                                                                                                                                                                                           | Afeta |
-| --- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| O4  | Web Vitals de campo | **Coleta própria** (`useReportWebVitals` → rota → log, sem dependência e sem peso na vitrine) ou Vercel Speed Insights (pronto, mas cota limitada no Hobby e script a mais na loja).                             | OB6   |
-| O5  | Tracing             | **Fora por enquanto**: com logs correlacionados e Sentry completo, as perguntas P1–P9 têm resposta. Reavaliar se surgir lentidão sem causa clara (Sentry com amostragem baixa só no servidor, ou OpenTelemetry). | —     |
+## 5. Sprints
 
-## 5. Metas de serviço (SLOs)
+Sprints de duas semanas, na ordem de execução. Cada uma é um ou poucos PRs. A coluna "Trilhas" aponta o detalhe.
 
-Medidas mensais e de propósito modestas para o primeiro trimestre. São revisadas com dados reais depois de 30 dias da OB5.
+| Sprint | Tema                                             | Entregas principais                                                                                                                                                                                        | Trilhas         |
+| ------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| **1**  | Segurança da cadeia: o audit que ficou para trás | Secret scanning e push protection, Dependabot (alertas, atualizações e `dependabot.yml`), `npm audit` no CI, CodeQL, `SECURITY.md`, as 6 moderadas resolvidas, proteção da `master`                        | S1              |
+| **2**  | Segurança da aplicação                           | Modelo de ameaças, revisão ASVS nível 2 das áreas críticas, verificação de e-mail, "esqueci a senha", `/metrics` com token, backup com restauração testada, roteiro de segredos, avaliação do nonce na CSP | S2, S3          |
+| **3**  | Saber quando cai                                 | OB1 (health verdadeiro, uptime, alertas no Discord e no e-mail) e OB2 (Sentry com versão, source maps e crons), `docs/operacao.md`                                                                         | OB1, OB2        |
+| **4**  | Atendimento e conformidade                       | Central de atendimento com protocolo e prazo de 5 dias (L1), termos de uso (L1), `/conta/dados` e `/conta/enderecos` (L2), link "pular para o conteúdo"                                                    | L1, L2, U       |
+| **5**  | Ver o que acontece                               | OB3 (logs com correlação) e OB4 (Better Stack), funil de compra sem cookie (U1)                                                                                                                            | OB3, OB4, U1    |
+| **6**  | Avaliações de produto                            | Avaliação de compra verificada com nota, texto e foto, moderação, resposta da loja, média na vitrine e no JSON-LD, e-mail de pedido de avaliação                                                           | L3              |
+| **7**  | Comentários e recompra                           | Perguntas e respostas no produto (a aba de comentários), favoritos, comprar de novo, rastreio com link                                                                                                     | L4, L5          |
+| **8**  | Usabilidade medida                               | Avaliação heurística, teste com 5 pessoas por perfil, SUS, revisão WCAG manual (teclado e leitor de tela), correções                                                                                       | U2, U3          |
+| **9**  | Resiliência                                      | Conciliação de pagamentos e etiquetas, timeouts e novas tentativas, retenção do outbox, ambiente de teste com banco próprio                                                                                | A1–A4           |
+| **10** | Escala e saúde do negócio                        | Cache da vitrine, OB5 (`/adm/saude`), OB6 (Web Vitals de campo), OB7 (e-mail entregue), reputação externa, worker pago se V2                                                                               | A5, OB5–OB7, L6 |
 
-| Indicador                                    | Meta                                 | Fonte                     |
-| -------------------------------------------- | ------------------------------------ | ------------------------- |
-| Loja no ar (`/` e `/adesivos` respondem 2xx) | ≥ 99,5%                              | Uptime externo (OB1)      |
-| Worker vivo (`/health` saudável)             | ≥ 99%                                | Uptime externo (OB1)      |
-| Pagamento aprovado → pedido PAGO             | p95 ≤ 2 min                          | Log do handler (OB3)      |
-| Evento mais antigo pendente na fila          | < 5 min                              | `queueMetrics` (OB1, OB5) |
-| Dead letter                                  | 0 eventos abertos > 1 h              | `queueMetrics` (OB1)      |
-| Erros 5xx no site                            | < 1% das requisições                 | Logs (OB4)                |
-| E-mail transacional entregue                 | ≥ 98%                                | Webhook do Resend (OB7)   |
-| Web Vitals de campo, p75 no celular          | LCP ≤ 2,5 s, CLS ≤ 0,1, INP ≤ 200 ms | RUM (OB6)                 |
+Pendências do MVP que correm em paralelo, sem sprint (configuração ou trabalho físico): teste do equipamento (etapa 12), Google Search Console e Merchant Center, e conferência dos critérios de pronto do MVP em produção.
 
-## 6. Arquitetura alvo
+## 6. Trilha S: segurança
 
-```mermaid
-flowchart LR
-  subgraph Navegador
-    B[Loja / adm / creatorzone]
-  end
-  subgraph Vercel
-    W[Next.js<br/>pino + Sentry]
-    V[/api/vitals/]
-  end
-  subgraph Render
-    K[Worker<br/>pino + Sentry<br/>/health · /metrics]
-  end
-  DB[(Supabase<br/>outbox · heartbeats)]
-  L[(Better Stack<br/>logs)]
-  S[(Sentry<br/>erros · crons · alertas)]
-  U[Better Stack<br/>uptime]
-  A[Alertas<br/>e-mail · Discord]
+### S1. Cadeia de suprimentos e repositório (sprint 1)
 
-  B -- erros --> S
-  B -- web vitals --> V --> W
-  W -- envio em lote --> L
-  K -- log stream syslog --> L
-  W & K -- exceções --> S
-  K -- check-in a cada ciclo --> S
-  K <--> DB
-  W <--> DB
-  U -- GET / , /health --> W & K
-  U & S & L --> A
-```
+- **GitHub** (configuração): ligar _secret scanning_, _push protection_, Dependabot alerts e Dependabot security updates; proteger a `master` (PR obrigatório, CI verde obrigatório, sem _force push_); conferir as permissões dos workflows (`permissions:` mínimas em cada job).
+- **`.github/dependabot.yml`**: npm semanal (agrupando as atualizações de desenvolvimento) e `github-actions` mensal.
+- **`npm audit` no CI**: `npm audit --omit=dev --audit-level=high` **bloqueia** o PR (dependência de produção); o relatório completo, com as de desenvolvimento, sai como aviso.
+- **Resolver as 6 moderadas** (D3): `npm audit fix` ou atualizar o `testcontainers`; conferir que a integração continua verde.
+- **CodeQL** (JavaScript/TypeScript) em PR e semanal, com as consultas `security-extended`; alerta alto bloqueia.
+- **`SECURITY.md`**: como relatar uma vulnerabilidade (e-mail da empresa), prazo de resposta e escopo.
+- Corrigir a afirmação errada em `docs/regras/identidade-e-seguranca.md` (D2).
 
-- **Logs**: o mesmo formato JSON do pino nos dois serviços, com `service`, `release`, `module` e os ids de correlação ([OB3](#ob3-logs-com-contexto-e-correlação)). O worker usa o log stream do Render (syslog, disponível no plano gratuito). O site envia em lote pelo próprio código enquanto estiver no Hobby (O1).
-- **Erros**: o Sentry continua sendo o lugar das exceções, agora com versão, source maps e check-ins dos jobs.
-- **Saúde**: o uptime externo consulta a loja e o `/health` do worker, que passa a conferir o banco e o último ciclo da fila.
-- **Negócio**: uma tela `/adm/saude` monta os números que só o banco sabe (fila, pagamentos, pedidos parados) pelas APIs públicas dos módulos, no mesmo padrão do painel do `/adm`.
+Pronto quando: um segredo de teste num commit é barrado pelo _push protection_; um PR com dependência vulnerável de produção fica vermelho; o CodeQL roda e não tem alerta alto aberto.
 
-## 7. Etapas
+### S2. Revisão da aplicação (sprint 2)
 
-Ordenadas por valor e custo: primeiro saber que caiu, depois saber por quê. Cada etapa é um PR (ou poucos), segue a [Definição de Pronto](AGENTS.md#definição-de-pronto) e atualiza a seção Observabilidade do `AGENTS.md`.
+- **Modelo de ameaças** (STRIDE, Shostack, 2014) dos quatro fluxos que movimentam dinheiro ou dado pessoal: checkout e pagamento, webhook, upload de arte e `/adm` (incluindo repasse). Registrar em `docs/seguranca/ameacas.md`: ativos, fronteiras de confiança, ameaças, mitigação existente e lacunas.
+- **Revisão pelo OWASP ASVS 5.0, nível 2**, nos capítulos de autenticação, sessão, controle de acesso, validação, arquivos e API. Cada item que falta vira issue.
+- **Inventário de Server Actions**: um script lista toda `"use server"` e confere que cada uma chama `auth()`/`authorize` e tem teste de autorização. Entra no CI para não regredir.
+- **Verificação de e-mail** no cadastro (Better Auth): a conta funciona para comprar, mas o e-mail só é tido como confirmado depois do link. Trocar o e-mail (L2) exige confirmar o novo.
+- **"Esqueci a senha"**: para o cliente, pelo Better Auth, com token de uso único e curto e sem revelar se o e-mail existe. Para a equipe: a redefinição exige o código do 2FA e derruba as sessões abertas; procedimento de recuperação documentado (2FA perdido = outro ADMIN pelo `identity:grant`, auditado).
+- **`/metrics` com token** (já previsto na OB1, adiantado aqui).
+- **CSP**: medir o custo do _nonce_ nas páginas já dinâmicas (checkout, conta, `/adm`) e decidir; a vitrine estática continua como está.
+- **ZAP ativo** (_full scan_) contra um ambiente de teste, **nunca contra a produção**, uma vez por sprint de segurança.
 
-| #   | Etapa                                              | Código | Configuração | Depende de  |
-| --- | -------------------------------------------------- | ------ | ------------ | ----------- |
-| OB1 | Saúde verdadeira e uptime com alerta               | Pouco  | Sim          | O2, O3, O6  |
-| OB2 | Sentry completo (versão, source maps, crons)       | Pouco  | Sim          | —           |
-| OB3 | Logs com contexto e correlação                     | Médio  | Não          | —           |
-| OB4 | Logs guardados e pesquisáveis                      | Pouco  | Sim          | O1, O2, OB3 |
-| OB5 | Saúde do negócio: `/adm/saude` e alertas do worker | Médio  | Não          | OB1         |
-| OB6 | Web Vitals de campo                                | Pouco  | Não          | O4, OB4     |
-| OB7 | Integrações: e-mail entregue e chamadas externas   | Médio  | Sim          | OB3         |
+### S3. Dados e segredos (sprint 2)
 
-### OB1. Saúde verdadeira e uptime com alerta
+- **Backup próprio**: `pg_dump` diário por workflow agendado, cifrado (chave fora do repositório), guardado no R2 num bucket separado com retenção de 30 dias. Conferir antes o que o plano do Supabase já guarda.
+- **Restauração testada** a cada trimestre num banco descartável, com o tempo medido; roteiro em `docs/operacao.md`.
+- **Roteiro de rotação de segredos**: o que cada um protege, onde fica (Vercel, Render, GitHub) e como trocar sem queda. `DATA_ENCRYPTION_KEY` precisa de um script de recifragem antes de poder ser trocada (hoje não há).
+- **Retenção de dados pessoais**: confirmar os prazos (pedido e NF-e por obrigação fiscal; carrinho anônimo 60 dias; logs 30 dias) e registrar na política de privacidade.
 
-**Por quê:** P1, P3 e P4 são as perguntas mais urgentes, e quase tudo aqui é configuração.
+## 7. Trilha OB: observabilidade
 
-Código:
+Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md). Resumo e encaixe nas sprints:
 
-- `/health` do worker passa a ser **profundo**: `SELECT 1` no banco (com timeout de 2 s) e a idade do último ciclo do loop da fila (guardada em memória a cada iteração). Responde 503 se o banco não responde ou se o último ciclo tem mais de 2 min. O corpo continua vazio (sem detalhe para quem não é da equipe).
-- `/metrics` exige `Authorization: Bearer <METRICS_TOKEN>` (comparação em tempo constante); sem a variável, fica desligado em produção. `METRICS_TOKEN` entra no `env-check` do worker como opcional e no `.env.example`.
-- Testes: unidade da decisão saudável/doente (função pura), integração do `/health` com o banco parado.
+| Etapa | Sprint | Entrega                                                                        |
+| ----- | ------ | ------------------------------------------------------------------------------ |
+| OB1   | 3      | `/health` verdadeiro, `/metrics` com token (adiantado na S2), uptime e alertas |
+| OB2   | 3      | Sentry com versão, source maps, contexto sem dado pessoal e crons              |
+| OB3   | 5      | Logs com id de requisição, correlação pela fila e linhas de negócio            |
+| OB4   | 5      | Logs no Better Stack por 30 dias (stream do Render; envio próprio do site)     |
+| OB5   | 10     | `/adm/saude` e alertas de negócio (Pix sem confirmar, pedido parado)           |
+| OB6   | 10     | Web Vitals de campo                                                            |
+| OB7   | 10     | E-mail entregue (webhook do Resend) e chamadas externas                        |
 
-Configuração (Better Stack):
+## 8. Trilha L: loja e relacionamento com o cliente
 
-- Monitores HTTP a cada 1–3 min, a partir de pelo menos duas regiões: `https://pasterstick.com.br/` (espera o texto do manifesto), `https://pasterstick.com.br/adesivos`, `https://<worker>/health`.
-- Monitor por palavra-chave no `/sitemap.xml` (o sitemap lê o banco: se cair, o banco ou o pooler caíram).
-- Política de alerta por e-mail e Discord (O3): avisa após 2 falhas seguidas e avisa também quando volta.
-- O keepalive do GitHub continua (ele impede a hibernação). Se o monitor de uptime já consultar o `/health` a cada 10 min ou menos, o keepalive pode sair (decidir na OB1).
-- Opcional: página de status pública (`status.pasterstick.com.br`), se o fornecedor oferecer no gratuito.
+### L1. Atendimento e conformidade (sprint 4)
 
-Pronto quando: derrubar o worker (ou apontá-lo para um banco inexistente, num serviço de teste) dispara o alerta em até 5 min e o alerta de volta chega sozinho.
+- **Central de atendimento** (`/ajuda/contato`, ligada no rodapé, na página do pedido e na `/ajuda`): formulário com assunto (dúvida, pedido, troca ou defeito, **arrependimento em 7 dias**, artista, outro), pedido opcional (o cliente logado escolhe entre os próprios pedidos) e mensagem. Gera um **protocolo** (`#A1001`) mostrado na tela e enviado por e-mail.
+- **Módulo `support`** (novo): tabela `support_tickets` e `support_messages`, status `ABERTO → EM_ATENDIMENTO → RESPONDIDO → ENCERRADO`, eventos `atendimento.aberto` e `atendimento.respondido` (o e-mail ao cliente sai pelo `notification`, como manda a regra).
+- **`/adm/atendimento`** (ADMIN e OPERADOR_PRODUCAO): fila por prazo, resposta pela tela (vai por e-mail com o protocolo), notas internas e ligação com o pedido. Alerta quando um chamado chega a 4 dias sem resposta (o decreto dá 5).
+- Visitante sem conta também abre chamado (com e-mail). Anti-spam pela decisão L-c. O e-mail do visitante fica no chamado e sai na anonimização.
+- **Arrependimento**: o assunto "arrependimento" num pedido ENTREGUE há até 7 dias abre o fluxo de devolução, com a orientação na tela; o reembolso continua pela equipe.
+- **Termos de uso e condições de venda** em `/politicas/termos`: contrato acessível antes da compra (o checkout liga para ele), com a data de atualização e no sitemap.
+- Testes: domínio do status e do prazo, autorização (o cliente só vê os próprios chamados), contrato do evento, E2E de abrir e responder, axe.
 
-### OB2. Sentry completo
+### L2. Conta completa (sprint 4)
 
-**Por quê:** P6. Erro sem versão e sem stack legível custa horas.
+- `/conta/dados`: nome; troca de e-mail com confirmação no endereço novo e aviso no antigo (exige login recente).
+- `/conta/enderecos`: até 5 endereços salvos, um padrão, autopreenchidos no checkout (o snapshot do pedido continua). O endereço salvo é dado pessoal: entra na exportação LGPD e sai na anonimização.
+- Corrigir as regras que citavam essas telas como existentes (D14).
 
-- **Versão** (`release`) em todos os lugares: no site, `VERCEL_GIT_COMMIT_SHA`; no worker, `RENDER_GIT_COMMIT`. A mesma versão entra no `base` do pino (`release`), para cruzar log com erro.
-- **Source maps** enviados no build da Vercel com o plugin do `@sentry/nextjs` (`withSentryConfig` no `next.config.ts`), usando `SENTRY_AUTH_TOKEN` **só no build** e apagando os mapas do bundle publicado. Conferir que o import tardio do navegador continua e que o Lighthouse não cai.
-- **Ambiente**: o worker passa a usar `SENTRY_ENVIRONMENT` com padrão no `NODE_ENV`, não `production` fixo; preview da Vercel vira `preview`.
-- **Contexto sem dado pessoal**: `sendDefaultPii: false`, `beforeSend` que reaproveita a lista de chaves sensíveis do `log.ts`, `user.id` (UUID) e nada de e-mail ou IP; tags `module`, `handler`, `eventType` e `orderNumber` quando houver.
-- **Crons**: check-in no Sentry a cada ciclo do job de 1 min (expiração de pedidos + liberação de comissões), com margem de 5 min. Se o worker parar, o Sentry avisa sem depender do uptime.
-- **Regras de alerta**: issue nova em produção; issue que volta depois de resolvida; mais de 20 eventos da mesma issue em 1 h; check-in perdido.
-- Testes: unidade do `beforeSend` (nenhuma chave sensível sobrevive) e da escolha de versão e ambiente.
+### L3. Avaliações de produto (sprint 6)
 
-### OB3. Logs com contexto e correlação
+- **Só quem comprou**: a avaliação nasce de um item de pedido ENTREGUE (uma por item e pedido), com o selo "Compra verificada". Sem compra, sem avaliação, o que evita avaliação falsa e golpe.
+- **Conteúdo**: nota de 1 a 5, título opcional, texto (até 2000), até 3 fotos (upload assinado no R2, mesma conferência de tipo pelo conteúdo, imagem reduzida no worker). O nome aparece como "Maria S." e a cidade fica opcional.
+- **Moderação prévia** (L-a) em `/adm/avaliacoes`: aprovar, recusar com motivo fixo (ofensivo, dado pessoal, fora do assunto, propaganda, outro) ou pedir edição. A recusa avisa o cliente.
+- **Resposta pública** da loja; o artista vê as avaliações dos próprios produtos na `/creatorzone` e pode sugerir a resposta.
+- **Exibição**: média e quantidade no card e no produto, distribuição por nota, filtro "com foto", ordenação (mais recentes, mais úteis) e voto de "útil" (um por conta). O JSON-LD do produto ganha `aggregateRating` e `review`, seguindo as regras de _review snippet_ do Google.
+- **Pedido de avaliação** por e-mail (L-d), 10 dias depois de ENTREGUE, com link direto e descadastro.
+- **LGPD**: a anonimização da conta troca o nome por "Cliente" e mantém o texto (decidir no modelo de ameaças se as fotos saem).
+- Testes: domínio (quem pode avaliar, uma por item, média sem `float`), propriedade da média, autorização e IDOR, moderação, JSON-LD, E2E de compra → entrega → avaliação → publicação, axe, medição de desempenho do produto (a avaliação não pode piorar o LCP).
 
-**Por quê:** P2 e P7. Sem uma chave comum, não dá para seguir um pedido entre o site, o webhook e o worker.
+### L4. Perguntas e respostas no produto: a aba de comentários (sprint 7)
 
-- **Id de requisição**: no site, o `x-vercel-id` (ou um UUID, se faltar) num logger de requisição (`requestLogger(headers)` em `src/shared/log.ts`), usado pelas Server Actions e rotas que já logam.
-- **Correlação pela fila**: o dispatcher cria, para cada entrega, um logger filho com `eventId`, `eventType`, `aggregateId` e `handler`, e o passa no contexto do handler (sem mudar o contrato dos eventos). O log de "handler falhou" ganha `attempt` e `aggregateId`.
-- **Catálogo de linhas de log de negócio**: mensagens estáveis, em pt-BR, com campos fixos, uma por fato relevante. Primeira leva:
+- Aba "Perguntas" no produto: o cliente logado pergunta; a equipe (e o artista, nos produtos dele) responde. Só aparece publicada depois de respondida e moderada, para a página não acumular pergunta sem resposta.
+- Antes de perguntar, o cliente vê as perguntas existentes e a `/ajuda` (menos pergunta repetida).
+- Aviso por e-mail quando a pergunta é respondida (evento `pergunta.respondida`).
+- Comentário livre sem compra **não** entra: a avaliação verificada (L3) cumpre a prova social, e a pergunta (L4) cumpre a conversa. Um terceiro canal aberto atrairia spam e exigiria moderação sem retorno.
 
-  | Mensagem                    | Onde            | Campos                                              |
-  | --------------------------- | --------------- | --------------------------------------------------- |
-  | `pedido criado`             | ordering        | `orderId`, `number`, `totalCents`, `items`          |
-  | `pedido mudou de status`    | ordering        | `orderId`, `from`, `to`, `actor` (tipo, não e-mail) |
-  | `cobrança criada`           | payment         | `orderId`, `method`, `providerPaymentId`            |
-  | `webhook recebido`          | rota do webhook | `topic`, `providerPaymentId`, `valid` (assinatura)  |
-  | `pagamento mudou de status` | payment         | `orderId`, `status`, `latencyMs` desde a criação    |
-  | `etiqueta comprada`         | shipping        | `orderId`, `step`, `mode` (simulado/sandbox/real)   |
-  | `e-mail enviado`            | notification    | `template`, `eventId` (sem destinatário)            |
-  | `derivados gerados`         | curation        | `submissionId`, `ms`                                |
-  | `arquivos do lote gerados`  | production      | `batchId`, `sheets`, `ms`                           |
+### L5. Recompra e acompanhamento (sprint 7)
 
-  O `pagamento mudou de status` com `latencyMs` é a base do SLO "aprovado → PAGO".
+- **Favoritos** (logado; anônimo no cookie, mesclado no login como o carrinho), com a página `/conta/favoritos`.
+- **Comprar de novo** no pedido: põe no carrinho os itens que ainda estão à venda, com o preço atual e o aviso do que mudou.
+- **Rastreio**: link direto para o rastreio dos Correios na página do pedido e no e-mail de envio.
+- Avaliar depois: "Seguir artista" com aviso de arte nova (é comunicação recorrente: exige decisão de consentimento, L-e).
 
-- **Consultas lentas**: `maxQueryExecutionTime` (500 ms) no `DataSource` com um logger do TypeORM que escreve no pino (`module: "db"`, a consulta sem os parâmetros).
-- **Nível por ambiente**: `info` em produção; `debug` só por variável, nunca fixo.
-- Regras: o domínio continua puro (o log fica em `application/` e `infra/`, nunca em `domain/`); nada de `console.*`; o teste de redação (`log.test.ts`) cobre as chaves novas.
-- Testes: unidade do logger de requisição e do logger filho do dispatcher; integração do dispatcher conferindo que o `aggregateId` chega ao handler.
+### L6. Reputação externa (sprint 10)
 
-### OB4. Logs guardados e pesquisáveis
+- Perfil verificado no Reclame Aqui, com o selo na página de atendimento. O cliente brasileiro consulta a reputação antes da primeira compra numa loja nova.
+- Avaliações da loja no Google (Perfil da Empresa), se fizer sentido para o negócio.
 
-**Por quê:** P7 e o SLO de 5xx. Log de 1 hora não serve para investigar a reclamação de ontem.
+## 9. Trilha U: usabilidade medida
 
-- **Worker**: log stream do Render (syslog com TLS) para o Better Stack. É só configuração no painel.
-- **Site, no Hobby (O1)**: um destino do pino que acumula as linhas da requisição e envia em lote, por HTTP, ao Better Stack, disparado com `after()` do Next.js para não atrasar a resposta e para não perder linhas quando a função congela. Falha no envio nunca derruba a requisição (só vai para o log local). O token de ingestão entra como `LOG_INGEST_URL`/`LOG_INGEST_TOKEN` (opcionais; `env-check` avisa se faltarem em produção).
-- **Site, no Pro**: log drain nativo da Vercel e o destino próprio sai.
-- **Retenção**: 30 dias (o suficiente para investigar e para o arrependimento de 7 dias); nada além disso sem motivo.
-- **Buscas salvas** no fornecedor: por `orderId`, erros por `module` e `release`, webhooks com assinatura inválida, consultas lentas.
-- CSP: nenhuma origem nova no navegador (o envio sai do servidor).
-- Testes: unidade do destino em lote (agrupa, respeita o limite de tamanho, engole a falha de rede).
+### U1. Funil de compra (sprint 5)
 
-### OB5. Saúde do negócio: `/adm/saude` e alertas do worker
+- Eventos de servidor, **sem cookie e sem identificador pessoal**: produto visto, item adicionado, checkout aberto, pedido criado, pagamento gerado e pago. Cada um vira uma linha de log (`funil`), agregada no Better Stack por dia, com a taxa de passagem entre as etapas.
+- Base para a sprint 8 e para medir cada mudança depois dela. Teste A/B fica fora (precisa de volume que a loja ainda não tem; Kohavi, Tang e Xu, 2020).
 
-**Por quê:** P2, P4 e P8, que só o banco responde. Uptime verde com Pix sem confirmar ainda é incidente.
+### U2. Avaliação heurística e checklist de checkout (sprint 8)
 
-- **Pulso do worker**: tabela `worker_heartbeats` (uma linha por processo: `name`, `last_tick_at`, `release`, `details jsonb` com as métricas da fila). O worker grava a cada minuto, e o site lê para mostrar se o worker está vivo, mesmo sem acesso à rede do Render.
-- **`/adm/saude`** (ADMIN e OPERADOR_PRODUCAO leem; só contagens, sem dado pessoal), montada pelas APIs públicas dos módulos, como o painel do `/adm`:
-  - worker: último pulso, versão, fila (prontos, retry, dead letter, mais antigo);
-  - pagamentos nas últimas 24 h: criados, aprovados, recusados, expirados, por meio (Pix/cartão) e taxa de aprovação do cartão (`payment`);
-  - pedidos parados: PAGO sem NF-e há mais de 1 dia útil, FATURADO sem impressão há mais do prazo de produção (N9), PRONTO_PARA_ENVIO há mais de 2 dias, ENVIADO sem ENTREGUE há mais de 15 dias (`ordering`);
-  - curadoria pendente há mais de 3 dias (`curation`);
-  - e-mails com falha ou bounce nas últimas 24 h (`notification`, depois da OB7).
-- **Alertas do worker**: um job a cada 5 min confere os limiares da tabela de [Alertas](#8-alertas) e, quando um cruza, escreve `log.warn` com `alert: "<código>"` e manda uma mensagem ao Sentry (agrupada pelo código, para não repetir). O Better Stack e o Sentry roteiam para o e-mail e o Discord (O3).
-- Testes: unidade das regras de limiar (funções puras); integração das contagens de cada módulo; autorização da rota (CLIENTE e ARTISTA recebem 403, OPERADOR_PRODUCAO lê); axe na tela; medição de desempenho conforme a rotina.
+- Duas pessoas avaliam, de forma independente, a loja, o checkout e a conta pelas **10 heurísticas de Nielsen** (1994), com a gravidade de cada problema (0 a 4).
+- Checklist das diretrizes de checkout e de página de produto do **Baymard Institute** (o abandono médio de carrinho que ele mede fica perto de 70%; as maiores causas são custo extra inesperado, conta obrigatória e processo longo). O checkout atual já ataca as três (frete cedo, conta dentro do checkout, uma página); a avaliação confirma ou desmente.
+- `/adm` e `/creatorzone` entram com as mesmas heurísticas (status visível, prevenção de erro, confirmação nas ações irreversíveis).
 
-### OB6. Web Vitals de campo
+### U3. Teste com pessoas e acessibilidade manual (sprint 8)
 
-**Por quê:** P1 visto pelo cliente. A rotina de desempenho mede o laboratório; o campo mostra o celular real.
+- **Teste com 5 pessoas por perfil** (Nielsen e Landauer, 1993; Nielsen, 2000): cliente de primeira compra no celular e artista enviando a primeira arte. Tarefas: achar um adesivo pelo tema, calcular o frete, comprar com Pix, abrir um chamado. Medir sucesso, tempo, erros e aplicar o **SUS** (Brooke, 1996): meta ≥ 80, acima da média de 68 (Bangor, Kortum e Miller, 2009).
+- **WCAG 2.2 AA manual**: navegação só por teclado em todo o fluxo de compra, leitor de tela (NVDA no desktop, TalkBack no Android), zoom de 200%, foco visível, mensagens de erro anunciadas. O axe continua no CI como piso, não como teto.
+- **Link "pular para o conteúdo"** em todos os layouts (D18), adiantado para a sprint 4.
+- Cada problema achado vira issue com a gravidade; os de gravidade 3 e 4 entram na própria sprint.
+- Repetir U2 e U3 a cada seis meses ou depois de mudança grande de fluxo.
 
-- `useReportWebVitals` num componente cliente pequeno, só na loja, que envia LCP, CLS, INP, FCP e TTFB por `navigator.sendBeacon` para `/api/vitals`, com **amostragem de 25%**.
-- A rota valida com Zod, aplica `rateLimit` por IP, registra a **rota modelo** (`/adesivos/[slug]`, nunca a URL com query) e o tipo de conexão, sem IP e sem cookie, e escreve uma linha de log `web vital`. As agregações (p75 por rota e por dia) ficam no fornecedor de logs.
-- Mesma origem: a CSP não muda. Conferir que o Lighthouse e o LCP da vitrine não pioram.
-- Testes: unidade da validação e da amostragem; E2E conferindo que a rota aceita o formato e recusa lixo.
+## 10. Trilha A: arquitetura, resiliência e escala
 
-### OB7. Integrações: e-mail entregue e chamadas externas
+| #   | Sprint | Entrega                                                                                                                                                                                                                                                                                                                          |
+| --- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | 9      | **Conciliação de pagamentos**: job no worker que consulta no Mercado Pago as cobranças PENDENTES há mais de 10 min e aplica o status pelo mesmo caminho do webhook (idempotente por `provider_payment_id`). Webhook perdido é a falha mais comum e mais cara de um e-commerce. O mesmo para a compra de etiqueta parada no meio. |
+| A2  | 9      | **Timeout e nova tentativa** num embrulho comum do `fetch` dos adapters: timeout por operação (`AbortSignal.timeout`), nova tentativa com _backoff_ só em operação idempotente (consulta, ou criação com `X-Idempotency-Key`). Junto com a OB7, que mede.                                                                        |
+| A3  | 9      | **Retenção**: job que apaga `outbox_events` processados há mais de 30 dias (a dead letter fica) e os `processed_events` correspondentes; índices parciais nos pendentes.                                                                                                                                                         |
+| A4  | 9      | **Ambiente de teste**: um preview da Vercel ligado a um banco Supabase separado e a um worker de teste, com Mercado Pago sandbox e Melhor Envio sandbox. Lá rodam o ZAP ativo, os alertas de propósito e as migrações antes da produção.                                                                                         |
+| A5  | 10     | **Cache da vitrine** com Cache Components do Next.js 16, invalidado por tag quando um produto é publicado, despublicado ou tem o preço alterado. O carrinho, a conta e o checkout continuam dinâmicos. É a maior alavanca de escala de uma loja: a leitura é a maior parte do tráfego.                                           |
+| A6  | 10     | **Worker pago** (V2) quando as vendas justificarem.                                                                                                                                                                                                                                                                              |
+| A7  | —      | **Revisão a cada 6 meses** do volume (pedidos/dia, eventos/min, tamanho do banco) contra os limites do Supabase, da Vercel e do Render, registrada aqui.                                                                                                                                                                         |
 
-**Por quê:** P5 e P9. As falhas de terceiros são as mais prováveis e as mais silenciosas.
+## 11. O que não fazer agora
 
-- **Resend**: rota `/api/webhooks/mail` (assinatura verificada, idempotente pelo id do evento) para `email.delivered`, `email.bounced` e `email.complained`. O `notification` grava o resultado por envio (sem o endereço) e a `/adm/saude` mostra as falhas. Um bounce em e-mail de pedido aparece no `/adm/pedidos/[id]`, para a equipe contatar o cliente por outro meio.
-- **Chamadas externas**: um embrulho comum para o `fetch` dos adapters (Mercado Pago, Melhor Envio, R2, Resend) que loga `integration`, `operation`, `status` e `ms`, sem corpo e sem header de autorização. Ele alimenta os alertas "integração falhando" e "integração lenta".
-- **Mercado Pago**: conferir no painel, uma vez por mês, a qualidade da integração (mínimo 73) e o histórico de entregas do webhook; registrar a rotina no `docs/operacao.md`.
-- **Melhor Envio**: alerta específico para 401/403 (token vencido ou revogado), que bloqueia frete e etiqueta.
-- **Checagem sintética**: workflow agendado (a cada 30 min) que faz só leituras em produção (`/`, uma página de produto, `/sitemap.xml`, `/feed/google.xml`) e falha se algo não responder ou vier vazio. Nada de criar conta, carrinho ou pedido em produção.
-- Testes: contrato do webhook do Resend com payloads gravados; unidade do embrulho de `fetch` (não vaza header nem corpo).
+Exagero para uma loja deste porte. Cada item volta à mesa só com um número que o justifique (registrado na revisão A7).
 
-## 8. Alertas
+| Item                                                                                  | Por que não                                                                                                                                                               |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Microsserviços, Kafka, RabbitMQ                                                       | O outbox no Postgres aguenta milhares de eventos por minuto, muito acima do volume de uma loja de adesivos. A extração de módulo segue como possibilidade, não como meta. |
+| Kubernetes, várias regiões, _service mesh_                                            | Custo e operação sem demanda; a Vercel e o Render já cuidam da infraestrutura.                                                                                            |
+| CQRS com banco de leitura separado, _event sourcing_                                  | O extrato que só recebe inserções já dá a auditoria; o cache da vitrine (A5) resolve a leitura.                                                                           |
+| Redis                                                                                 | O cache do Next.js e o Postgres cobrem a escala; o Redis seria mais um serviço para pagar e vigiar.                                                                       |
+| Tracing distribuído completo (OpenTelemetry com coletor, Prometheus/Grafana próprios) | Sentry e logs correlacionados respondem às perguntas da operação (O5 da observabilidade).                                                                                 |
+| Motor de orquestração de saga (Temporal e semelhantes)                                | A coreografia atual dá conta; o risco é complexidade, não volume.                                                                                                         |
+| Engenharia de caos, orçamento de erro formal                                          | Limiares simples nos alertas bastam por enquanto.                                                                                                                         |
+| Teste A/B                                                                             | Sem volume, o resultado não tem significância; o funil (U1) e o teste com pessoas (U3) dão mais informação.                                                               |
+| Mais camadas de DDD (mediador, CQRS interno, repositório para cada consulta)          | A disciplina já existe; 13 módulos já é bastante. O cuidado agora é não fragmentar mais.                                                                                  |
+| Chat ao vivo                                                                          | Sem equipe para responder na hora, vira promessa quebrada; a central com protocolo e prazo (L1) é o compromisso que dá para cumprir.                                      |
 
-Cada alerta tem um roteiro em `docs/operacao.md` (a criar na OB1 e completar a cada etapa): o que significa, como confirmar, o que fazer e quando escalar.
+## 12. Referências
 
-| Código              | Condição                                                              | Fonte           | Gravidade | Etapa    |
-| ------------------- | --------------------------------------------------------------------- | --------------- | --------- | -------- |
-| `loja-fora`         | `/` ou `/adesivos` falham 2 vezes seguidas                            | Uptime          | Crítico   | OB1      |
-| `worker-fora`       | `/health` falha 2 vezes ou check-in do Sentry perdido                 | Uptime / Sentry | Crítico   | OB1, OB2 |
-| `banco-fora`        | `/sitemap.xml` sem as páginas ou `/health` 503 pelo banco             | Uptime          | Crítico   | OB1      |
-| `dead-letter`       | Algum evento na dead letter                                           | Worker          | Alto      | OB5      |
-| `fila-atrasada`     | Evento pendente mais antigo há mais de 5 min                          | Worker          | Alto      | OB5      |
-| `pix-sem-confirmar` | Pagamento aprovado no MP há mais de 10 min com pedido sem PAGO        | Worker          | Crítico   | OB5      |
-| `webhook-recusado`  | 5 ou mais webhooks com assinatura inválida em 15 min                  | Logs            | Alto      | OB4      |
-| `cartao-recusando`  | Taxa de aprovação do cartão < 50% com ≥ 10 tentativas em 1 h          | Worker          | Médio     | OB5      |
-| `pedido-parado`     | Pedido além do prazo em qualquer etapa (ver OB5)                      | Worker          | Médio     | OB5      |
-| `erro-novo`         | Issue nova ou regressão no Sentry em produção                         | Sentry          | Médio     | OB2      |
-| `integracao-falha`  | Mais de 20% de erro numa integração em 15 min, ou 401 do Melhor Envio | Logs            | Alto      | OB7      |
-| `email-bounce`      | Bounce ou reclamação de spam                                          | Resend          | Médio     | OB7      |
-| `consulta-lenta`    | Mais de 10 consultas acima de 500 ms em 15 min                        | Logs            | Baixo     | OB4      |
+Usabilidade e experiência:
 
-Crítico e Alto vão para o e-mail e para o Discord; Médio e Baixo vão só para o e-mail e entram num resumo diário (O3).
+- Bangor, A.; Kortum, P.; Miller, J. (2009). Determining what individual SUS scores mean: adding an adjective rating scale. _Journal of Usability Studies_, 4(3), 114–123.
+- Baymard Institute. _Cart & checkout usability research_ e _Cart abandonment rate statistics_ (pesquisa contínua; https://baymard.com).
+- Brooke, J. (1996). SUS: a "quick and dirty" usability scale. In: Jordan, P. W. et al. (eds.). _Usability Evaluation in Industry_. Taylor & Francis.
+- Deque Systems (2021). _Automated testing study identifies 57 percent of digital accessibility issues_.
+- Nielsen, J. (1994). Enhancing the explanatory power of usability heuristics. _Proceedings of CHI '94_, ACM.
+- Nielsen, J.; Landauer, T. K. (1993). A mathematical model of the finding of usability problems. _Proceedings of INTERCHI '93_, ACM.
+- Nielsen, J. (2000). _Why you only need to test with 5 users_. Nielsen Norman Group.
+- W3C (2023). _Web Content Accessibility Guidelines (WCAG) 2.2_.
 
-## 9. Privacidade e LGPD
+Avaliações, confiança e comércio eletrônico:
 
-- **Nada de dado pessoal na telemetria**: e-mail, nome, CPF/CNPJ, celular, endereço, chave Pix e IP não vão para logs, Sentry nem métricas. Os ids (UUID do usuário, número do pedido) bastam para investigar no `/adm`. A redação do pino continua sendo a rede de proteção, não a regra principal: o campo sensível não deve nem ser passado ao log.
-- **Sentry**: `sendDefaultPii: false`, "Prevent Storing of IP Addresses" ligado no projeto e o _data scrubber_ do servidor ativo.
-- **Retenção**: logs por 30 dias, erros pelo padrão do Sentry. A exclusão de conta (anonimização) não precisa apagar telemetria, porque ela não guarda o dado pessoal.
-- **Operadores**: Sentry e Better Stack tratam dados fora do Brasil. Eles entram na política de privacidade (`/politicas/privacidade`) como operadores, com a data de atualização, na etapa que os ativar.
-- **Web Vitals**: sem cookie e sem identificador, então não pedem consentimento (a política de cookies não muda).
+- Askalidis, G.; Malthouse, E. C. (2016). The value of online customer reviews. _Proceedings of the 10th ACM Conference on Recommender Systems (RecSys '16)_.
+- Chevalier, J. A.; Mayzlin, D. (2006). The effect of word of mouth on sales: online book reviews. _Journal of Marketing Research_, 43(3), 345–354.
+- Gefen, D.; Karahanna, E.; Straub, D. W. (2003). Trust and TAM in online shopping: an integrated model. _MIS Quarterly_, 27(1), 51–90.
+- McKnight, D. H.; Choudhury, V.; Kacmar, C. (2002). Developing and validating trust measures for e-commerce: an integrative typology. _Information Systems Research_, 13(3), 334–359.
+- Mudambi, S. M.; Schuff, D. (2010). What makes a helpful online review? A study of customer reviews on Amazon.com. _MIS Quarterly_, 34(1), 185–200.
+- Spiegel Research Center (2017). _How online reviews influence sales_. Northwestern University.
+- Kohavi, R.; Tang, D.; Xu, Y. (2020). _Trustworthy Online Controlled Experiments_. Cambridge University Press.
 
-## 10. Custos
+Segurança e operação:
 
-Meta: **R$ 0 por mês** nos planos gratuitos, com as cotas conferidas antes de ativar cada etapa.
+- OWASP. _Application Security Verification Standard (ASVS) 5.0_; _OWASP Top 10_ (edição vigente).
+- Shostack, A. (2014). _Threat Modeling: Designing for Security_. Wiley.
+- Beyer, B. et al. (2016). _Site Reliability Engineering_. O'Reilly (capítulos de SLO e alertas por sintoma).
+- Kleppmann, M. (2017). _Designing Data-Intensive Applications_. O'Reilly (idempotência, filas e consistência).
 
-| Serviço            | Uso                               | Cuidado com a cota                                                       |
-| ------------------ | --------------------------------- | ------------------------------------------------------------------------ |
-| Sentry (Developer) | Erros, crons, alertas             | Limite de eventos por mês: filtrar ruído (bots, extensões do navegador)  |
-| Better Stack       | Logs dos dois serviços, monitores | Volume de ingestão e retenção: `info` em produção, Web Vitals a 25%      |
-| Render (Free)      | Log stream                        | Já usado; a hibernação continua contornada pelo keepalive ou pelo uptime |
-| GitHub Actions     | Keepalive e checagem sintética    | Minutos do plano; os jobs são curtos (`curl`)                            |
+Legislação:
 
-Se uma cota estourar, a ordem de corte é: amostragem das Web Vitals, nível de log das consultas lentas e, por último, a retenção.
-
-## 11. Definição de Pronto da fase
-
-- As perguntas P1 a P9 têm resposta sem acesso a servidor, em até 5 minutos, por quem está de plantão.
-- Todos os alertas da [tabela](#8-alertas) estão ativos, testados uma vez de propósito (num serviço de teste ou com o limiar rebaixado) e com roteiro em `docs/operacao.md`.
-- SLOs medidos por 30 dias e revisados neste documento.
-- Seção Observabilidade do `AGENTS.md`, `.env.example` e `src/shared/env-check.ts` atualizados com as variáveis novas (`METRICS_TOKEN`, `SENTRY_AUTH_TOKEN` do build, `LOG_INGEST_URL`, `LOG_INGEST_TOKEN`).
-- Política de privacidade atualizada com os operadores.
-- Lighthouse da vitrine e de `/adesivos` continua ≥ 90, e as Web Vitals de laboratório não pioram.
+- Brasil. Lei 8.078/1990 (Código de Defesa do Consumidor), art. 49 (arrependimento).
+- Brasil. Decreto 7.962/2013 (comércio eletrônico), art. 4º (resumo do contrato, atendimento eletrônico, resposta em 5 dias).
+- Brasil. Lei 13.709/2018 (LGPD).
+- Google Search Central. _Review snippet (Review, AggregateRating) structured data guidelines_.

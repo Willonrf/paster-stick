@@ -12,7 +12,8 @@ Este arquivo é carregado em toda sessão: traz só o que vale para qualquer tar
 | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | `AGENTS.md`                                                              | Regras transversais, arquitetura, convenções, comandos e decisões                                        |
 | [`docs/regras/`](docs/regras/)                                           | Regras de negócio por área ([Regras de negócio](#regras-de-negócio)): leia a da área antes de mexer nela |
-| [`plano.md`](plano.md)                                                   | Plano da fase atual: observabilidade em produção (OB1 a OB7)                                             |
+| [`plano.md`](plano.md)                                                   | Plano de evolução pós-MVP: diagnóstico, sprints 1 a 10 (segurança primeiro) e trilhas                    |
+| [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md)         | Detalhe da trilha de observabilidade (OB1 a OB7)                                                         |
 | [`docs/plano-mvp.md`](docs/plano-mvp.md)                                 | Plano do MVP: justificativas, diagramas, modelo relacional (seção 6.2) e referências                     |
 | [`docs/historico-mvp.md`](docs/historico-mvp.md)                         | Como cada etapa do MVP foi feita e o que ficou para depois                                               |
 | [`docs/deploy.md`](docs/deploy.md), [`docs/go-live.md`](docs/go-live.md) | Produção (Vercel, Supabase, Render) e passo a passo do go-live                                           |
@@ -127,7 +128,7 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 | Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes                                                                                |
 | Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas                                                                       |
 
-**Loja** (rotas na raiz, em `app/(loja)/`; as antigas `/clientzone/*` redirecionam em 301 pelo `next.config.ts`, D3): vitrine em `/` (destaques, novidades, mais vendidos, artistas, selos de confiança e chamada para artistas), `/manifesto`, `/adesivos` com filtros (categoria, material, artista, preço) e ordenação, `/adesivos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/dados`, `/conta/enderecos`, `/conta/privacidade` (LGPD).
+**Loja** (rotas na raiz, em `app/(loja)/`; as antigas `/clientzone/*` redirecionam em 301 pelo `next.config.ts`, D3): vitrine em `/` (destaques, novidades, mais vendidos, artistas, selos de confiança e chamada para artistas), `/manifesto`, `/adesivos` com filtros (categoria, material, artista, preço) e ordenação, `/adesivos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/seguranca` (senha e 2FA), `/conta/privacidade` (LGPD). `/conta/dados` e `/conta/enderecos` ainda não existem (sprint 4 do `plano.md`).
 
 **`/adm`**: painel (`/adm`: o ADMIN vê vendas, pedidos pagos, ticket médio e adesivos vendidos em 7, 30 ou 90 dias, sem cancelados nem reembolsados, curadoria pendente e artistas a repassar; toda a equipe vê pedidos por status e a fila de impressão por etapa; cada módulo expõe só a contagem: `getSalesSummary`, `countOrdersByStatus`, `countPrintQueue`, `countReviewQueues`), pedidos, produção (kanban), expedição, pagamentos (parcelamento), catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter).
 
@@ -323,7 +324,7 @@ Essencial (detalhes, LGPD e políticas em [`identidade-e-seguranca.md`](docs/reg
 - Logs estruturados (pino, JSON por linha) com `loggerFor("<módulo>")` de `src/shared/log.ts`, no Next.js e no worker; segredos e dados pessoais (senha, token, cookie, e-mail, documento, chave Pix) saem como `[omitido]`. Nada de `console.*` no servidor (exceção: o `Mailer` de console do desenvolvimento). `LOG_LEVEL` muda o nível; silencioso nos testes.
 - Erros de requisição (render, Server Action, rota) passam por `onRequestError` em `instrumentation.ts`: log + Sentry. Sentry só com `SENTRY_DSN` (servidor e worker, `@sentry/node`) e `NEXT_PUBLIC_SENTRY_DSN` (navegador, carregado depois da página por import dinâmico para não pesar na vitrine); sem tracing e sem dados pessoais.
 - Métricas da fila (`queueMetrics` de `src/shared/events`): prontos, em retry, dead letter, idade do pendente mais antigo e processados na última hora. O worker loga a cada minuto (aviso se houver dead letter) e responde `GET /metrics` em JSON na mesma porta do `/health`.
-- Plano da fase atual (uptime, Sentry completo, logs persistentes no Better Stack, alertas por e-mail e Discord, `/adm/saude`): [`plano.md`](plano.md). Atualize esta seção a cada etapa entregue.
+- Trilha de observabilidade (uptime, Sentry completo, logs persistentes no Better Stack, alertas por e-mail e Discord, `/adm/saude`): [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md). Atualize esta seção a cada etapa entregue.
 
 ## Testes
 
@@ -347,8 +348,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 ## Estado do sistema
 
 - **MVP concluído e no ar** em https://pasterstick.com.br: site na Vercel (Hobby), worker no Render (Free, Web Service com `/health` e keepalive), banco no Supabase, arquivos no R2, e-mail pelo Resend, Mercado Pago e Melhor Envio em produção. As etapas 1 a 14 estão em [`docs/historico-mvp.md`](docs/historico-mvp.md).
-- **Fase atual: observabilidade** ([`plano.md`](plano.md), etapas OB1 a OB7). Decididos: Vercel Hobby (O1), Better Stack para logs e uptime (O2), alertas por e-mail e Discord (O3), domínio `pasterstick.com.br` (O6).
-- **Depois**: evolução da arquitetura (system design e padrões), a planejar.
+- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
 
 Pendências do MVP:
 
