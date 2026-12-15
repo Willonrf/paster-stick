@@ -13,7 +13,8 @@ import {
 } from "./support/shop";
 
 test.beforeAll(configureShipping);
-test.describe.configure({ timeout: 120_000 });
+// Serial: o teste das margens muda a folha que o lote usa
+test.describe.configure({ timeout: 120_000, mode: "serial" });
 
 test("lote de impressão: checklist, prévia das folhas, PDF e itens andando com o lote", async ({
   page,
@@ -144,4 +145,58 @@ test("lote de impressão: checklist, prévia das folhas, PDF e itens andando com
       timeout: 1_000,
     });
   }).toPass({ timeout: 20_000 });
+});
+
+test("ADMIN ajusta as margens da folha de impressão; a produção não", async ({
+  page,
+  browser,
+}) => {
+  await signUpStaff(page, "Ana Folha", ["ADMIN"]);
+  await page.goto("/adm/producao/lotes");
+  await page.getByRole("link", { name: "Folha de impressão" }).click();
+  await expect(page).toHaveURL("/adm/producao/folha");
+  await expect(
+    page.getByRole("heading", { name: "Área útil: 174 × 260 mm" }),
+  ).toBeVisible();
+  const capacity = page.getByRole("table", {
+    name: "Adesivos quadrados por folha",
+  });
+  await expect(capacity).toContainText("8 cm6");
+  await expectNoSeriousA11yViolations(page);
+
+  const save = async (left: string, right: string) => {
+    await page.getByLabel("Margem esquerda").fill(left);
+    await page.getByLabel("Margem direita").fill(right);
+    await page.getByRole("button", { name: "Salvar folha" }).click();
+  };
+  try {
+    await page.getByLabel("Margem esquerda").fill("10");
+    await page.getByRole("button", { name: "Salvar folha" }).click();
+    await expect(
+      page.getByText("Margem esquerda: de 15 a 40 mm"),
+    ).toBeVisible();
+
+    await save("25", "25,5");
+    await expect(page.getByText("Folha salva.")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Área útil: 159,5 × 260 mm" }),
+    ).toBeVisible();
+    // 159,5 mm: um adesivo de 8 cm (84 mm) por linha
+    await expect(capacity).toContainText("8 cm3");
+  } finally {
+    // Volta ao padrão: os lotes dos outros testes usam a folha padrão
+    await page.goto("/adm/producao/folha");
+    await save("18", "18");
+    await expect(page.getByText("Folha salva.")).toBeVisible();
+  }
+
+  const operator = await (await browser.newContext()).newPage();
+  await signUpStaff(operator, "Rui Folha", ["OPERADOR_PRODUCAO"]);
+  await operator.goto("/adm/producao/lotes");
+  await expect(
+    operator.getByRole("link", { name: "Folha de impressão" }),
+  ).toHaveCount(0);
+  await operator.goto("/adm/producao/folha");
+  await expect(operator).toHaveURL(/\/acesso-negado/);
+  await operator.close();
 });

@@ -1,6 +1,7 @@
 import { recordAuditLog } from "@/modules/audit";
 import { MATERIAL_LABELS, getArtworksBySku } from "@/modules/catalog";
 import { getArtworkPrintFiles } from "@/modules/curation";
+import type { SheetMargins } from "./domain/batch";
 import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
 import { outboxEventBus, type EventHandler } from "@/shared/events";
@@ -11,7 +12,10 @@ import { makeProductionHandlers } from "./application/handlers";
 import { makeProduction, type MoveInput } from "./application/production";
 import type { BoardFilters } from "./domain/board";
 import type { Stage } from "./domain/print-job";
-import { typeormBatchRepository } from "./infra/batch.repository";
+import {
+  typeormBatchRepository,
+  typeormProductionSettingsRepository,
+} from "./infra/batch.repository";
 import { typeormPrintJobRepository } from "./infra/print-job.repository";
 
 export { productionSchemas } from "./infra/production.schema";
@@ -31,10 +35,16 @@ export {
   BATCH_STATUS_LABELS,
   MEDIA_SETTINGS,
   PRINT_BLOCKER_LABELS,
+  DEFAULT_SHEET_MARGINS,
   SHEET,
+  SHEET_LIMITS,
+  SHEET_MARGIN_LABELS,
   nextBatchStatus,
+  sheetArea,
+  sheetCapacity,
   type BatchSheet,
   type PrintBatch,
+  type SheetMargins,
 } from "./domain/batch";
 export type { BatchPlan, PendingItem } from "./application/batches";
 export {
@@ -108,6 +118,7 @@ async function printSources(skus: readonly string[]) {
 
 const batches = makeBatches({
   repository: typeormBatchRepository,
+  settings: typeormProductionSettingsRepository,
   sources: (skus) => printSources(skus),
   readFile: (key) => storageFromEnv().read(key),
   storage: () => storageFromEnv(),
@@ -136,6 +147,14 @@ export const assemblePrintBatch = (actor: CurrentUser, jobIds: string[]) =>
   batches.assemble(actor, jobIds);
 
 export const listPrintBatches = (actor: CurrentUser) => batches.list(actor);
+
+/** Margens da folha de impressão (/adm/producao/folha). */
+export const getSheetMargins = (actor: CurrentUser) =>
+  batches.sheetMargins(actor);
+
+/** Só ADMIN: muda as margens da folha (próximos lotes), com auditoria. */
+export const updateSheetMargins = (actor: CurrentUser, next: SheetMargins) =>
+  batches.updateSheetMargins(actor, next);
 
 export const getPrintBatch = (actor: CurrentUser, id: string) =>
   batches.get(actor, id);

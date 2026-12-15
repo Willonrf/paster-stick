@@ -45,7 +45,12 @@ export default async function PrintBatchesPage({
     <div className="stack">
       <div className="page-head">
         <h1>Lotes de impressão</h1>
-        <Link href="/adm/producao">Quadro de produção</Link>
+        <div className="actions-row">
+          <Link href="/adm/producao">Quadro de produção</Link>
+          {user.roles.includes("ADMIN") && (
+            <Link href="/adm/producao/folha">Folha de impressão</Link>
+          )}
+        </div>
       </div>
 
       <section className="stack" aria-labelledby="montar">

@@ -7,9 +7,9 @@ import {
   type StickerFormat,
 } from "@/shared/sticker-format";
 import { A4, registrationMarks } from "./calibration";
-import type { SheetArea } from "./nesting";
+import { layoutSheets, type SheetArea } from "./nesting";
 import { turnPoint, type Turn } from "./shape-nesting";
-import type { Stage } from "./print-job";
+import { ProductionError, type Stage } from "./print-job";
 
 /**
  * Lote de impressão (etapa 14): peças de um material, montadas em folhas A4
@@ -58,24 +58,92 @@ export function nextBatchStatus(status: BatchStatus) {
 }
 
 /**
- * Área útil da A4: dentro das marcas de registro (10 mm da borda + 5 mm de
- * marca + folga), com o cabeçalho em cima e a régua embaixo, entre as
- * marcas. 174 × 260 mm: cabem 6 adesivos de 8 cm (84 mm com a sangria).
- * Valores definitivos até o teste do equipamento (D7, etapa 12).
+ * Área útil da A4: margens até a borda do papel e espaço entre as peças, em
+ * mm. As marcas de registro ficam a 10 mm da borda (5 mm de marca), o
+ * cabeçalho em cima e a régua embaixo, fora da área. Padrão: 174 × 260 mm,
+ * onde cabem 6 adesivos de 8 cm (84 mm com a sangria). Definitivos até o
+ * teste do equipamento (D7, etapa 12); a equipe ajusta no /adm/producao/folha.
  */
-export const SHEET = {
-  ...A4,
+export interface SheetMargins {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  gap: number;
+}
+
+export const DEFAULT_SHEET_MARGINS: SheetMargins = {
   left: 18,
   top: 19,
   right: 18,
   bottom: 18,
   gap: 4,
+};
+
+/**
+ * Limites: fora das marcas (15 mm), do cabeçalho (18 mm em cima) e da régua
+ * (16 mm embaixo); até 40 mm, para caber o adesivo de 12 cm (124 mm).
+ */
+export const SHEET_LIMITS = {
+  left: { min: 15, max: 40 },
+  top: { min: 18, max: 40 },
+  right: { min: 15, max: 40 },
+  bottom: { min: 16, max: 40 },
+  gap: { min: 2, max: 10 },
 } as const;
 
-export const sheetArea = (): SheetArea => ({
-  width: SHEET.width - SHEET.left - SHEET.right,
-  height: SHEET.height - SHEET.top - SHEET.bottom,
-  gap: SHEET.gap,
+export const SHEET_MARGIN_LABELS: Record<keyof SheetMargins, string> = {
+  left: "Margem esquerda",
+  top: "Margem de cima",
+  right: "Margem direita",
+  bottom: "Margem de baixo",
+  gap: "Espaço entre os adesivos",
+};
+
+/** Confere as margens (passo de 0,5 mm, dentro dos limites). */
+export function assertSheetMargins(margins: SheetMargins): void {
+  for (const key of Object.keys(SHEET_LIMITS) as (keyof SheetMargins)[]) {
+    const value = margins[key];
+    const { min, max } = SHEET_LIMITS[key];
+    if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      !Number.isInteger(value * 2) ||
+      value < min ||
+      value > max
+    ) {
+      throw new ProductionError(
+        `${SHEET_MARGIN_LABELS[key]}: de ${min} a ${max} mm, em passos de 0,5 mm.`,
+      );
+    }
+  }
+}
+
+export const SHEET = { ...A4, ...DEFAULT_SHEET_MARGINS } as const;
+
+/** Quantos adesivos quadrados de 5, 8 e 12 cm cabem numa folha (tela das margens). */
+export function sheetCapacity(margins: SheetMargins) {
+  const area = sheetArea(margins);
+  return [50, 80, 120].map((side) => {
+    const size = side + 2 * BLEED_MM;
+    const pieces = Array.from({ length: 60 }, (_, i) => ({
+      id: String(i),
+      width: size,
+      height: size,
+    }));
+    return {
+      sizeCm: side / 10,
+      perSheet: layoutSheets(pieces, area)[0].placements.length,
+    };
+  });
+}
+
+export const sheetArea = (
+  margins: SheetMargins = DEFAULT_SHEET_MARGINS,
+): SheetArea => ({
+  width: A4.width - margins.left - margins.right,
+  height: A4.height - margins.top - margins.bottom,
+  gap: margins.gap,
 });
 
 /** Contorno (D1) do arquivo de impressão, no tamanho de 12 cm, em mm. */
@@ -236,6 +304,8 @@ export interface PrintBatch {
   material: string;
   status: BatchStatus;
   sheets: BatchSheet[];
+  /** Margens da folha na montagem (lotes antigos: as do padrão). */
+  margins: SheetMargins;
   /** PDF de impressão (uma página por folha), gerado no worker. */
   pdfKey: string | null;
   /** Arquivo de corte de cada folha, na ordem. */
