@@ -26,6 +26,8 @@ import type { CatalogRepository, RecordAuditLog } from "./ports";
 
 interface Deps {
   repository: CatalogRepository;
+  /** Endereço da imagem de vitrine gerada da arte (curation). */
+  showcasePath: (artworkId: string) => string;
   recordAuditLog: RecordAuditLog;
   events: EventBus;
   now?: () => Date;
@@ -48,6 +50,7 @@ const snapshot = (product: Product) => ({
 
 /** Casos de uso do /adm/catalogo: só ADMIN (com 2FA), sempre auditados. */
 export function makeCatalogAdmin({
+  showcasePath,
   repository,
   recordAuditLog,
   events,
@@ -157,7 +160,21 @@ export function makeCatalogAdmin({
       authorize(actor, ["ADMIN"]);
       const before = await load(manager, id);
       await assertCategory(manager, input.categoryId);
-      const after = applyInput(before, input);
+      let after = applyInput(before, input);
+      // Produto da casa mudou de formato: a arte (no formato antigo) sai,
+      // e a imagem gerada dela também; a tela pede a arte nova
+      if (
+        !before.artistId &&
+        before.artworkId &&
+        after.format !== before.format
+      ) {
+        const generated = showcasePath(before.artworkId);
+        after = {
+          ...after,
+          artworkId: null,
+          imageUrl: after.imageUrl === generated ? null : after.imageUrl,
+        };
+      }
       await repository.updateProduct(manager, after);
       await recordAuditLog(manager, {
         actorId: actor.id,
@@ -166,6 +183,41 @@ export function makeCatalogAdmin({
         entityId: id,
         before: snapshot(before),
         after: snapshot(after),
+      });
+    },
+
+    /** Produto da casa que pode receber arte (só ADMIN). */
+    async houseProduct(manager: EntityManager, actor: CurrentUser, id: string) {
+      authorize(actor, ["ADMIN"]);
+      const product = await load(manager, id);
+      if (product.artistId) {
+        throw new CatalogError("Produto de artista: a arte vem da curadoria.");
+      }
+      return product;
+    },
+
+    /** Liga a arte da casa enviada; opcionalmente usa a vitrine gerada. */
+    async attachHouseArt(
+      manager: EntityManager,
+      actor: CurrentUser,
+      id: string,
+      artworkId: string,
+      useShowcase: boolean,
+    ) {
+      authorize(actor, ["ADMIN"]);
+      const before = await load(manager, id);
+      if (before.artistId) {
+        throw new CatalogError("Produto de artista: a arte vem da curadoria.");
+      }
+      const imageUrl = useShowcase ? showcasePath(artworkId) : before.imageUrl;
+      await repository.setArtwork(manager, id, artworkId, imageUrl);
+      await recordAuditLog(manager, {
+        actorId: actor.id,
+        action: "catalog.arte_da_casa_enviada",
+        entityType: "product",
+        entityId: id,
+        before: { artworkId: before.artworkId, imageUrl: before.imageUrl },
+        after: { artworkId, imageUrl },
       });
     },
 

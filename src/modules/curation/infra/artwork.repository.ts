@@ -86,7 +86,7 @@ export const typeormArtworkRepository: ArtworkRepository = {
   },
 
   async findSubmissionByKey(manager, fileKey) {
-    const [row]: { artwork_id: string; artist_id: string }[] =
+    const [row]: { artwork_id: string; artist_id: string | null }[] =
       await manager.query(
         `SELECT s.artwork_id, a.artist_id FROM artwork_submissions s
          JOIN artworks a ON a.id = s.artwork_id WHERE s.file_key = $1`,
@@ -163,13 +163,15 @@ export const typeormArtworkRepository: ArtworkRepository = {
     const rows = await manager
       .createQueryBuilder(ArtworkSchema, "a")
       .where("a.status IN (:...statuses)", { statuses })
+      // Arte da casa (sem artista) não passa pela curadoria
+      .andWhere("a.artistId IS NOT NULL")
       .orderBy("a.submittedAt", "ASC", "NULLS LAST")
       .addOrderBy("a.createdAt", "ASC")
       .limit(limit)
       .getMany();
     return rows.map((r) => ({
       id: r.id,
-      artistId: r.artistId,
+      artistId: r.artistId!,
       title: r.title,
       format: r.format,
       status: r.status,
@@ -181,7 +183,8 @@ export const typeormArtworkRepository: ArtworkRepository = {
   async countByStatus(manager) {
     const rows: { status: Artwork["status"]; total: number }[] =
       await manager.query(
-        `SELECT status, COUNT(*)::int AS total FROM artworks GROUP BY status`,
+        `SELECT status, COUNT(*)::int AS total FROM artworks
+          WHERE artist_id IS NOT NULL GROUP BY status`,
       );
     return Object.fromEntries(rows.map((r) => [r.status, r.total]));
   },

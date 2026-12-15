@@ -84,7 +84,7 @@ export function makeArtworks(deps: Deps) {
   ): NewEvent[] {
     const sent: ArteEnviadaV1 = {
       artworkId: artwork.id,
-      artistId: artwork.artistId,
+      artistId: actor.id,
       artistName,
       title: artwork.title,
       format: artwork.format,
@@ -92,7 +92,7 @@ export function makeArtworks(deps: Deps) {
     };
     const changed: ArteStatusAlteradoV1 = {
       artworkId: artwork.id,
-      artistId: artwork.artistId,
+      artistId: actor.id,
       email: actor.email,
       name: actor.name,
       title: artwork.title,

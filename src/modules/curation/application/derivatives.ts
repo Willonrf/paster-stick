@@ -1,8 +1,13 @@
 import type { EntityManager } from "typeorm";
 import type { EventHandler } from "@/shared/events";
 import type { FileStorage } from "@/shared/storage";
-import { derivativeKeys } from "../domain/derivatives";
-import { ARTE_ENVIADA, type ArteEnviadaV1 } from "../events";
+import { derivativeKeys, showcasePath } from "../domain/derivatives";
+import {
+  ARTE_DA_CASA_ENVIADA,
+  ARTE_ENVIADA,
+  type ArteDaCasaEnviadaV1,
+  type ArteEnviadaV1,
+} from "../events";
 import type { ArtworkRenderer, ArtworkRepository } from "./ports";
 
 /** A vitrine só aparece fora da curadoria depois da aprovação. */
@@ -79,22 +84,28 @@ export function makeArtworkDerivatives(deps: {
   }
 
   return {
-    handlers(): EventHandler<ArteEnviadaV1>[] {
-      return [
-        {
-          name: "curation.gera_derivados",
-          eventType: ARTE_ENVIADA,
-          async handle(event, manager) {
-            if (event.version !== 1) {
-              throw new Error(`${event.type} v${event.version} não suportado`);
-            }
-            await derive(
-              manager,
-              event.payload.artworkId,
-              event.payload.submission,
-            );
-          },
+    handlers(): EventHandler<ArteEnviadaV1 | ArteDaCasaEnviadaV1>[] {
+      const handler = (
+        name: string,
+        eventType: string,
+      ): EventHandler<ArteEnviadaV1 | ArteDaCasaEnviadaV1> => ({
+        name,
+        eventType,
+        async handle(event, manager) {
+          if (event.version !== 1) {
+            throw new Error(`${event.type} v${event.version} não suportado`);
+          }
+          await derive(
+            manager,
+            event.payload.artworkId,
+            event.payload.submission,
+          );
         },
+      });
+      return [
+        handler("curation.gera_derivados", ARTE_ENVIADA),
+        // Arte da casa (produto sem artista): os mesmos derivados
+        handler("curation.gera_derivados_casa", ARTE_DA_CASA_ENVIADA),
       ];
     },
 
@@ -162,9 +173,7 @@ export function makeArtworkDerivatives(deps: {
         artworkId,
         artwork.submissions,
       );
-      return found?.submission.showcaseKey
-        ? `/imagens/artes/${artworkId}`
-        : null;
+      return found?.submission.showcaseKey ? showcasePath(artworkId) : null;
     },
   };
 }

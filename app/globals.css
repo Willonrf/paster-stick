@@ -2261,3 +2261,19 @@ input[type="range"] {
   opacity: 0;
   pointer-events: none;
 }
+
+/* Arte da casa no /adm/catalogo: vitrine gerada ao lado dos downloads */
+.house-art {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.house-art-preview {
+  width: 160px;
+  height: 160px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}

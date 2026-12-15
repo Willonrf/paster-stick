@@ -7,13 +7,24 @@ export async function expectNoSeriousA11yViolations(page: Page) {
   // Depois de uma Server Action o Next.js reenvia os metadados: espera o
   // <title> voltar, senão o axe às vezes pega o documento sem título
   await expect(page).toHaveTitle(/\S/);
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  const serious = violations.filter((v) =>
-    ["serious", "critical"].includes(v.impact ?? ""),
-  );
-  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+  // O <head> ainda pode ser trocado durante a análise (navegação no
+  // cliente): o título ausente sozinho é repetido; o resto falha na hora
+  for (let attempt = 1; ; attempt++) {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const serious = violations.filter((v) =>
+      ["serious", "critical"].includes(v.impact ?? ""),
+    );
+    const onlyTitle =
+      serious.length > 0 && serious.every((v) => v.id === "document-title");
+    if (onlyTitle && attempt < 3) {
+      await expect(page).toHaveTitle(/\S/);
+      continue;
+    }
+    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+    return;
+  }
 }
 
 /** Situação do pedido na página do cliente. */

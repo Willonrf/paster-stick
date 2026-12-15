@@ -136,3 +136,7 @@ export function contourStickerSvg(
       : `<path d="${d}" fill="none" stroke="rgb(30,27,46)" stroke-opacity="0.45" stroke-width="${stroke * 2}"/><path d="${d}" fill="none" stroke="#fff" stroke-width="${stroke}" stroke-dasharray="${stroke * 6} ${stroke * 4}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`;
 }
+
+/** Endereço público da imagem de vitrine da arte (rota do site). */
+export const showcasePath = (artworkId: string) =>
+  `/imagens/artes/${artworkId}`;

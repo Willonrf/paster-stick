@@ -60,7 +60,7 @@ export interface ArtworkRepository {
   findSubmissionByKey(
     manager: EntityManager,
     fileKey: string,
-  ): Promise<{ artworkId: string; artistId: string } | null>;
+  ): Promise<{ artworkId: string; artistId: string | null } | null>;
   submissions(manager: EntityManager, artworkId: string): Promise<Submission[]>;
   appendHistory(
     manager: EntityManager,

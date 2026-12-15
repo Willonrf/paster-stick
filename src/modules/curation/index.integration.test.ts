@@ -5,6 +5,9 @@ import { join } from "node:path";
 import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  attachHouseArt,
+  createProduct,
+  updateProduct,
   catalogHandlers,
   getArtistProducts,
   getProductByArtwork,
@@ -30,6 +33,9 @@ import {
 import { pngHeader, realPng, svgFile } from "../../../tests/support/files";
 import {
   ARTWORK_LICENSE_VERSION,
+  getArtworkPrintFiles,
+  getHouseArtFiles,
+  requestHouseArtUpload,
   REVIEW_CHECKLIST,
   approveArtwork,
   curationHandlers,
@@ -676,5 +682,142 @@ describe("curadoria no /adm", () => {
     expect(await drain()).toBe(0);
     expect(mailer.sent.map((m) => m.to)).toContain(artist.email);
     expect(mailer.sent.some((m) => m.text.includes("2019"))).toBe(true);
+  });
+});
+
+describe("arte da casa (produto sem artista)", () => {
+  const admin: CurrentUser = {
+    id: randomUUID(),
+    email: "casa@exemplo.com",
+    name: "Admin Casa",
+    roles: ["ADMIN"],
+    twoFactorEnabled: true,
+  };
+
+  async function houseUpload(body: Uint8Array) {
+    const target = await requestHouseArtUpload(admin, {
+      contentType: "image/png",
+      size: body.length,
+    });
+    expect(target.key).toMatch(/^casa\//);
+    expect((await browserPut(target.url, "image/png", body)).status).toBe(200);
+    return target.key;
+  }
+
+  it("o ADMIN envia pelo mesmo editor; vira impressão, vitrine e entra nos lotes, fora da curadoria", async () => {
+    await expect(
+      requestHouseArtUpload(artist, { contentType: "image/png", size: 10 }),
+    ).rejects.toThrow();
+    const id = await createProduct(admin, {
+      name: "Lua da Casa",
+      description: "",
+      categoryId: null,
+      imageUrl: "https://exemplo.com/mockup.png",
+      format: "QUADRADO",
+      featured: false,
+      variants: [
+        {
+          size: "8x8",
+          material: "VINIL_BRILHO",
+          priceCents: 900,
+          active: true,
+        },
+      ],
+    });
+    const queuesBefore = await countReviewQueues(admin);
+
+    // Recorte que não fecha a proporção: recusado como no envio do artista
+    const bad = await houseUpload(await realPng(2000, 1500));
+    await expect(
+      attachHouseArt(admin, id, {
+        fileKey: bad,
+        framing: { x: 0, y: 0, width: 2000, height: 1500, rotation: 0 },
+        useShowcase: false,
+      }),
+    ).rejects.toThrow("proporção");
+
+    const key = await houseUpload(await realPng(2000, 1500));
+    const framing = {
+      x: 200,
+      y: 0,
+      width: 1500,
+      height: 1500,
+      rotation: 0 as const,
+    };
+    const artworkId = await attachHouseArt(admin, id, {
+      fileKey: key,
+      framing,
+      useShowcase: false,
+    });
+    // Artista não confirma arquivo da casa
+    await expect(inspectArtworkUpload(artist, key, "QUADRADO")).rejects.toThrow(
+      "Arquivo não encontrado",
+    );
+
+    let product = await getProductForAdmin(admin, id);
+    expect(product).toMatchObject({
+      artworkId,
+      artistId: null,
+      imageUrl: "https://exemplo.com/mockup.png",
+    });
+    expect(await getHouseArtFiles(admin, artworkId)).toMatchObject({
+      derived: false,
+    });
+    expect(await countReviewQueues(admin)).toEqual(queuesBefore);
+    expect(await getArtworkForReview(admin, artworkId)).toBeNull();
+
+    expect(await drain()).toBe(0);
+    const files = await getHouseArtFiles(admin, artworkId);
+    expect(files).toMatchObject({ derived: true, kind: "PNG", cutUrl: null });
+    expect(files?.showcaseUrl).toBeTruthy();
+    expect(
+      (await getArtworkPrintFiles([artworkId])).get(artworkId),
+    ).toMatchObject({ kind: "PNG" });
+    expect(mailer.sent.filter((m) => m.to === "casa@exemplo.com")).toEqual([]);
+
+    // Troca de arquivo: um envio a mais na mesma arte, vitrine gerada no produto
+    const again = await houseUpload(await realPng(1465, 1465));
+    expect(
+      await attachHouseArt(admin, id, {
+        fileKey: again,
+        framing: null,
+        useShowcase: true,
+      }),
+    ).toBe(artworkId);
+    product = await getProductForAdmin(admin, id);
+    expect(product?.imageUrl).toBe(`/imagens/artes/${artworkId}`);
+    expect(await drain()).toBe(0);
+    expect((await getArtworkShowcase(artworkId))?.bytes.length).toBeGreaterThan(
+      0,
+    );
+
+    // Publicar o produto da casa não move a arte nem avisa ninguém
+    await publishProduct(admin, id);
+    expect(await drain()).toBe(0);
+    const [{ status }] = await db.query(
+      `SELECT status FROM artworks WHERE id = $1`,
+      [artworkId],
+    );
+    expect(status).toBe("APROVADA");
+
+    // Mudar o formato tira a arte (e a imagem gerada dela)
+    await updateProduct(admin, id, {
+      name: "Lua da Casa",
+      description: "",
+      categoryId: null,
+      imageUrl: `/imagens/artes/${artworkId}`,
+      format: "REDONDO",
+      featured: false,
+      variants: [
+        {
+          size: "8x8",
+          material: "VINIL_BRILHO",
+          priceCents: 900,
+          active: true,
+        },
+      ],
+    });
+    product = await getProductForAdmin(admin, id);
+    expect(product).toMatchObject({ artworkId: null, imageUrl: null });
   });
 });

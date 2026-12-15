@@ -19,6 +19,7 @@ import {
   makeReview,
   type ReviewQueue,
 } from "./application/review";
+import { makeHouseArt, type HouseArtInput } from "./application/house-art";
 import { makeArtworkUploads, type ArtworkUpload } from "./application/uploads";
 import { typeormArtworkRepository } from "./infra/artwork.repository";
 
@@ -58,6 +59,7 @@ export {
   type RejectionReason,
 } from "./domain/review";
 export { ARTE_APROVADA, type ArteAprovadaV1 } from "./events";
+export type { HouseArtFiles, HouseArtInput } from "./application/house-art";
 
 const uploads = makeArtworkUploads({
   storage: () => storageFromEnv(),
@@ -90,6 +92,33 @@ const artworks = makeArtworks({
   read: async () => (await getDataSource()).manager,
   write: async (run) => (await getDataSource()).transaction(run),
 });
+
+const houseArt = makeHouseArt({
+  repository: typeormArtworkRepository,
+  events: outboxEventBus,
+  storage: () => storageFromEnv(),
+  inspect: (actor, key, format, framing) =>
+    uploads.inspectHouse(actor, key, format, framing),
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/** URL assinada para o ADMIN subir a arte de um produto da casa. */
+export const requestHouseArtUpload = (
+  actor: CurrentUser,
+  input: { contentType: string; size: number },
+) => uploads.requestHouse(actor, input);
+
+/**
+ * Arte da casa (produto sem artista): mesma conferência e mesmo editor das
+ * artes de artista, já aprovada; o worker gera os derivados. Devolve a arte.
+ */
+export const submitHouseArt = (actor: CurrentUser, input: HouseArtInput) =>
+  houseArt.submit(actor, input);
+
+/** Prévia e arquivos da arte da casa (tela do produto no /adm/catalogo). */
+export const getHouseArtFiles = (actor: CurrentUser, artworkId: string) =>
+  houseArt.files(actor, artworkId);
 
 /** Primeiro envio da arte para a curadoria, com licença e autoria declaradas. */
 export const submitArtwork = (actor: CurrentUser, input: SubmitArtworkInput) =>
@@ -175,6 +204,9 @@ const derivatives = makeArtworkDerivatives({
 /** Imagem de vitrine (WebP com marca d'água) da arte aprovada, ou null. */
 export const getArtworkShowcase = (artworkId: string) =>
   derivatives.showcase(artworkId);
+
+/** Endereço da vitrine da arte (vale depois que o worker gerar a imagem). */
+export { showcasePath as artworkShowcasePath } from "./domain/derivatives";
 
 /** Endereço público da vitrine da arte, se já foi gerada. */
 export const artworkShowcaseUrl = (artworkId: string) =>

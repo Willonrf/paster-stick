@@ -228,8 +228,7 @@ export type PrintBlocker =
   "SEM_ARQUIVO" | "ARQUIVO_PDF" | "SEM_CORTE" | "FORMATO";
 
 export const PRINT_BLOCKER_LABELS: Record<PrintBlocker, string> = {
-  SEM_ARQUIVO:
-    "Sem arquivo de impressão (produto da casa ou arte sem derivados)",
+  SEM_ARQUIVO: "Sem arquivo de impressão: envie a arte do produto no catálogo",
   ARQUIVO_PDF: "Arte em PDF: imprima à parte",
   SEM_CORTE: "Contorno sem arquivo de corte",
   FORMATO: "Formato ou tamanho desconhecido",

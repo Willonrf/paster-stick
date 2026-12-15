@@ -1,7 +1,12 @@
 import { recordAuditLog } from "@/modules/audit";
-import { artworkShowcaseUrl } from "@/modules/curation";
+import {
+  artworkShowcasePath,
+  artworkShowcaseUrl,
+  submitHouseArt,
+} from "@/modules/curation";
 import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
+import type { Framing } from "@/shared/framing";
 import { outboxEventBus, type EventHandler } from "@/shared/events";
 import { makeCatalogAdmin } from "./application/admin";
 import { makeCatalogHandlers } from "./application/handlers";
@@ -73,6 +78,7 @@ export type {
 
 const admin = makeCatalogAdmin({
   repository: typeormCatalogRepository,
+  showcasePath: (artworkId) => artworkShowcasePath(artworkId),
   recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
   events: outboxEventBus,
 });
@@ -168,6 +174,35 @@ export const updateProduct = (
   id: string,
   input: ProductInput,
 ) => write((manager) => admin.updateProduct(manager, actor, id, input));
+
+/**
+ * Arte do produto da casa (só ADMIN): o arquivo enviado pelo navegador é
+ * conferido e guardado pela curadoria (mesmo editor e mesmos derivados das
+ * artes de artista) e ligado ao produto. `useShowcase` troca a imagem de
+ * vitrine pela gerada da arte.
+ */
+export async function attachHouseArt(
+  actor: CurrentUser,
+  id: string,
+  input: {
+    fileKey: string;
+    framing: Framing | null;
+    useShowcase: boolean;
+  },
+) {
+  const product = await admin.houseProduct(await read(), actor, id);
+  const artworkId = await submitHouseArt(actor, {
+    artworkId: product.artworkId,
+    title: product.name,
+    format: product.format,
+    fileKey: input.fileKey,
+    framing: input.framing,
+  });
+  await write((manager) =>
+    admin.attachHouseArt(manager, actor, id, artworkId, input.useShowcase),
+  );
+  return artworkId;
+}
 
 export const publishProduct = (actor: CurrentUser, id: string) =>
   write((manager) => admin.publishProduct(manager, actor, id));

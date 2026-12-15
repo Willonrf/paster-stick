@@ -6,7 +6,7 @@ import type { Approval } from "../domain/review";
 
 export interface ArtworkRow {
   id: string;
-  artistId: string;
+  artistId: string | null;
   title: string;
   description: string;
   format: StickerFormat;
@@ -58,7 +58,7 @@ export const ArtworkSchema = new EntitySchema<ArtworkRow>({
   columns: {
     id: { type: "uuid", primary: true, generated: "uuid" },
     // Usuário artista do identity, só por id
-    artistId: { type: "uuid", name: "artist_id" },
+    artistId: { type: "uuid", name: "artist_id", nullable: true },
     title: { type: "varchar", length: 80 },
     description: { type: "text", default: "" },
     format: { type: "text" },

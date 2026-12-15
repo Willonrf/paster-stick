@@ -4,15 +4,19 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import {
+  FORMAT_LABELS,
   PRODUCT_STATUS_LABELS,
   getProductForAdmin,
   listCategories,
 } from "@/modules/catalog";
+import { getHouseArtFiles } from "@/modules/curation";
 import { getCurrentUser, getUserNames } from "@/modules/identity";
+import { formatHint } from "../../../_lib/format-hints";
 import { ActionForm } from "../../../_components/action-form";
 import { changeProductStatusAction } from "../../../_lib/catalog-actions";
 import { ProductForm } from "../product-form";
 import { variantOptions } from "../options";
+import { HouseArtForm } from "./house-art-form";
 
 export const metadata: Metadata = { title: "Editar produto | Paster Stick" };
 
@@ -31,6 +35,10 @@ export default async function EditProductPage({
   const artist = product.artistId
     ? (await getUserNames([product.artistId])).get(product.artistId)
     : null;
+  const houseArt =
+    !product.artistId && product.artworkId
+      ? await getHouseArtFiles(user, product.artworkId)
+      : null;
   const created = (await searchParams).criado === "1";
   const published = product.status === "PUBLICADO";
 
@@ -56,7 +64,69 @@ export default async function EditProductPage({
         </p>
       )}
 
-      {product.artworkId && (
+      {!product.artistId && (
+        <section className="card stack" aria-labelledby="arte-da-casa">
+          <h2 id="arte-da-casa">Arte e arquivo de impressão</h2>
+          {!houseArt ? (
+            <p>
+              Produto da casa ainda sem arte: envie o arquivo para ele ganhar o
+              arquivo de impressão (e entrar nos lotes) e a imagem de vitrine.
+            </p>
+          ) : houseArt.derived ? (
+            <div className="house-art">
+              {houseArt.showcaseUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- URL assinada de curta duração
+                <img
+                  src={houseArt.showcaseUrl}
+                  alt={`Vitrine gerada da arte de ${product.name}`}
+                  width={240}
+                  height={240}
+                  className="house-art-preview"
+                />
+              )}
+              <ul className="stack">
+                {houseArt.printUrl && (
+                  <li>
+                    <a href={houseArt.printUrl}>
+                      Baixar o arquivo de impressão
+                    </a>
+                  </li>
+                )}
+                {houseArt.cutUrl && (
+                  <li>
+                    <a href={houseArt.cutUrl}>Baixar o arquivo de corte</a>
+                  </li>
+                )}
+                {houseArt.kind === "PDF" && (
+                  <li className="field-hint">
+                    Arte em PDF: sem imagem de vitrine e impressa à parte, fora
+                    dos lotes.
+                  </li>
+                )}
+              </ul>
+            </div>
+          ) : (
+            <p role="status">
+              Gerando o arquivo de impressão e a vitrine. Recarregue em
+              instantes.
+            </p>
+          )}
+          <HouseArtForm
+            productId={product.id}
+            format={product.format}
+            hint={formatHint(product.format)}
+            replacing={!!houseArt}
+            hasImage={!!product.imageUrl}
+          />
+          <p className="field-hint">
+            A arte segue o formato do produto: {FORMAT_LABELS[product.format]}.
+            Mudar o formato no formulário abaixo tira a arte atual: envie a nova
+            depois.
+          </p>
+        </section>
+      )}
+
+      {product.artworkId && product.artistId && (
         <section className="card stack" aria-labelledby="arte">
           <h2 id="arte">Arte do artista</h2>
           <p>

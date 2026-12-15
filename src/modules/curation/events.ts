@@ -41,3 +41,14 @@ export interface ArteAprovadaV1 {
   fileKey: string;
   variants: { size: string; material: string; priceCents: number }[];
 }
+
+export const ARTE_DA_CASA_ENVIADA = "arte.da_casa_enviada";
+
+/**
+ * Arte da casa (produto sem artista) enviada pelo ADMIN: só o worker
+ * reage, gerando os derivados (não há curadoria nem e-mail).
+ */
+export interface ArteDaCasaEnviadaV1 {
+  artworkId: string;
+  submission: number;
+}
