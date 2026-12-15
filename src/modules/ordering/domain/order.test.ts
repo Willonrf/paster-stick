@@ -32,6 +32,7 @@ const draft = (overrides: Partial<NewOrder> = {}): NewOrder => ({
   customerId: "cliente-1",
   customerEmail: "ana@exemplo.com",
   customerName: "Ana",
+  buyer: null,
   items: [item()],
   subtotalCents: 2000,
   discountCents: 0,

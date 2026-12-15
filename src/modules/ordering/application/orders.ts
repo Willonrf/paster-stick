@@ -1,4 +1,5 @@
 import { authorize, type CurrentUser } from "@/modules/identity";
+import { isValidCpf, normalizePhone } from "@/shared/documents";
 import { OrderConflictError, OrderError } from "../domain/errors";
 import {
   assertNewOrder,
@@ -6,6 +7,7 @@ import {
   EXPIRATION_GRACE_MINUTES,
   type NewOrder,
   type Order,
+  type BuyerContact,
   type PaymentMethod,
   type ShippingAddress,
 } from "../domain/order";
@@ -18,6 +20,8 @@ export interface PlaceOrderInput {
   customer: CurrentUser;
   cartId: string | null;
   address: ShippingAddress;
+  /** CPF e telefone de quem compra (em qualquer formato; conferidos aqui). */
+  buyer: BuyerContact;
   paymentMethod: PaymentMethod;
   /** Total que o cliente viu no resumo: se mudou, ele confere antes de comprar. */
   expectedTotalCents: number;
@@ -27,6 +31,19 @@ export interface PlaceOrderInput {
    * já criado em vez de criar outro.
    */
   checkoutKey: string;
+}
+
+/** CPF com os dígitos verificadores e telefone com DDD, só os dígitos. */
+function buyerContact(input: BuyerContact): BuyerContact {
+  const document = input.document.replace(/\D/g, "");
+  if (!isValidCpf(document)) {
+    throw new OrderError("CPF inválido. Confira os números.");
+  }
+  const phone = normalizePhone(input.phone);
+  if (!phone) {
+    throw new OrderError("Telefone inválido. Informe o DDD e o número.");
+  }
+  return { document, phone };
 }
 
 export function makeOrdering(
@@ -53,6 +70,7 @@ export function makeOrdering(
       cartId: input.cartId,
       customerId: customer.id,
     };
+    const buyer = buyerContact(input.buyer);
     const view = await cart.view(owner);
     if (view.items.length === 0) {
       throw new OrderError("Seu carrinho está vazio.");
@@ -111,6 +129,7 @@ export function makeOrdering(
       shippingService: shipping.selected.service,
       shippingDays: shipping.selected.deliveryDays,
       address: input.address,
+      buyer,
       paymentMethod: input.paymentMethod,
       expiresAt: paymentDeadline(now),
     });
@@ -174,6 +193,12 @@ export function makeOrdering(
         if (winner) return winner;
         throw error;
       }
+    },
+
+    /** CPF e telefone do último pedido, para não pedir de novo. */
+    async lastBuyer(user: CurrentUser) {
+      authorize(user, "conta");
+      return repository.lastBuyer(await read(), user.id);
     },
 
     async listForCustomer(user: CurrentUser) {

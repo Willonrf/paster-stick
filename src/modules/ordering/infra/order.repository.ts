@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { In, LessThan } from "typeorm";
+import { fieldCipherFromEnv } from "@/shared/crypto";
 import { orderNumberQuery } from "../domain/admin-filters";
 import type { Order } from "../domain/order";
 import {
@@ -16,6 +18,20 @@ import {
   type OrderRow,
 } from "./ordering.schema";
 
+/** O cifrado só abre na linha do próprio pedido. */
+const documentContext = (orderId: string) => `orders:${orderId}:buyer_document`;
+
+function buyerOf(row: OrderRow): Order["buyer"] {
+  if (!row.buyerDocumentEnc || !row.buyerPhone) return null;
+  return {
+    document: fieldCipherFromEnv().decrypt(
+      row.buyerDocumentEnc,
+      documentContext(row.id),
+    ),
+    phone: row.buyerPhone,
+  };
+}
+
 function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
   return {
     id: row.id,
@@ -32,6 +48,7 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
     shippingService: row.shippingService,
     shippingDays: row.shippingDays,
     address: row.shippingAddress,
+    buyer: buyerOf(row),
     paymentMethod: row.paymentMethod,
     paymentId: row.paymentId,
     expiresAt: row.expiresAt,
@@ -66,7 +83,9 @@ function toOrder(row: OrderRow, items: OrderItemRow[]): Order {
 
 export const typeormOrderRepository: OrderRepository = {
   async insert(manager, order, checkoutKey) {
-    const { items, address, ...fields } = order;
+    const { items, address, buyer, ...fields } = order;
+    // O id nasce aqui: o CPF é cifrado com ele como dado associado
+    const orderId = randomUUID();
     // ON CONFLICT DO NOTHING: o índice único (cliente, chave) faz o reenvio
     // concorrente esperar a primeira transação e não gravar nada
     const { raw } = await manager
@@ -75,7 +94,15 @@ export const typeormOrderRepository: OrderRepository = {
       .into(OrderSchema)
       .values({
         ...fields,
+        id: orderId,
         shippingAddress: address,
+        buyerDocumentEnc: buyer
+          ? fieldCipherFromEnv().encrypt(
+              buyer.document,
+              documentContext(orderId),
+            )
+          : null,
+        buyerPhone: buyer?.phone ?? null,
         status: "CRIADO",
         checkoutKey,
       })
@@ -299,9 +326,19 @@ export const typeormOrderRepository: OrderRepository = {
     return rows.length > 0;
   },
 
+  async lastBuyer(manager, customerId) {
+    const row = await manager.findOne(OrderSchema, {
+      where: { customerId },
+      order: { createdAt: "DESC" },
+    });
+    return row ? buyerOf(row) : null;
+  },
+
   async anonymizeCustomer(manager, customerId, email) {
     await manager.query(
-      `UPDATE orders SET customer_email = $2 WHERE customer_id = $1 AND customer_email <> $2`,
+      `UPDATE orders SET customer_email = $2, buyer_document_enc = NULL, buyer_phone = NULL
+       WHERE customer_id = $1
+         AND (customer_email <> $2 OR buyer_document_enc IS NOT NULL OR buyer_phone IS NOT NULL)`,
       [customerId, email],
     );
   },

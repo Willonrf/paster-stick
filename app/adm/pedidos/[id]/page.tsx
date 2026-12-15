@@ -25,6 +25,7 @@ import {
 } from "@/modules/shipping";
 import { formatBRL } from "@/shared/money";
 import { ConfirmForm } from "../../../_components/confirm-form";
+import { formatPhone, maskCpf } from "@/shared/documents";
 import { PriceSummary } from "../../../_components/price-summary";
 import { guardArea } from "../../../_lib/guard";
 import {
@@ -485,6 +486,18 @@ export default async function AdminOrderPage({
               <a href={`mailto:${order.customerEmail}`}>
                 {order.customerEmail}
               </a>
+              {order.buyer && (
+                <>
+                  <br />
+                  <a href={`tel:+55${order.buyer.phone}`}>
+                    {formatPhone(order.buyer.phone)}
+                  </a>
+                  <br />
+                  <span className="product-meta">
+                    CPF {maskCpf(order.buyer.document)}
+                  </span>
+                </>
+              )}
             </p>
             <address>
               {address.recipient}

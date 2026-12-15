@@ -13,6 +13,7 @@ test.beforeAll(configureShipping);
 test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confirmação", async ({
   page,
 }) => {
+  test.setTimeout(45_000);
   const product = await addToCart(page, "2");
   await page.goto("/carrinho");
   await page.getByRole("link", { name: "Finalizar compra" }).click();
@@ -34,6 +35,11 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   await fillAddress(page);
   await expect(page.getByRole("radio", { name: /Pix/ })).toBeChecked();
   await expectNoSeriousA11yViolations(page);
+  // CPF com dígito errado: o pedido não é criado
+  await page.getByLabel("CPF").fill("529.982.247-24");
+  await page.getByRole("button", { name: "Finalizar compra" }).click();
+  await expect(page.getByText("Informe um CPF válido")).toBeVisible();
+  await page.getByLabel("CPF").fill("529.982.247-25");
   const total = await summary.locator(".summary-total dd").textContent();
   await page.getByRole("button", { name: "Finalizar compra" }).click();
 
@@ -81,6 +87,16 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   await expect(
     page.getByRole("row", { name: /Pagamento confirmado/ }),
   ).toContainText(total!);
+
+  // Na próxima compra, CPF e celular já vêm preenchidos
+  await addToCart(page, "1", product);
+  await page.goto("/checkout");
+  await page.getByLabel("CEP", { exact: true }).fill("01310-100");
+  await page.getByRole("button", { name: "Buscar CEP" }).click();
+  await expect(page.getByLabel("CPF")).toHaveValue("529.982.247-25");
+  await expect(page.getByLabel("Celular")).toHaveValue("(11) 91234-5678");
+  // o checkout tem cabeçalho reduzido, sem o menu da conta
+  await page.goto("/conta/pedidos");
 
   // Outro cliente não vê o pedido (IDOR) e quem não entrou vai para o login
   await signOut(page);

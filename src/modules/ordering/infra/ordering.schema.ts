@@ -17,6 +17,8 @@ export interface OrderRow {
   shippingService: string;
   shippingDays: number;
   shippingAddress: ShippingAddress;
+  buyerDocumentEnc: string | null;
+  buyerPhone: string | null;
   paymentMethod: PaymentMethod;
   paymentId: string | null;
   checkoutKey: string | null;
@@ -82,6 +84,13 @@ export const OrderSchema = new EntitySchema<OrderRow>({
     shippingService: { type: "text", name: "shipping_service" },
     shippingDays: { type: "smallint", name: "shipping_days" },
     shippingAddress: { type: "jsonb", name: "shipping_address" },
+    // CPF do comprador cifrado (AES-256-GCM, dado associado com o id)
+    buyerDocumentEnc: {
+      type: "text",
+      name: "buyer_document_enc",
+      nullable: true,
+    },
+    buyerPhone: { type: "text", name: "buyer_phone", nullable: true },
     paymentMethod: { type: "text", name: "payment_method" },
     paymentId: { type: "uuid", name: "payment_id", nullable: true },
     // Chave do formulário do checkout: o reenvio devolve o mesmo pedido

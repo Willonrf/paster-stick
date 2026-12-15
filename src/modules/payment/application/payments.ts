@@ -125,6 +125,8 @@ export function makePayments(deps: {
     payer: {
       ...splitName(order.customerName),
       registeredAt: order.customerRegisteredAt,
+      document: order.buyer?.document ?? null,
+      phone: order.buyer?.phone ?? null,
     },
     address: order.address,
     items: order.items.map((item) => ({

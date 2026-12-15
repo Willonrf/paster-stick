@@ -17,6 +17,7 @@ import type { ActionState } from "../_components/action-form";
 import { cartOwner, rememberCart, rememberPostalCode } from "./cart";
 import { tooManyAttempts } from "./rate-limit";
 import { parseDeviceId } from "./device-id";
+import { isValidCpf, normalizePhone } from "@/shared/documents";
 import { loggerFor } from "@/shared/log";
 
 const log = loggerFor("checkout");
@@ -52,6 +53,17 @@ const text = (label: string, max = 120) =>
     .max(max, `${label[0].toUpperCase()}${label.slice(1)} muito longo.`);
 
 const orderInput = z.object({
+  document: z
+    .string()
+    .trim()
+    .refine(isValidCpf, "Informe um CPF válido (11 números)."),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (v) => normalizePhone(v) !== null,
+      "Informe o celular com DDD, como (11) 91234-5678.",
+    ),
   recipient: text("o nome de quem recebe", 100),
   postalCode: z
     .string()
@@ -83,8 +95,14 @@ export async function placeOrderAction(
   if (!user) return { error: "Entre ou crie sua conta para finalizar." };
   const input = orderInput.safeParse(Object.fromEntries(form));
   if (!input.success) return { error: input.error.issues[0].message };
-  const { paymentMethod, expectedTotalCents, checkoutKey, ...address } =
-    input.data;
+  const {
+    paymentMethod,
+    expectedTotalCents,
+    checkoutKey,
+    document,
+    phone,
+    ...address
+  } = input.data;
   const owner = await cartOwner(user);
   let orderId: string;
   try {
@@ -92,6 +110,7 @@ export async function placeOrderAction(
       customer: user,
       cartId: owner.cartId,
       address: { ...address, postalCode: address.postalCode! },
+      buyer: { document, phone },
       paymentMethod,
       expectedTotalCents,
       checkoutKey,
