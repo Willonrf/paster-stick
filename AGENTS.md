@@ -564,7 +564,7 @@ Feito: rotas curtas na raiz com 301 das antigas (D3), home como vitrine e `/mani
 
 #### 11. Navegação da loja em painéis laterais (concluída em 09/12/2026)
 
-Feito: cabeçalho com busca e ícones, menu e conta em painéis laterais, mini-carrinho, barra de categorias, checkout com cabeçalho reduzido, chips de filtros, barra fixa de compra no celular, menu da conta e barra lateral no `/adm` e na `/creatorzone`; regras em [UX](#ux). Ficou de fora, para depois de medir o uso: galeria com zoom e comparação de tamanho real na página do produto, e filtros da listagem num painel lateral (hoje recolhidos num `<details>` no celular, que funciona sem JavaScript).
+Feito: cabeçalho com busca e ícones, menu e conta em painéis laterais, mini-carrinho, barra de categorias, checkout com cabeçalho reduzido, chips de filtros, barra fixa de compra no celular, menu da conta e barra lateral no `/adm` e na `/creatorzone`; regras em [UX](#ux). Depois (15/12/2026): na página do produto, a imagem amplia num `<dialog>` (`ProductZoom`: clique aproxima 2,5× no ponto, o ponteiro move; sem JavaScript, o link abre a imagem) e "Compare o tamanho" desenha os tamanhos à venda, no formato e com a arte, ao lado de um cartão de crédito na mesma escala (`SizeCompare`). Ficou de fora, para depois de medir o uso: filtros da listagem num painel lateral (hoje recolhidos num `<details>` no celular, que funciona sem JavaScript).
 
 #### 12. Teste do equipamento (spike, antes de codar 13 e 14)
 

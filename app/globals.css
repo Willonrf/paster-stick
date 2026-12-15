@@ -1093,7 +1093,8 @@ dialog.drawer-right[open] {
   display: grid;
   gap: 2rem;
 }
-.product-page > .product-art {
+.product-page > .product-art,
+.zoom-trigger > .product-art {
   border: 1px solid var(--border);
   border-radius: 1.5rem;
   overflow: hidden;
@@ -1103,6 +1104,102 @@ dialog.drawer-right[open] {
     grid-template-columns: 1fr 1fr;
     align-items: start;
   }
+}
+.zoom-trigger {
+  position: relative;
+  display: block;
+  cursor: zoom-in;
+}
+.zoom-trigger:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 1.5rem;
+}
+.zoom-hint {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.92);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgb(30 27 46 / 0.15);
+}
+.zoom {
+  width: min(96vw, 900px);
+  max-height: 94vh;
+  padding: 0;
+  border: none;
+  border-radius: 1rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+.zoom::backdrop {
+  background: rgb(30 27 46 / 0.7);
+}
+.zoom-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  background: var(--surface);
+}
+.zoom-stage {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.zoom-stage[aria-pressed="true"] {
+  cursor: zoom-out;
+}
+.zoom-stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 90vh;
+  object-fit: contain;
+  transition: transform 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zoom-stage img {
+    transition: none;
+  }
+}
+.size-compare {
+  margin: 0;
+}
+.size-compare svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+}
+.size-card {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-width: 0.5;
+}
+.size-chip {
+  fill: var(--border);
+}
+.size-fill {
+  fill: rgb(109 40 217 / 0.12);
+}
+.size-edge {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 0.5;
+}
+.size-label {
+  fill: var(--muted);
+  font-size: 11px;
+  text-anchor: middle;
 }
 .product-info h1 {
   font-size: clamp(2rem, 5vw, 3rem);
