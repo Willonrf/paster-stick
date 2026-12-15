@@ -6,6 +6,7 @@ import {
   matchesFormat,
   type StickerFormat,
 } from "@/shared/sticker-format";
+import { framingProblem, type Framing } from "@/shared/framing";
 import { CurationError } from "./errors";
 
 /** Formatos aceitos para a arte, com o tipo MIME declarado no envio. */
@@ -51,9 +52,12 @@ const mmText = (mm: number) =>
   mm.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 
 /**
- * Depois do upload, pelo conteúdo: o tipo real é o declarado, a proporção é
- * a da arte-mestre do formato (com a sangria, tolerância de 1%) e, no PNG,
- * há resolução para o maior tamanho em 300 dpi. PDF e SVG são vetoriais.
+ * Depois do upload, pelo conteúdo: o tipo real é o declarado e a arte cabe
+ * no formato. Com enquadramento (editor, PNG e SVG), o recorte precisa
+ * caber na imagem com 300 dpi no maior tamanho; sem ele (PDF, ou envio
+ * antigo), o arquivo inteiro precisa estar na proporção da arte-mestre
+ * (com a sangria, tolerância de 1%) e o PNG ter a resolução. PDF e SVG são
+ * vetoriais. Devolve as dimensões do PNG.
  */
 export function checkUploadedFile(input: {
   format: StickerFormat;
@@ -61,7 +65,8 @@ export function checkUploadedFile(input: {
   detected: ArtworkKind | null;
   size: number;
   /** Pixels (PNG), viewBox (SVG) ou pontos (PDF); null se não deu para ler. */
-  dimensions: { width: number; height: number } | null;
+  dimensions: { width: number; height: number; alpha?: boolean } | null;
+  framing?: Framing | null;
 }): { width: number | null; height: number | null } {
   if (input.size > ARTWORK_MAX_BYTES) {
     throw new CurationError(
@@ -75,6 +80,22 @@ export function checkUploadedFile(input: {
         : "O conteúdo do arquivo não é PNG, PDF nem SVG.",
     );
   }
+  if (input.format === "CONTORNO") {
+    if (input.declared === "PDF") {
+      throw new CurationError(
+        "O corte em contorno segue a forma da arte: envie PNG com fundo transparente ou SVG.",
+      );
+    }
+    if (
+      input.declared === "PNG" &&
+      input.dimensions &&
+      !input.dimensions.alpha
+    ) {
+      throw new CurationError(
+        "O corte em contorno precisa de fundo transparente: exporte o PNG com transparência (canal alfa).",
+      );
+    }
+  }
   const { dimensions } = input;
   if (!dimensions) {
     throw new CurationError(
@@ -82,6 +103,26 @@ export function checkUploadedFile(input: {
         ? "Não foi possível ler as dimensões do PNG."
         : `Não foi possível ler o tamanho da página do ${input.declared}. Exporte de novo ou envie em PNG.`,
     );
+  }
+  // Guardadas só no PNG (pixels); o viewBox do SVG é relido do arquivo
+  const measured =
+    input.declared === "PNG"
+      ? { width: dimensions.width, height: dimensions.height }
+      : { width: null, height: null };
+  if (input.framing) {
+    if (input.declared === "PDF") {
+      throw new CurationError(
+        "PDF não passa pelo editor: envie na proporção do formato ou exporte em PNG ou SVG.",
+      );
+    }
+    const problem = framingProblem({
+      format: input.format,
+      kind: input.declared,
+      size: dimensions,
+      framing: input.framing,
+    });
+    if (problem) throw new CurationError(problem);
+    return measured;
   }
   const master = masterArtwork(input.format);
   if (!matchesFormat(input.format, dimensions)) {
@@ -92,7 +133,7 @@ export function checkUploadedFile(input: {
         `ex.: ${master.px.width} × ${master.px.height} px.`,
     );
   }
-  if (input.declared !== "PNG") return { width: null, height: null };
+  if (input.declared !== "PNG") return measured;
   const { width, height } = dimensions;
   if (Math.max(width, height) < Math.max(master.px.width, master.px.height)) {
     throw new CurationError(

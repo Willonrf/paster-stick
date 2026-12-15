@@ -2,6 +2,7 @@ import type { EntityManager } from "typeorm";
 import { authorize, type CurrentUser } from "@/modules/identity";
 import type { EventBus, NewEvent } from "@/shared/events";
 import type { FileStorage } from "@/shared/storage";
+import type { Framing } from "@/shared/framing";
 import type { StickerFormat } from "@/shared/sticker-format";
 import {
   assertSubmissionTerms,
@@ -26,6 +27,8 @@ export interface SubmitArtworkInput {
   format: string;
   /** Chave devolvida pelo pedido de upload, depois do PUT do navegador. */
   fileKey: string;
+  /** Recorte do editor (PNG e SVG); sem ele, vale o arquivo inteiro. */
+  framing?: Framing | null;
   authorshipDeclared: boolean;
   /** Versão da licença que a pessoa leu e aceitou. */
   licenseVersion: string;
@@ -36,6 +39,7 @@ export interface ResubmitArtworkInput {
   /** Versão da arte vista na tela (concorrência otimista). */
   version: number;
   fileKey: string;
+  framing?: Framing | null;
   authorshipDeclared: boolean;
   licenseVersion: string;
 }
@@ -56,6 +60,7 @@ interface Deps {
     actor: CurrentUser,
     key: string,
     format: StickerFormat,
+    framing: Framing | null,
   ) => Promise<ArtworkUpload>;
   /** Nome artístico (creator); cai no nome da conta. */
   artistName: (actor: CurrentUser) => Promise<string>;
@@ -123,6 +128,10 @@ export function makeArtworks(deps: Deps) {
     size: file.size,
     width: file.width,
     height: file.height,
+    framing: file.framing,
+    printKey: null,
+    showcaseKey: null,
+    cutKey: null,
     licenseVersion,
     authorshipDeclaredAt: at,
     submittedAt: at,
@@ -164,7 +173,12 @@ export function makeArtworks(deps: Deps) {
       const details = parseArtworkDetails(input);
       assertSubmissionTerms(input);
       // Confere o arquivo (e o cadastro do artista) antes da transação
-      const file = await deps.inspect(actor, input.fileKey, details.format);
+      const file = await deps.inspect(
+        actor,
+        input.fileKey,
+        details.format,
+        input.framing ?? null,
+      );
       const artistName = await deps.artistName(actor);
       const run = () =>
         deps.write(async (manager) => {
@@ -239,7 +253,12 @@ export function makeArtworks(deps: Deps) {
           "Só dá para reenviar quando a curadoria pede ajustes.",
         );
       }
-      const file = await deps.inspect(actor, input.fileKey, current.format);
+      const file = await deps.inspect(
+        actor,
+        input.fileKey,
+        current.format,
+        input.framing ?? null,
+      );
       const artistName = await deps.artistName(actor);
       await deps.write(async (manager) => {
         if (await alreadySubmitted(manager, actor, file.key)) return;

@@ -27,7 +27,7 @@ import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
-import { pngHeader, svgFile } from "../../../tests/support/files";
+import { pngHeader, realPng, svgFile } from "../../../tests/support/files";
 import {
   ARTWORK_LICENSE_VERSION,
   REVIEW_CHECKLIST,
@@ -35,6 +35,7 @@ import {
   curationHandlers,
   getArtworkForReview,
   getMyArtwork,
+  getArtworkShowcase,
   countReviewQueues,
   listReviewQueue,
   rejectArtwork,
@@ -170,7 +171,7 @@ describe("envio para a curadoria", () => {
     await db.query(
       `INSERT INTO users (name, email, email_verified, roles) VALUES ('Cura Dora', 'curadoria@exemplo.com', true, '["ADMIN"]')`,
     );
-    const key = await upload(artist, pngHeader(1465, 1465, 4096), "image/png");
+    const key = await upload(artist, await realPng(1465, 1465), "image/png");
     const input = {
       title: "  Cacto   zen ",
       description: "Um cacto meditando.",
@@ -234,6 +235,26 @@ describe("envio para a curadoria", () => {
         .filter((m) => m.to === "curadoria@exemplo.com")
         .map((m) => m.subject),
     ).toContain("Nova arte na curadoria: “Cacto zen”");
+
+    // Foto fora da proporção, enquadrada no editor: o recorte fica gravado
+    const framing = {
+      x: 500,
+      y: 0,
+      width: 2000,
+      height: 2000,
+      rotation: 90 as const,
+    };
+    const framed = await submitArtwork(artist, {
+      ...input,
+      title: "Cacto enquadrado",
+      fileKey: await upload(artist, await realPng(2000, 3000), "image/png"),
+      framing,
+    });
+    expect((await getMyArtwork(artist, framed)).files[0]).toMatchObject({
+      width: 2000,
+      height: 3000,
+      framing,
+    });
   });
 
   it("reenvio só depois de ajustes, com novo arquivo e termos", async () => {
@@ -502,8 +523,11 @@ describe("curadoria no /adm", () => {
       format: "QUADRADO",
       artistId: artist.id,
       artworkId: id,
-      imageUrl: null,
+      // a vitrine gerada do envio vira a imagem padrão do produto
+      imageUrl: `/imagens/artes/${id}`,
     });
+    const showcase = (await getArtworkShowcase(id))!;
+    expect(new TextDecoder().decode(showcase.bytes.slice(8, 12))).toBe("WEBP");
     expect(
       product.variants.map((v) => [v.sku, v.priceCents, v.active]),
     ).toEqual([

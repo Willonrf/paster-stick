@@ -23,7 +23,8 @@
     "worker": "node --env-file-if-exists=.env --import tsx worker/index.ts",
     "auth:schema": "node --env-file-if-exists=.env --import tsx scripts/auth-schema.ts",
     "identity:grant": "node --env-file-if-exists=.env --import tsx scripts/grant-roles.ts",
-    "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts"
+    "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts",
+    "curation:derivados": "node --env-file-if-exists=.env --import tsx scripts/derive-artworks.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -37,6 +38,7 @@
     "react-confetti": "^6.4.0",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "typeorm": "^1.1.4",
     "uqr": "^0.1.3",
     "zod": "^4.6.7"

@@ -18,6 +18,9 @@ import { CreateCuration1796763638841 } from "./1796763638841-CreateCuration";
 import { AddArtworkReview1796767662847 } from "./1796767662847-AddArtworkReview";
 import { CreateLoginFailures1796795583338 } from "./1796795583338-CreateLoginFailures";
 import { AddCategoryPage1796817693103 } from "./1796817693103-AddCategoryPage";
+import { AddArtworkFraming1796828164038 } from "./1796828164038-AddArtworkFraming";
+import { AddArtworkDerivatives1796829281065 } from "./1796829281065-AddArtworkDerivatives";
+import { AddContourFormat1796830470241 } from "./1796830470241-AddContourFormat";
 import { CreateRateLimitCounters1796792909035 } from "./1796792909035-CreateRateLimitCounters";
 import { AddUserAnonymizedAt1796791279242 } from "./1796791279242-AddUserAnonymizedAt";
 import { AddLedgerProduct1796789645555 } from "./1796789645555-AddLedgerProduct";
@@ -51,4 +54,7 @@ export const migrations: MixedList<string | (new () => unknown)> = [
   CreateRateLimitCounters1796792909035,
   CreateLoginFailures1796795583338,
   AddCategoryPage1796817693103,
+  AddArtworkFraming1796828164038,
+  AddArtworkDerivatives1796829281065,
+  AddContourFormat1796830470241,
 ];

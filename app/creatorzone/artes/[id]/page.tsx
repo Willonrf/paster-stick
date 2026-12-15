@@ -145,6 +145,7 @@ export default async function MyArtworkPage({
             resubmit={{
               artworkId: artwork.id,
               version: artwork.version,
+              format: artwork.format,
               formatHint: formatHint(artwork.format),
             }}
           />

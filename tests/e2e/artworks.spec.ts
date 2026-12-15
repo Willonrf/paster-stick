@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { readyArtist, signUpStaff } from "./support/accounts";
 import { emailsSentTo } from "./support/db";
@@ -31,17 +32,40 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
   await page.getByLabel("Formato do adesivo").selectOption("Redondo");
   await expect(page.getByText(/Redondo: arte de 124 × 124 mm/)).toBeVisible();
 
-  // Fora da proporção do formato: recusada pelo conteúdo, com a medida certa
+  // Foto fora da proporção: o editor enquadra e mostra a resolução do recorte
   await page.getByLabel("Arquivo da arte").setInputFiles({
     name: "lua.png",
     mimeType: "image/png",
     buffer: Buffer.from(pngHeader(2000, 1500, 2048)),
   });
+  const editor = page.getByRole("group", {
+    name: "Enquadramento",
+    exact: true,
+  });
+  await expect(editor.getByRole("status")).toHaveText(
+    "Resolução no adesivo de 12 cm: 307 dpi.",
+  );
+  // antes dos cliques: botão em transição de hover engana o contraste
+  await expectNoSeriousA11yViolations(page);
+  await editor.getByRole("button", { name: "Aproximar" }).click();
+  await expect(editor.getByRole("status")).toContainText(
+    "245 dpi (mínimo 300)",
+  );
+  await editor.getByRole("button", { name: "Girar 90°" }).click();
+  await expect(editor.getByRole("status")).toContainText("Girada 90°");
+
+  // Imagem pequena demais: recusada pelo conteúdo, com a medida certa
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "lua.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(pngHeader(1000, 800, 2048)),
+  });
+  await expect(editor.getByRole("status")).toContainText("163 dpi");
   await page.getByLabel(/Li e aceito a licença/).check();
   await page.getByLabel(/Declaro que criei esta arte/).check();
   await page.getByRole("button", { name: "Enviar arte" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "proporção do formato Redondo",
+    "Resolução baixa no recorte: 163 dpi",
   );
 
   // Sem a declaração de autoria humana não vai
@@ -211,6 +235,12 @@ test("submissão → curadoria → publicação: a arte chega à vitrine e à p�
   await page.getByRole("link", { name: "Ver na loja" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
   await expect(page.getByText("⌀ 12 cm").first()).toBeVisible();
+  // A imagem da loja é a vitrine gerada no worker (com a marca d'água)
+  const art = page.locator('img[src^="/imagens/artes/"]').first();
+  await expect(art).toBeVisible();
+  await expect
+    .poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
   await expect
     .poll(() => emailsSentTo(email), { timeout: 15_000 })
     .toContain("arte_publicada");
@@ -336,3 +366,61 @@ async function confirm(page: Page, button: string) {
     .getByRole("button", { name: "Confirmar" })
     .click();
 }
+
+test("contorno: arte com fundo transparente, corte com borda ajustável", async ({
+  page,
+}) => {
+  await readyArtist(page, "Téo Contorno");
+  await page.goto("/creatorzone/artes/nova");
+  await page.getByLabel("Título da arte").fill(`Sol ${Date.now()}`);
+  await page
+    .getByLabel("Formato do adesivo")
+    .selectOption("Contorno (corte na forma da arte)");
+  await expect(
+    page.getByText(/PNG com fundo transparente ou SVG/),
+  ).toBeVisible();
+
+  // PNG sem transparência: recusado pelo conteúdo
+  const opaque = await sharp({
+    create: { width: 1600, height: 1600, channels: 3, background: "#FACC15" },
+  })
+    .png()
+    .toBuffer();
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "sol.png",
+    mimeType: "image/png",
+    buffer: opaque,
+  });
+  await page.getByLabel(/Li e aceito a licença/).check();
+  await page.getByLabel(/Declaro que criei esta arte/).check();
+  await page.getByRole("button", { name: "Enviar arte" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "precisa de fundo transparente",
+  );
+
+  // Círculo sobre fundo transparente: o editor traça o corte
+  const sun = await sharp(
+    Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1800"><circle cx="900" cy="900" r="600" fill="#FACC15"/></svg>',
+    ),
+  )
+    .png()
+    .toBuffer();
+  await page.getByLabel("Arquivo da arte").setInputFiles({
+    name: "sol.png",
+    mimeType: "image/png",
+    buffer: sun,
+  });
+  const editor = page.getByRole("group", {
+    name: "Enquadramento",
+    exact: true,
+  });
+  await expect(editor.getByText(/A linha branca é o corte/)).toBeVisible();
+  await expect(editor.getByLabel(/Borda branca: 2,5 mm/)).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
+  await editor.getByLabel(/Borda branca/).fill("3");
+  await expect(editor.getByText("Borda branca: 3 mm")).toBeVisible();
+  await page.getByRole("button", { name: "Enviar arte" }).click();
+  await expect(page).toHaveURL(/\?enviada=1$/);
+  await expect(page.locator(".page-head .status")).toHaveText("Enviada");
+});

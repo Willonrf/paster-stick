@@ -1,6 +1,18 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import {
+  useState,
+  useTransition,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import type { Framing } from "@/shared/framing";
+import { isStickerFormat } from "@/shared/sticker-format";
+import {
+  FramingEditor,
+  readEditableFile,
+  type EditableFile,
+} from "../../_components/framing-editor";
 import {
   requestArtworkUploadAction,
   resubmitArtworkAction,
@@ -32,12 +44,35 @@ export function ArtworkForm({
   licenseVersion: string;
   declaration: string;
   /** Reenvio após ajustes: arte e versão vistas na tela. */
-  resubmit?: { artworkId: string; version: number; formatHint: string };
+  resubmit?: {
+    artworkId: string;
+    version: number;
+    format: string;
+    formatHint: string;
+  };
 }) {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [format, setFormat] = useState(formats[0]?.value ?? "");
+  const [format, setFormat] = useState(
+    resubmit?.format ?? formats[0]?.value ?? "",
+  );
+  // Arquivo escolhido e, no PNG e SVG, o recorte do editor
+  const [chosen, setChosen] = useState<{
+    file: File;
+    editable: EditableFile | null;
+  } | null>(null);
+  const [framing, setFraming] = useState<Framing | null>(null);
+
+  async function onFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    setFraming(null);
+    if (!file) {
+      setChosen(null);
+      return;
+    }
+    setChosen({ file, editable: await readEditableFile(file) });
+  }
   const hint = resubmit
     ? resubmit.formatHint
     : formats.find((f) => f.value === format)?.hint;
@@ -75,6 +110,7 @@ export function ArtworkForm({
       setProgress("Conferindo proporção e resolução…");
       const terms = {
         fileKey: target.key,
+        framing: chosen?.editable ? framing : null,
         authorshipDeclared: form.get("autoria") === "on",
         licenseVersion: form.get("licenca") === "on" ? licenseVersion : "",
       };
@@ -153,11 +189,25 @@ export function ArtworkForm({
           accept={ACCEPT}
           required
           aria-describedby="formato-hint"
+          onChange={onFile}
         />
         <p className="field-hint" id="formato-hint">
-          PNG, PDF ou SVG, até 50 MB. {hint}
+          PNG, PDF ou SVG, até 50 MB. No PNG e no SVG você enquadra a arte aqui;
+          o PDF vai inteiro, na proporção do formato. {hint}
         </p>
       </div>
+      {chosen?.editable && isStickerFormat(format) && (
+        <fieldset className="stack">
+          <legend>Enquadramento</legend>
+          <FramingEditor
+            key={`${format}:${chosen.file.name}:${chosen.file.size}:${chosen.file.lastModified}`}
+            file={chosen.file}
+            editable={chosen.editable}
+            format={format}
+            onChange={setFraming}
+          />
+        </fieldset>
+      )}
 
       <details className="terms">
         <summary>Licença de uso da arte (versão {licenseVersion})</summary>

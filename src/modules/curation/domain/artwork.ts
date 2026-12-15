@@ -1,3 +1,4 @@
+import type { Framing } from "@/shared/framing";
 import { isStickerFormat, type StickerFormat } from "@/shared/sticker-format";
 import { CurationError } from "./errors";
 import { ARTWORK_LICENSE_VERSION } from "./license";
@@ -76,6 +77,8 @@ export interface ArtworkFile {
   size: number;
   width: number | null;
   height: number | null;
+  /** Recorte escolhido no editor; null = o arquivo inteiro (PDF e envios antigos). */
+  framing: Framing | null;
 }
 
 export interface Artwork {

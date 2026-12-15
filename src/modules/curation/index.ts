@@ -1,3 +1,4 @@
+import type { Framing } from "@/shared/framing";
 import { recordAuditLog } from "@/modules/audit";
 import { isMaterial, isSize } from "@/modules/catalog";
 import { canSubmitArtwork, getMyArtistProfile } from "@/modules/creator";
@@ -11,6 +12,7 @@ import {
   type ResubmitArtworkInput,
   type SubmitArtworkInput,
 } from "./application/artworks";
+import { makeArtworkDerivatives } from "./application/derivatives";
 import { makeCurationHandlers } from "./application/handlers";
 import {
   REVIEW_QUEUES,
@@ -73,13 +75,15 @@ export const inspectArtworkUpload = (
   actor: CurrentUser,
   key: string,
   format: StickerFormat,
-) => uploads.inspect(actor, key, format);
+  framing: Framing | null = null,
+) => uploads.inspect(actor, key, format, framing);
 
 const artworks = makeArtworks({
   repository: typeormArtworkRepository,
   events: outboxEventBus,
   storage: () => storageFromEnv(),
-  inspect: (actor, key, format) => uploads.inspect(actor, key, format),
+  inspect: (actor, key, format, framing) =>
+    uploads.inspect(actor, key, format, framing),
   // Embrulhada: os módulos se carregam em ciclo (registro de entidades)
   artistName: async (actor) =>
     (await getMyArtistProfile(actor))?.displayName ?? actor.name,
@@ -156,10 +160,39 @@ export const rejectArtwork = (
   input: Target & { reason: string; comment: string },
 ) => review.reject(actor, input);
 
-/** Handlers do worker: a arte acompanha a publicação do produto. */
-export const curationHandlers = (): EventHandler[] =>
-  makeCurationHandlers({
+const derivatives = makeArtworkDerivatives({
+  repository: typeormArtworkRepository,
+  storage: () => storageFromEnv(),
+  // sharp só carrega no worker, quando há arte para processar
+  renderer: {
+    render: async (input) =>
+      (await import("./infra/sharp-renderer")).sharpRenderer.render(input),
+  },
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/** Imagem de vitrine (WebP com marca d'água) da arte aprovada, ou null. */
+export const getArtworkShowcase = (artworkId: string) =>
+  derivatives.showcase(artworkId);
+
+/** Endereço público da vitrine da arte, se já foi gerada. */
+export const artworkShowcaseUrl = (artworkId: string) =>
+  derivatives.showcaseUrl(artworkId);
+
+/** Gera os derivados das artes enviadas antes do editor (script). */
+export const deriveMissingArtworkFiles = (log?: (message: string) => void) =>
+  derivatives.backfill(log);
+
+/**
+ * Handlers do worker: a arte acompanha a publicação do produto e cada envio
+ * ganha o arquivo de impressão e a imagem de vitrine.
+ */
+export const curationHandlers = (): EventHandler[] => [
+  ...(makeCurationHandlers({
     repository: typeormArtworkRepository,
     events: outboxEventBus,
     contacts: (ids) => getUserNames(ids),
-  }) as EventHandler[];
+  }) as EventHandler[]),
+  ...(derivatives.handlers() as EventHandler[]),
+];

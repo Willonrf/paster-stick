@@ -100,7 +100,16 @@ export default async function ReviewArtworkPage({
 
       <div className="artwork-detail">
         <figure className="card artwork-preview">
-          {artwork.previewUrl ? (
+          {artwork.showcaseUrl ? (
+            // Vitrine gerada do enquadramento: como a loja vai mostrar
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={artwork.showcaseUrl}
+              alt={`Arte “${artwork.title}”, como aparece na loja`}
+              width={1200}
+              height={Math.round(1200 / (master.px.width / master.px.height))}
+            />
+          ) : artwork.previewUrl ? (
             // URL assinada de 5 minutos, servida fora do domínio (R2)
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -131,6 +140,24 @@ export default async function ReviewArtworkPage({
               conferido na proporção e na resolução; confira se a sangria cobre
               o corte.
             </p>
+            {artwork.printUrl ? (
+              <p>
+                <a href={artwork.printUrl}>Baixar o arquivo de impressão</a>{" "}
+                (recorte do enquadramento em 300 dpi, com a sangria).
+                {artwork.cutUrl && (
+                  <>
+                    {" "}
+                    <a href={artwork.cutUrl}>Baixar o arquivo de corte</a> (SVG
+                    em mm, mesma origem da impressão).
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="product-meta">
+                O arquivo de impressão e a imagem de vitrine estão sendo
+                gerados; recarregue em instantes.
+              </p>
+            )}
             <ul className="artwork-history">
               {artwork.files.map((f) => (
                 <li key={f.number}>

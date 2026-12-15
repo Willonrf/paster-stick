@@ -71,6 +71,11 @@ export function createLocalStorage(config: { dir: string; secret: string }) {
       const bytes = new Uint8Array(await readFile(file(objectKey)));
       return range ? bytes.slice(range.start, range.end + 1) : bytes;
     },
+    async write(objectKey, bytes, contentType) {
+      await mkdir(dirname(file(objectKey)), { recursive: true });
+      await writeFile(file(objectKey), bytes);
+      await writeFile(meta(objectKey), JSON.stringify({ contentType }));
+    },
     async delete(objectKey) {
       await rm(file(objectKey), { force: true });
       await rm(meta(objectKey), { force: true });

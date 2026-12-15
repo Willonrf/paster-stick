@@ -22,6 +22,10 @@ const toSubmission = (row: ArtworkSubmissionRow): Submission => ({
   size: row.fileSize,
   width: row.width,
   height: row.height,
+  framing: row.framing,
+  printKey: row.printKey,
+  showcaseKey: row.showcaseKey,
+  cutKey: row.cutKey,
   licenseVersion: row.licenseVersion,
   authorshipDeclaredAt: row.authorshipDeclaredAt,
   submittedAt: row.submittedAt,
@@ -74,6 +78,7 @@ export const typeormArtworkRepository: ArtworkRepository = {
       fileSize: s.size,
       width: s.width,
       height: s.height,
+      framing: s.framing,
       licenseVersion: s.licenseVersion,
       authorshipDeclaredAt: s.authorshipDeclaredAt,
       submittedAt: s.submittedAt,
@@ -96,6 +101,31 @@ export const typeormArtworkRepository: ArtworkRepository = {
       order: { number: "ASC" },
     });
     return rows.map(toSubmission);
+  },
+
+  async findSubmission(manager, artworkId, number) {
+    const row = await manager.findOne(ArtworkSubmissionSchema, {
+      where: { artworkId, number },
+    });
+    return row ? { id: row.id, submission: toSubmission(row) } : null;
+  },
+
+  async setDerivatives(manager, submissionId, files) {
+    await manager.update(ArtworkSubmissionSchema, submissionId, {
+      printKey: files.printKey,
+      showcaseKey: files.showcaseKey,
+      cutKey: files.cutKey,
+      derivedAt: files.at,
+    });
+  },
+
+  async pendingDerivatives(manager) {
+    const rows: { artwork_id: string; number: number }[] = await manager.query(
+      `SELECT s.artwork_id, s.number FROM artwork_submissions s
+       JOIN artworks a ON a.id = s.artwork_id AND a.submissions = s.number
+       WHERE s.derived_at IS NULL ORDER BY s.submitted_at`,
+    );
+    return rows.map((r) => ({ artworkId: r.artwork_id, number: r.number }));
   },
 
   async appendHistory(manager, artworkId, changes) {

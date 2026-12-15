@@ -33,7 +33,27 @@ describe("dimensões do PNG", () => {
     expect(pngInfo(pngHeader(1465, 1110))).toEqual({
       width: 1465,
       height: 1110,
+      alpha: false,
     });
+  });
+
+  it("reconhece a transparência: tipo de cor com alfa ou chunk tRNS", async () => {
+    expect(pngInfo(pngHeader(10, 10, 33, 6))?.alpha).toBe(true);
+    const { default: sharp } = await import("sharp");
+    const palette = new Uint8Array(
+      await sharp({
+        create: {
+          width: 4,
+          height: 4,
+          channels: 4,
+          background: { r: 255, g: 0, b: 0, alpha: 0.5 },
+        },
+      })
+        .png({ palette: true })
+        .toBuffer(),
+    );
+    expect(palette[25]).toBe(3); // paleta: a transparência vem no tRNS
+    expect(pngInfo(palette)?.alpha).toBe(true);
   });
 
   it("recusa cabeçalho incompleto ou sem IHDR", () => {
