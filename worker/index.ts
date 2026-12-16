@@ -1,4 +1,3 @@
-import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as Sentry from "@sentry/node";
 import { purgeAbandonedCarts } from "@/modules/cart";
@@ -8,9 +7,15 @@ import { releaseDueCommissions } from "@/modules/payout";
 import { getDataSource } from "@/shared/db/data-source";
 import { checkEnvironment } from "@/shared/env-check";
 import { dispatchBatch, queueMetrics } from "@/shared/events";
-import { hasBearerToken } from "@/shared/http/bearer";
+import { createHealthServer } from "@/shared/health";
 import { loggerFor } from "@/shared/log";
 import { purgeRateLimits } from "@/shared/rate-limit";
+import {
+  SENTRY_DATA_COLLECTION,
+  environmentOf,
+  releaseOf,
+  scrubEvent,
+} from "@/shared/telemetry";
 import { handlers } from "./handlers";
 
 const log = loggerFor("worker");
@@ -28,47 +33,36 @@ const JOBS_EVERY_MS = 60_000;
 /** Retenção de dados pessoais (LGPD): uma vez por hora basta. */
 const RETENTION_EVERY_MS = 60 * 60_000;
 let lastRetention = 0;
+/** Batida do /health: cada volta do loop e cada handler concluído. */
+let lastBeatAt = Date.now();
+const beat = () => {
+  lastBeatAt = Date.now();
+};
 
-// Erros do worker no Sentry, se houver SENTRY_DSN (sem dados pessoais)
+// Erros do worker no Sentry, se houver SENTRY_DSN (sem dados pessoais), com o
+// commit do Render como versão
 if (process.env.SENTRY_DSN) {
   Sentry.init({
     dsn: process.env.SENTRY_DSN,
-    environment: process.env.SENTRY_ENVIRONMENT ?? "production",
+    environment: environmentOf(process.env),
+    release: releaseOf(process.env),
+    dataCollection: SENTRY_DATA_COLLECTION,
     tracesSampleRate: 0,
+    beforeSend: (event) => scrubEvent(event),
   });
 }
 
 /**
- * Health check (hospedagem e E2E): GET /health → 200; GET /metrics → saúde
- * da fila em JSON, só com `Authorization: Bearer $METRICS_TOKEN` (sem a
- * variável, 404). Porta de WORKER_HEALTH_PORT ou, como Web Service no
- * Render, a PORT do próprio Render.
+ * Check-in no Sentry a cada ciclo dos jobs: se o worker parar ou hibernar, o
+ * Sentry avisa sem depender do uptime (alerta worker-fora).
  */
-function startHealthServer(
-  port: number,
-  dataSource: Awaited<ReturnType<typeof getDataSource>>,
-) {
-  const token = process.env.METRICS_TOKEN;
-  const server = createServer((request, response) => {
-    if (request.url === "/health") return response.writeHead(200).end();
-    if (request.url === "/metrics" && token) {
-      if (!hasBearerToken(request.headers.authorization, token)) {
-        return response.writeHead(401, { "www-authenticate": "Bearer" }).end();
-      }
-      queueMetrics(dataSource).then(
-        (metrics) =>
-          response
-            .writeHead(200, { "content-type": "application/json" })
-            .end(JSON.stringify(metrics)),
-        () => response.writeHead(503).end(),
-      );
-      return;
-    }
-    response.writeHead(404).end();
-  });
-  server.listen(port);
-  return server;
-}
+const JOBS_MONITOR = {
+  schedule: { type: "interval", value: 1, unit: "minute" },
+  checkinMargin: 5,
+  maxRuntime: 5,
+  failureIssueThreshold: 2,
+  recoveryThreshold: 1,
+} as const;
 
 async function runJobs(dataSource: Awaited<ReturnType<typeof getDataSource>>) {
   const expired = await expireOverdueOrders();
@@ -101,18 +95,31 @@ async function main() {
   }
   const dataSource = await getDataSource();
   const port = process.env.WORKER_HEALTH_PORT ?? process.env.PORT;
-  const health = port ? startHealthServer(Number(port), dataSource) : null;
+  const health = port
+    ? createHealthServer({
+        pingDatabase: () => dataSource.query("SELECT 1"),
+        lastBeatAt: () => lastBeatAt,
+        metricsToken: process.env.METRICS_TOKEN,
+        metrics: () => queueMetrics(dataSource),
+      }).listen(Number(port))
+    : null;
   log.info({ handlers: handlers.length }, "worker iniciado");
   let nextJobs = 0;
   while (running) {
+    beat();
     try {
       if (Date.now() >= nextJobs) {
         nextJobs = Date.now() + JOBS_EVERY_MS;
-        await runJobs(dataSource);
+        await Sentry.withMonitor(
+          "worker-jobs",
+          () => runJobs(dataSource),
+          JOBS_MONITOR,
+        );
       }
       const result = await dispatchBatch({
         dataSource,
         handlers,
+        onProgress: beat,
         onError: (event, handler, error) => {
           log.error(
             {

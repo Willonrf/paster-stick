@@ -1,6 +1,8 @@
 # Trilha de observabilidade em produção
 
-> Detalhe da trilha **OB** do [plano de evolução](../plano.md), que define a ordem das sprints. Versão 0.3 (15/12/2026): movido de `plano.md` para cá; O1 ganhou a ressalva dos termos do Hobby.
+> Detalhe da trilha **OB** do [plano de evolução](../plano.md), que define a ordem das sprints. Versão 0.4 (16/12/2026): código da OB1 e da OB2 entregue na sprint 3; a configuração dos painéis (Better Stack, alertas do Sentry, Discord) segue o roteiro de [`operacao.md`](operacao.md#monitoramento-e-alertas).
+>
+> Versão 0.3 (15/12/2026): movido de `plano.md` para cá; O1 ganhou a ressalva dos termos do Hobby.
 >
 > Versão 0.2 (15/12/2026): decisões O1, O2, O3 e O6 tomadas (Vercel Hobby, Better Stack, alertas por e-mail e Discord, `pasterstick.com.br`).
 >
@@ -64,9 +66,9 @@ Princípios:
 
 1. **Logs somem rápido e ficam separados.** Na Vercel, o log de runtime fica guardado por 1 hora no Hobby e 1 dia no Pro, e o log drain é só para o Pro. No Render, a retenção depende do plano do workspace (7 dias no Hobby). Não dá para buscar um pedido nos logs do site e do worker ao mesmo tempo.
 2. **Ninguém é avisado.** Dead letter, worker parado, site fora do ar e webhook recusado não geram alerta. O keepalive não é monitoramento: o cron do GitHub Actions atrasa ou pula execuções, e uma falha só aparece como workflow vermelho.
-3. **O `/health` mente.** Ele responde 200 mesmo com o banco fora ou com o loop da fila travado, então nem o Render nem o keepalive percebem um worker zumbi.
+3. ~~**O `/health` mente.**~~ Resolvido na sprint 3: 503 com o banco fora ou o worker em silêncio há mais de 2 min (OB1).
 4. ~~**O `/metrics` é público.**~~ Resolvido na sprint 2 (adiantado da OB1): exige `Authorization: Bearer $METRICS_TOKEN`; sem a variável, responde 404.
-5. **O Sentry está pela metade.** Ele não registra a versão do código nem os source maps, então a stack do navegador sai minificada e não dá para saber qual deploy introduziu o erro. O worker fixa `environment` em `production`. Os jobs do worker (expiração de pedidos, liberação de comissões) não fazem check-in, e não há regra de alerta configurada.
+5. **O Sentry está pela metade.** Código resolvido na sprint 3 (OB2: versão, source maps, ambiente, check-in dos jobs); faltam as regras de alerta, configuradas no painel. Ele não registra a versão do código nem os source maps, então a stack do navegador sai minificada e não dá para saber qual deploy introduziu o erro. O worker fixa `environment` em `production`. Os jobs do worker (expiração de pedidos, liberação de comissões) não fazem check-in, e não há regra de alerta configurada.
 6. **Pouco log, e sem correlação.** Só 8 arquivos chamam `loggerFor`. Transições de pedido, pagamento aprovado, compra de etiqueta, geração de derivados, arquivos do lote e envio de e-mail não deixam rastro de sucesso. Não há id de requisição, e o log do handler não traz o `aggregateId` (o pedido).
 7. **Não há dados de campo.** As Web Vitals só existem nas medições manuais da rotina de desempenho. O celular real do cliente, em rede real, nunca é medido.
 8. **Consultas lentas são invisíveis.** O `DataSource` não registra consultas acima de um limite.
@@ -161,6 +163,8 @@ Ordenadas por valor e custo: primeiro saber que caiu, depois saber por quê. Cad
 
 ### OB1. Saúde verdadeira e uptime com alerta
 
+**Estado (16/12/2026):** código entregue na sprint 3 (`src/shared/health.ts`). A batida conta também cada handler concluído (`onProgress` do dispatcher), para um lote longo não parecer travado; como o Render reinicia depois de 60 s de `/health` falhando, um worker travado se recupera sozinho. Os monitores do Better Stack e a decisão do keepalive estão em [`operacao.md`](operacao.md#monitoramento-e-alertas) (o keepalive fica até o monitor completar uma semana sem falso alarme).
+
 **Por quê:** P1, P3 e P4 são as perguntas mais urgentes, e quase tudo aqui é configuração.
 
 Código:
@@ -180,6 +184,8 @@ Configuração (Better Stack):
 Pronto quando: derrubar o worker (ou apontá-lo para um banco inexistente, num serviço de teste) dispara o alerta em até 5 min e o alerta de volta chega sozinho.
 
 ### OB2. Sentry completo
+
+**Estado (16/12/2026):** código entregue na sprint 3. O SDK 11 trocou o `sendDefaultPii` pelo `dataCollection`, cujo padrão coleta quase tudo; ele foi fechado em `SENTRY_DATA_COLLECTION` (`src/shared/telemetry.ts`). O `withSentryConfig` só liga com `SENTRY_AUTH_TOKEN` (sem envio, o SDK deixaria os `.map` no bundle publicado), sem a lista de rotas no bundle. As tags por pedido (`orderNumber`) e o `user.id` ficam para a OB3, que traz a correlação. Faltam as regras de alerta, no painel.
 
 **Por quê:** P6. Erro sem versão e sem stack legível custa horas.
 
