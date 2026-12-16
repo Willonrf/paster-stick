@@ -1,6 +1,6 @@
 import type { EntityManager } from "typeorm";
 import type { EventBus } from "@/shared/events";
-import { authorize } from "../domain/access";
+import { authorize, requireRecentLogin } from "../domain/access";
 import {
   ANONYMIZED_NAME,
   AccountError,
@@ -28,6 +28,8 @@ export function makeCloseAccount(deps: {
   const now = deps.now ?? (() => new Date());
   return async (actor: CurrentUser, input: { confirmEmail: string }) => {
     authorize(actor, "conta");
+    // Irreversível: sessão esquecida aberta não basta para excluir a conta
+    requireRecentLogin(actor, now());
     const blocker = closeAccountBlocker(actor.roles);
     if (blocker) throw new AccountError(blocker);
     if (!confirmsEmail(input.confirmEmail, actor.email)) {

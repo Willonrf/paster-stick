@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { setRoles, signIn, signUp, uniqueEmail } from "./support/accounts";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 

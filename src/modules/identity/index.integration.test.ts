@@ -128,6 +128,13 @@ describe("exclusão da conta (LGPD)", () => {
     await expect(
       closeMyAccount(user, { confirmEmail: "outra@exemplo.com" }),
     ).rejects.toThrow("Digite o e-mail da sua conta");
+    // Login de mais de 15 minutos: pede para entrar de novo
+    await expect(
+      closeMyAccount(
+        { ...user, authenticatedAt: new Date(Date.now() - 16 * 60_000) },
+        { confirmEmail: "bia.exclui@exemplo.com" },
+      ),
+    ).rejects.toMatchObject({ name: "ReauthenticationRequiredError" });
 
     // Pedido em andamento impede; terminado, libera
     const orderId = crypto.randomUUID();
@@ -153,13 +160,20 @@ describe("exclusão da conta (LGPD)", () => {
       email: `excluida-${user.id}@anonimo.invalid`,
       anonymized_at: expect.any(Date),
     });
-    for (const table of ["accounts", "sessions"]) {
-      const [{ count }] = await db.query(
-        `SELECT count(*)::int AS count FROM ${table} WHERE user_id = $1`,
-        [user.id],
-      );
-      expect(count).toBe(0);
-    }
+    const [{ count }] = await db.query(
+      `SELECT count(*)::int AS count FROM accounts WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(count).toBe(0);
+    // Sessões vencidas, guardadas como registro de acesso (Marco Civil)
+    const sessions = await db.query(
+      `SELECT expires_at <= now() AS expired FROM sessions WHERE user_id = $1`,
+      [user.id],
+    );
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.every((row: { expired: boolean }) => row.expired)).toBe(
+      true,
+    );
     expect(await getCurrentUser(new Headers({ cookie }))).toBeNull();
     expect(
       await auth().signIn(new Headers(), {

@@ -11,16 +11,19 @@ import {
 } from "@/modules/creator";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
 import type { ActionState } from "../_components/action-form";
+import { redirectIfReauthRequired } from "./reauth";
 
 /** Sessão + regra do caso de uso virando mensagem na tela. */
 async function creatorAction(
   run: (user: CurrentUser) => Promise<ActionState | void>,
+  returnTo = "/creatorzone",
 ): Promise<ActionState> {
   const user = await getCurrentUser(await headers());
   if (!user) return { error: "Sua sessão expirou. Entre de novo." };
   try {
     return (await run(user)) ?? {};
   } catch (error) {
+    redirectIfReauthRequired(error, returnTo);
     if (error instanceof Error) {
       if (error.name === "CreatorError") return { error: error.message };
       if (error.name === "AccessDeniedError") {
@@ -63,7 +66,7 @@ export async function onboardingAction(
     });
     revalidatePath("/creatorzone", "layout");
     return { message: "Dados de repasse atualizados." };
-  });
+  }, "/creatorzone/cadastro");
   // Primeiro cadastro: volta para o início da área, já liberada
   if (first && !result.error) redirect("/creatorzone");
   return result;

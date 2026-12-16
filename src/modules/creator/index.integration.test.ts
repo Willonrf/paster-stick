@@ -28,6 +28,7 @@ const artist = (roles: CurrentUser["roles"] = ["CLIENTE", "ARTISTA"]) => ({
   name: "Artista",
   roles,
   twoFactorEnabled: false,
+  authenticatedAt: new Date(),
 });
 
 const onboarding = {
@@ -97,6 +98,24 @@ describe("cadastro do artista", () => {
       termsVersion: PARTNERSHIP_TERMS_VERSION,
     });
     expect(JSON.stringify(log.after)).not.toMatch(/52998224725|ana@exemplo/);
+  });
+
+  it("trocar a chave Pix pede login recente", async () => {
+    const user = artist();
+    await completeArtistOnboarding(user, onboarding);
+    const stale = {
+      ...user,
+      authenticatedAt: new Date(Date.now() - 16 * 60_000),
+    };
+    await expect(
+      completeArtistOnboarding(stale, {
+        ...onboarding,
+        pixKey: "outra@exemplo.com",
+      }),
+    ).rejects.toMatchObject({ name: "ReauthenticationRequiredError" });
+    expect(await getMyArtistProfile(user)).toMatchObject({
+      maskedPixKey: "a•••@exemplo.com",
+    });
   });
 
   it("troca os dados de repasse e registra antes e depois mascarados", async () => {
@@ -293,6 +312,13 @@ describe("administração dos artistas (/adm/artistas)", () => {
     await expect(
       setArtistCommission(admin, randomUUID(), 1000),
     ).rejects.toThrow("não encontrado");
+    await expect(
+      setArtistCommission(
+        { ...admin, authenticatedAt: new Date(Date.now() - 16 * 60_000) },
+        user.id,
+        1000,
+      ),
+    ).rejects.toMatchObject({ name: "ReauthenticationRequiredError" });
   });
 
   it("só ADMIN com 2FA", async () => {

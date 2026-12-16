@@ -1,0 +1,108 @@
+name: ZAP ativo
+
+# Varredura ativa (OWASP ZAP full scan): ataca de verdade (injeção, XSS,
+# travessia de caminho...), por isso roda SÓ contra o build efêmero deste job,
+# com banco descartável, e NUNCA contra a produção. Uma vez por mês e à mão
+# (sprint de segurança). Aceitos e motivos: .zap/rules.tsv; o resultado fica
+# no artefato zap-ativo por 30 dias.
+on:
+  workflow_dispatch:
+  # Também quando a própria varredura muda (confere o workflow no PR)
+  pull_request:
+    paths:
+      - .github/workflows/zap-ativo.yml
+      - scripts/zap-verdict.mjs
+      - .zap/**
+  schedule:
+    - cron: "0 7 1 * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zap-ativo
+  cancel-in-progress: true
+
+env:
+  HUSKY: 0
+
+jobs:
+  zap:
+    name: ZAP full scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: paster
+          POSTGRES_PASSWORD: paster
+          POSTGRES_DB: paster_stick
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paster -d paster_stick"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://paster:paster@localhost:5432/paster_stick
+      # Segredo e chave descartáveis, só para o banco efêmero deste job
+      BETTER_AUTH_SECRET: segredo-de-ci-sem-valor-fora-deste-job
+      DATA_ENCRYPTION_KEY: Y2ktc2VtLXZhbG9yLWZvcmEtZGVzdGUtam9iLTAwMDE=
+      BETTER_AUTH_URL: http://localhost:3000
+      AUTH_RATE_LIMIT: "off"
+      MAIL_TRANSPORT: console
+      SHIPPING_QUOTER: tabela
+      PAYMENT_GATEWAY: simulado
+      FILE_STORAGE: local
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Migrações
+        run: npm run db:migrate
+
+      - name: Build de produção
+        run: npm run build
+
+      # O E2E deixa produtos, artistas e pedidos para o ZAP achar mais páginas
+      - name: Dados (E2E)
+        run: |
+          npx playwright install --with-deps chromium
+          CI=1 npm run test:e2e -- --project=desktop
+
+      - name: OWASP ZAP full scan
+        run: |
+          npm start > next.log 2>&1 &
+          for i in $(seq 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 2; done
+          chmod 777 .zap
+          # -I: o veredito sai do passo seguinte (risco médio ou alto reprova)
+          docker run --rm --network host -v "$PWD/.zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-full-scan.py -t http://localhost:3000/ -c rules.tsv \
+              -m 5 -T 60 -I -r zap-ativo.html -J zap-ativo.json
+
+      - name: Veredito
+        run: node scripts/zap-verdict.mjs .zap/zap-ativo.json .zap/rules.tsv .zap/aceites-ativo.tsv
+
+      - name: Relatório
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-ativo
+          path: |
+            .zap/zap-ativo.html
+            .zap/zap-ativo.json
+            next.log
+          # Sem isto o upload-artifact ignora a pasta .zap (oculta).
+          include-hidden-files: true
+          retention-days: 30

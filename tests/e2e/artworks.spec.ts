@@ -1,5 +1,6 @@
 import sharp from "sharp";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { readyArtist, signUpStaff } from "./support/accounts";
 import { emailsSentTo } from "./support/db";
 import { expectNoSeriousA11yViolations } from "./support/shop";

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { closeMyAccount, getCurrentUser } from "@/modules/identity";
 import type { ActionState } from "../_components/action-form";
+import { redirectIfReauthRequired } from "./reauth";
 import { tooManyAttempts } from "./rate-limit";
 import { collectPersonalData } from "./personal-data";
 
@@ -42,6 +43,7 @@ export async function closeAccountAction(
       confirmEmail: String(form.get("email") ?? ""),
     });
   } catch (error) {
+    redirectIfReauthRequired(error, "/conta/privacidade");
     if (error instanceof Error && error.name === "AccountError") {
       return { error: error.message };
     }
