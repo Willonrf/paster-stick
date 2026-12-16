@@ -95,15 +95,22 @@ describe("cadastro", () => {
     await db.query("DELETE FROM processed_events");
     await dispatchBatch({ dataSource: db, handlers });
 
-    const welcome = mailer.sent.filter((m) => m.to === "ana@exemplo.com");
-    expect(welcome).toHaveLength(1);
-    expect(welcome[0].subject).toBe("Boas-vindas à Paster Stick");
+    // Dois e-mails: a confirmação do endereço, na hora (leva token, não passa
+    // pela fila), e as boas-vindas, uma vez só pelo evento
+    const subjects = mailer.sent
+      .filter((m) => m.to === "ana@exemplo.com")
+      .map((m) => m.subject);
+    expect(subjects.sort()).toEqual([
+      "Boas-vindas à Paster Stick",
+      "Confirme seu e-mail na Paster Stick",
+    ]);
 
     const user = await sessionUser(auth, jar.headers());
     expect(user).toMatchObject({
       email: "ana@exemplo.com",
       roles: ["CLIENTE"],
       twoFactorEnabled: false,
+      emailVerified: false,
     });
   });
 
