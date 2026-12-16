@@ -1,0 +1,15 @@
+# ZAP ativo: falsos positivos aceitos só num método e caminho (regex no pathname), com o motivo.
+# Colunas: plugin, método, caminho. Ocorrência fora do escopo continua reprovando (scripts/zap-verdict.mjs).
+# Analisado em 16/12/2026 (PR #45); refaça a análise se o alerta mudar de lugar.
+#
+# 40018 SQL Injection e 40033 NoSQL Injection em POST de página (Server Actions):
+# a resposta RSC muda a cada requisição (ordem dos pedaços do stream), e a
+# comparação booleana do ZAP lê isso como injeção, até nos campos internos
+# $ACTION_*. Reproduzido: "AND 1=1" e "AND 1=2" no sku dão resposta idêntica, e
+# duas requisições iguais dão respostas diferentes. Não há MongoDB; o SQL é
+# parametrizado e a entrada passa por Zod. As rotas /api/* seguem cobertas.
+40018	POST	^/(?!api/)
+40033	POST	^/(?!api/)
+# 43 Source Code Disclosure: o otimizador de imagem do Next responde 400 com
+# mensagens diferentes para url inválida; 70% de semelhança, limiar de 75%.
+43	GET	^/_next/image$

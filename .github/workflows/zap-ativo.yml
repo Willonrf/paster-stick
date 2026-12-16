@@ -92,7 +92,7 @@ jobs:
               -m 5 -T 60 -I -r zap-ativo.html -J zap-ativo.json
 
       - name: Veredito
-        run: node scripts/zap-verdict.mjs .zap/zap-ativo.json .zap/rules.tsv
+        run: node scripts/zap-verdict.mjs .zap/zap-ativo.json .zap/rules.tsv .zap/aceites-ativo.tsv
 
       - name: Relatório
         if: ${{ always() }}

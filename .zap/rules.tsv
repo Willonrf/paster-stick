@@ -11,6 +11,8 @@
 10111	IGNORE	(Authentication Request Identified)
 # 10202: Server Actions conferem a origem (CSRF nativo do Next.js), sem token no formulário
 10202	IGNORE	(Absence of Anti-CSRF Tokens)
+# 20012: versão ativa do 10202 (ZAP ativo), mesmo motivo
+20012	IGNORE	(Anti-CSRF Tokens Check)
 # 90003: scripts do Mercado Pago mudam sem versão; SRI os quebraria
 90003	IGNORE	(Sub Resource Integrity Attribute Missing)
 # 90004: COEP bloquearia os iframes do Mercado Pago

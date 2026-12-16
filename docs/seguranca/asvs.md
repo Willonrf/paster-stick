@@ -99,7 +99,9 @@ O ZAP **ativo** (_full scan_) ataca de verdade e roda só contra o build efêmer
 
 - uma vez por mês, e à mão (_Actions → ZAP ativo → Run workflow_) em sprint de segurança;
 - no PR que mudar a própria varredura (workflow, `scripts/zap-verdict.mjs` ou `.zap/`);
-- `scripts/zap-verdict.mjs` reprova alerta de risco médio ou alto que não esteja aceito em `.zap/rules.tsv`;
+- `scripts/zap-verdict.mjs` reprova alerta de risco médio ou alto que não esteja aceito: o plugin inteiro em `.zap/rules.tsv`, ou só um método e caminho em `.zap/aceites-ativo.tsv` (falso positivo localizado; ocorrência fora do escopo continua reprovando);
 - o relatório fica no artefato `zap-ativo` por 30 dias.
+
+Primeira rodada (16/12/2026, PR #45): nenhum achado real. SQL Injection (40018) e NoSQL Injection (40033) nos POST das Server Actions da página de produto são falsos positivos: a resposta RSC muda entre requisições idênticas (ordem do stream), e a comparação booleana do ZAP lê isso como injeção. Reproduzido localmente: `AND 1=1` e `AND 1=2` no `sku` dão resposta idêntica. O SQL é parametrizado e não há MongoDB. O 43 (Source Code Disclosure) no `/_next/image` são duas mensagens de erro 400 do Next. Os três foram aceitos só nesse escopo, e o Anti-CSRF Tokens Check (20012) com o mesmo motivo do 10202. Consequência: a varredura não detecta injeção nas Server Actions; lá a defesa é o SQL parametrizado, o Zod e os testes de integração.
 
 A varredura não entra logada: cobre a superfície pública (vitrine, produto, carrinho, acesso, webhook). As áreas logadas são cobertas pelos testes de autorização e pelo E2E.
