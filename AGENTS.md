@@ -368,6 +368,16 @@ Toda tarefa:
 
 - Código respeita as fronteiras de módulo e as regras deste arquivo.
 - Testes da camada correspondente escritos e passando; cobertura não cai abaixo de 85%.
+- **Verificação completa local antes de abrir ou atualizar o PR**, e antes de começar a implementação seguinte (para partir de base verde). Não basta rodar os testes da área: o CI não substitui esta etapa.
+  1. `npx prettier --check .` e `npm run lint -- --max-warnings=0`;
+  2. `npm run typecheck`;
+  3. `npm run test:coverage` (unitários **e** integração, com Docker; cobertura ≥ 85%);
+  4. `npm run build`;
+  5. E2E **completo** contra esse build, com as variáveis do job `e2e` do `ci.yml` (`CI=1 AUTH_RATE_LIMIT=off MAIL_TRANSPORT=console SHIPPING_QUOTER=tabela PAYMENT_GATEWAY=simulado FILE_STORAGE=local npx playwright test`);
+  6. telas novas ou alteradas medidas pela [rotina de desempenho](docs/desempenho.md#rotina-de-desempenho), no build de produção e com o ambiente descrito em [`docs/deploy.md`](docs/deploy.md).
+
+  O resultado de cada passo (contagem de testes, métricas por tela) vai na descrição do PR; passo que não rodou é declarado com o motivo.
+
 - Lint, typecheck, testes e build verdes no CI.
 - Migrações geradas e revisadas quando o schema muda.
 - Texto da interface em pt-BR, responsivo, usando a paleta e as fontes do projeto.

@@ -9,6 +9,15 @@ updates:
       day: monday
       timezone: America/Sao_Paulo
     open-pull-requests-limit: 10
+    ignore:
+      # Os tipos acompanham o Node do CI e do Render (24): os de uma versão
+      # mais nova deixariam usar API que não existe em produção
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # TypeScript 7: o typescript-eslint ainda não suporta (PR #35). Tirar
+      # esta linha quando o typescript-eslint anunciar o suporte
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
     groups:
