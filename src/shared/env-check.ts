@@ -3,6 +3,8 @@
  * antes do deploy: o que falta, o que está no formato errado e os atalhos de
  * teste que não podem ir para produção. Só lê o objeto recebido (sem rede).
  */
+import { MIN_TOKEN_LENGTH } from "./http/bearer";
+
 export type EnvTarget = "web" | "worker";
 
 export interface EnvReport {
@@ -216,6 +218,19 @@ export function checkEnvironment(env: Env, target: EnvTarget): EnvReport {
     report.errors.push(
       "NODE_ENV: o worker de produção roda com NODE_ENV=production.",
     );
+  }
+
+  if (!web) {
+    const metrics = value("METRICS_TOKEN");
+    if (!metrics) {
+      report.warnings.push(
+        "METRICS_TOKEN: vazia, o /metrics do worker fica desligado.",
+      );
+    } else if (metrics.length < MIN_TOKEN_LENGTH) {
+      report.errors.push(
+        `METRICS_TOKEN: curta demais (mínimo ${MIN_TOKEN_LENGTH} caracteres; gere com openssl rand -base64 32).`,
+      );
+    }
   }
 
   if (!value("SENTRY_DSN")) {

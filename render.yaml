@@ -65,3 +65,6 @@ services:
       # Opcional: erros do worker no Sentry
       - key: SENTRY_DSN
         sync: false
+      # Opcional: token do GET /metrics (sem ele, 404); openssl rand -base64 32
+      - key: METRICS_TOKEN
+        sync: false
