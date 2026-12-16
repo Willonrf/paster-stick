@@ -267,5 +267,19 @@ export function checkEnvironment(env: Env, target: EnvTarget): EnvReport {
       "NEXT_PUBLIC_SENTRY_DSN: vazia, erros do navegador não são registrados.",
     );
   }
+  if (web && value("NEXT_PUBLIC_SENTRY_DSN") && !value("SENTRY_AUTH_TOKEN")) {
+    report.warnings.push(
+      "SENTRY_AUTH_TOKEN: vazia, o build não envia os source maps (stack do navegador minificada no Sentry).",
+    );
+  }
+  if (
+    web &&
+    value("SENTRY_AUTH_TOKEN") &&
+    (!value("SENTRY_ORG") || !value("SENTRY_PROJECT"))
+  ) {
+    report.errors.push(
+      "SENTRY_ORG e SENTRY_PROJECT: obrigatórias com SENTRY_AUTH_TOKEN (destino dos source maps).",
+    );
+  }
   return report;
 }

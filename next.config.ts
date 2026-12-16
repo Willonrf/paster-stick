@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { securityHeaders } from "./src/shared/http/security-headers";
 
@@ -59,4 +60,23 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * Source maps do navegador no Sentry (stack legível), só no build com
+ * SENTRY_AUTH_TOKEN (Vercel). Sem o token o build não muda: o SDK liga os
+ * source maps e só os apaga depois de enviá-los, então um build sem envio
+ * publicaria os .map. Com o token, os mapas do navegador saem do bundle
+ * depois do envio (delete), e a lista de rotas (inclusive /adm) não entra no
+ * bundle (routeManifestInjection: false; serve só ao tracing, desligado).
+ */
+export default process.env.SENTRY_AUTH_TOKEN
+  ? withSentryConfig(nextConfig, {
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      release: { name: process.env.VERCEL_GIT_COMMIT_SHA },
+      sourcemaps: { delete: true },
+      routeManifestInjection: false,
+      telemetry: false,
+      silent: !process.env.CI,
+    })
+  : nextConfig;

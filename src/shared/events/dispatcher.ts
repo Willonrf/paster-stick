@@ -17,6 +17,8 @@ export interface DispatchOptions {
   maxAttempts?: number;
   now?: () => Date;
   onError?: (event: DomainEvent, handler: EventHandler, error: unknown) => void;
+  /** Chamado a cada handler concluído (com sucesso ou não): batida do /health do worker. */
+  onProgress?: () => void;
 }
 
 export interface DispatchResult {
@@ -47,6 +49,7 @@ export async function dispatchBatch({
   maxAttempts = 10,
   now = () => new Date(),
   onError,
+  onProgress,
 }: DispatchOptions): Promise<DispatchResult> {
   assertUniqueHandlerNames(handlers);
   const result: DispatchResult = {
@@ -101,6 +104,7 @@ export async function dispatchBatch({
         onError?.(event, handler, error);
         errors.push(`${handler.name}: ${describe(error)}`);
       }
+      onProgress?.();
     }
 
     if (errors.length === 0) {

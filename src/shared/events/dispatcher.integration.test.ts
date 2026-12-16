@@ -113,6 +113,22 @@ describe("dispatchBatch", () => {
     expect(await db.manager.count(ProcessedEventSchema)).toBe(2);
   });
 
+  it("avisa o progresso a cada handler concluído, mesmo com falha", async () => {
+    await publish(event(), event());
+    let beats = 0;
+    await dispatchBatch({
+      dataSource: db,
+      handlers: [
+        recording("a"),
+        recording("b", () => {
+          throw new Error("falhou");
+        }),
+      ],
+      onProgress: () => (beats += 1),
+    });
+    expect(beats).toBe(4);
+  });
+
   it("no retry, roda de novo só o handler que falhou", async () => {
     await publish(event());
     let failB = true;

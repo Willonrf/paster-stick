@@ -29,6 +29,9 @@ const web = {
   MELHOR_ENVIO_USER_AGENT: "Paster Stick (oi@pasterstick.com.br)",
   MELHOR_ENVIO_URL: "https://melhorenvio.com.br",
   NEXT_PUBLIC_SENTRY_DSN: "https://x@sentry.io/2",
+  SENTRY_AUTH_TOKEN: "sntrys_abc",
+  SENTRY_ORG: "paster-stick",
+  SENTRY_PROJECT: "site",
 };
 
 describe("checkEnvironment", () => {
@@ -81,6 +84,16 @@ describe("checkEnvironment", () => {
     expect(
       checkEnvironment({ ...worker, METRICS_TOKEN: "curta" }, "worker").errors,
     ).toEqual([expect.stringMatching(/^METRICS_TOKEN: curta demais/)]);
+  });
+
+  it("source maps do Sentry: sem token avisa, token sem destino é erro", () => {
+    expect(
+      checkEnvironment({ ...web, SENTRY_AUTH_TOKEN: undefined }, "web")
+        .warnings,
+    ).toEqual([expect.stringMatching(/^SENTRY_AUTH_TOKEN: vazia/)]);
+    expect(
+      checkEnvironment({ ...web, SENTRY_PROJECT: undefined }, "web").errors,
+    ).toEqual([expect.stringMatching(/^SENTRY_ORG e SENTRY_PROJECT/)]);
   });
 
   it("ambiente completo de produção passa sem erro nem aviso", () => {

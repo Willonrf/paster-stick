@@ -91,7 +91,10 @@ const POLICIES: Record<
           Só com quem precisa para o pedido acontecer: Mercado Pago (pagamento e
           antifraude), Melhor Envio e Correios (frete e entrega), o serviço de
           e-mail que envia as notificações e a hospedagem do site e dos
-          arquivos. Não vendemos dados nem usamos para publicidade.
+          arquivos. Os erros técnicos do site vão para o Sentry, que trata os
+          dados fora do Brasil e recebe só o que ajuda a corrigir o erro (tela,
+          navegador, versão do site), sem nome, e-mail, documento nem IP. Não
+          vendemos dados nem usamos para publicidade.
         </p>
         <h2 className="h3">Por quanto tempo</h2>
         <p>
