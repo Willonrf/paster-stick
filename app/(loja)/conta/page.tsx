@@ -1,14 +1,48 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ActionForm } from "../../_components/action-form";
+import { resendVerificationAction } from "../../_lib/auth-actions";
 import { guardArea } from "../../_lib/guard";
 
 export const metadata: Metadata = { title: "Minha conta | Paster Stick" };
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: PageProps<"/conta">) {
   const user = await guardArea("conta", "/conta");
+  const { email, error } = await searchParams;
+  // Volta do link de confirmação (Better Auth acrescenta ?error= se falhou)
+  const linkFailed = email === "confirmado" && typeof error === "string";
   return (
     <div className="stack">
       <h1>Olá, {user.name.split(" ")[0]}!</h1>
+      {email === "confirmado" && user.emailVerified && (
+        <p role="status" className="alert">
+          E-mail confirmado. Obrigado!
+        </p>
+      )}
+      {!user.emailVerified && (
+        <div className="card stack">
+          <h2>Confirme seu e-mail</h2>
+          {linkFailed && (
+            <p role="alert" className="field-error">
+              O link de confirmação é inválido ou já venceu. Peça um novo.
+            </p>
+          )}
+          <p>
+            Enviamos um link para <strong>{user.email}</strong>. É esse e-mail
+            que recebe a confirmação dos pedidos e o rastreio. Não chegou? Olhe
+            o spam ou peça outro.
+          </p>
+          <ActionForm
+            action={resendVerificationAction}
+            submitLabel="Reenviar o link"
+            variant="outline"
+          >
+            {null}
+          </ActionForm>
+        </div>
+      )}
       <div className="card stack">
         <h2>Pedidos</h2>
         <p>Acompanhe o pagamento, a produção e a entrega.</p>

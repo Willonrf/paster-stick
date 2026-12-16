@@ -9,12 +9,21 @@ export interface RateLimitRule {
 }
 
 /**
- * Limites da aplicação (login e cadastro ficam no Better Auth). Por IP:
- * cupom contra força bruta de códigos, frete e CEP porque cada consulta vai
- * a uma API paga, webhooks antes de conferir a assinatura; exportação de
- * dados por conta (consulta pesada).
+ * Limites da aplicação. Por IP: cupom contra força bruta de códigos, frete e
+ * CEP porque cada consulta vai a uma API paga, webhooks antes de conferir a
+ * assinatura; exportação de dados por conta (consulta pesada).
+ *
+ * Autenticação: as Server Actions chamam `auth.api.*` direto, e o rate limit
+ * do Better Auth só vale para as requisições HTTP em `/api/auth/*`. Por isso
+ * login, cadastro e os e-mails com link têm limite aqui: por IP e, nos
+ * e-mails, também por destinatário (contra encher a caixa de alguém).
  */
 export const RATE_LIMITS = {
+  login: { limit: 10, windowSeconds: 300 },
+  cadastro: { limit: 5, windowSeconds: 600 },
+  "email-ip": { limit: 5, windowSeconds: 600 },
+  "email-destino": { limit: 3, windowSeconds: 3600 },
+  "nova-senha": { limit: 10, windowSeconds: 600 },
   cupom: { limit: 10, windowSeconds: 600 },
   frete: { limit: 40, windowSeconds: 600 },
   webhook: { limit: 300, windowSeconds: 60 },

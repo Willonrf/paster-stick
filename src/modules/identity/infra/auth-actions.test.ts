@@ -16,6 +16,10 @@ describe("authErrorMessage", () => {
       "A senha pode ter no máximo 128 caracteres.",
     ],
     [apiError("BAD_REQUEST", "INVALID_EMAIL"), "Informe um e-mail válido."],
+    [
+      apiError("BAD_REQUEST", "INVALID_TOKEN"),
+      "Este link é inválido ou já venceu. Peça um novo.",
+    ],
     [apiError("BAD_REQUEST", "OUTRO"), "padrão"],
     [apiError("BAD_REQUEST"), "padrão"],
   ])("%s", (error, message) => {

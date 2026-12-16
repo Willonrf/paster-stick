@@ -15,6 +15,8 @@ export interface CurrentUser {
   name: string;
   roles: Role[];
   twoFactorEnabled: boolean;
+  /** E-mail confirmado pelo link (cadastro) ou pelo link mágico. */
+  emailVerified?: boolean;
   /** Quando a sessão foi aberta (login); base da exigência de login recente. */
   authenticatedAt?: Date;
 }

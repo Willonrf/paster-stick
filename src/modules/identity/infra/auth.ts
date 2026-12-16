@@ -2,7 +2,11 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, twoFactor } from "better-auth/plugins";
 import { Pool } from "pg";
-import { magicLinkEmail } from "@/modules/notification";
+import {
+  magicLinkEmail,
+  resetPasswordEmail,
+  verifyEmailEmail,
+} from "@/modules/notification";
 import type { Mailer } from "@/shared/mail";
 import { isStaff, parseRoles } from "../domain/roles";
 import { loginLockoutHooks } from "./login-lockout";
@@ -34,6 +38,20 @@ export function authOptions(deps: AuthDeps) {
       [email.toLowerCase()],
     );
     return parseRoles(rows[0]?.roles);
+  }
+
+  /** Equipe sem 2FA ativo: uma senha nova por e-mail bastaria para entrar. */
+  async function staffWithoutTwoFactor(userId: string) {
+    const { rows } = await pool.query<{
+      roles: unknown;
+      two_factor_enabled: boolean | null;
+    }>("SELECT roles, two_factor_enabled FROM users WHERE id = $1", [userId]);
+    const user = rows[0];
+    return (
+      !!user &&
+      isStaff({ roles: parseRoles(user.roles) }) &&
+      user.two_factor_enabled !== true
+    );
   }
 
   return {
@@ -84,10 +102,55 @@ export function authOptions(deps: AuthDeps) {
       modelName: "verifications",
       fields: { ...timestamps, expiresAt: "expires_at" },
     },
+    // E-mails de autenticação saem na hora pelo Mailer (levam um token
+    // secreto, que não pode passar pela fila)
+    emailVerification: {
+      // A conta compra sem confirmar; o e-mail só conta como confirmado
+      // depois do link (o link mágico também confirma)
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
+      expiresIn: 24 * 60 * 60,
+      async sendVerificationEmail({ user, url }) {
+        await deps.mailer.send({
+          to: user.email,
+          ...verifyEmailEmail({ url }),
+        });
+      },
+    },
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 10,
       password: { hash: hashPassword, verify: verifyPassword },
+      resetPasswordTokenExpiresIn: 30 * 60,
+      // Senha nova derruba todos os acessos abertos (inclusive o do invasor)
+      revokeSessionsOnPasswordReset: true,
+      // Equipe sem 2FA nem recebe o token: ver databaseHooks abaixo
+      async sendResetPassword({ user, token }) {
+        const url = new URL("/redefinir-senha", deps.baseURL);
+        url.searchParams.set("token", token);
+        await deps.mailer.send({
+          to: user.email,
+          ...resetPasswordEmail({ url: url.href }),
+        });
+      },
+    },
+    databaseHooks: {
+      verification: {
+        create: {
+          // Equipe com 2FA: o código continua exigido no login depois da
+          // troca. Sem 2FA, uma senha nova por e-mail bastaria para entrar:
+          // o token nem é criado (recuperação pelo atendimento, com outro
+          // ADMIN). A tela responde igual, sem revelar quem é da equipe.
+          async before(verification) {
+            if (
+              verification.identifier.startsWith("reset-password:") &&
+              (await staffWithoutTwoFactor(verification.value))
+            ) {
+              return false;
+            }
+          },
+        },
+      },
     },
     // Bloqueio progressivo por conta no login por senha (sempre ligado)
     hooks: loginLockoutHooks(pool),
@@ -100,6 +163,8 @@ export function authOptions(deps: AuthDeps) {
         "/sign-in/*": { window: 60, max: 5 },
         "/sign-up/*": { window: 60, max: 3 },
         "/two-factor/*": { window: 60, max: 5 },
+        "/request-password-reset": { window: 60, max: 3 },
+        "/send-verification-email": { window: 60, max: 3 },
       },
     },
     plugins: [

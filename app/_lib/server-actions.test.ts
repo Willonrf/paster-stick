@@ -17,6 +17,8 @@ const PUBLIC_ACTIONS: Record<string, string> = {
   magicLinkAction: "pedido de link mágico: ainda não há sessão",
   verifyCodeAction: "código do 2FA no login: a sessão só nasce depois",
   signOutAction: "sair: sem sessão não faz nada",
+  requestPasswordResetAction: "esqueci a senha: quem pede não tem sessão",
+  resetPasswordAction: "senha nova: autorizada pelo token do e-mail",
   addToCartAction: "carrinho anônimo (cookie ps_cart)",
   updateCartItemAction: "carrinho anônimo (cookie ps_cart)",
   couponAction: "carrinho anônimo (cookie ps_cart)",

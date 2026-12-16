@@ -16,6 +16,7 @@ export async function sessionUser(
     name: user.name,
     roles: parseRoles(user.roles),
     twoFactorEnabled: user.twoFactorEnabled === true,
+    emailVerified: user.emailVerified === true,
     authenticatedAt: session.session.createdAt,
   };
   // Equipe: a sessão vence um turno depois do login, mesmo em uso
