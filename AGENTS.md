@@ -318,6 +318,7 @@ Essencial (detalhes, LGPD e políticas em [`identidade-e-seguranca.md`](docs/reg
 - Rate limit por `rateLimit(nome, sujeito)` (`src/shared/rate-limit`) em toda rota que custa chamada externa ou pode ser abusada; ligado só em produção.
 - OWASP ZAP baseline no CI; alerta novo quebra o build (aceitos em `.zap/rules.tsv`, com motivo).
 - Segredos só em variáveis de ambiente; `.env*` nunca commitado; variável nova vai para o `.env.example` e, se for de produção, para `src/shared/env-check.ts`.
+- Cadeia de suprimentos: `npm audit` no CI (alta ou crítica em produção reprova), Dependabot, CodeQL `security-extended` e _push protection_. Alerta do Dependabot ou do CodeQL é tratado antes de feature; relato de vulnerabilidade pelo [`SECURITY.md`](SECURITY.md).
 
 ## Observabilidade
 
@@ -348,7 +349,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 ## Estado do sistema
 
 - **MVP concluído e no ar** em https://pasterstick.com.br: site na Vercel (Hobby), worker no Render (Free, Web Service com `/health` e keepalive), banco no Supabase, arquivos no R2, e-mail pelo Resend, Mercado Pago e Melhor Envio em produção. As etapas 1 a 14 estão em [`docs/historico-mvp.md`](docs/historico-mvp.md).
-- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
+- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); próxima: sprint 2. Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
 
 Pendências do MVP:
 

@@ -143,6 +143,8 @@ Pendências do MVP que correm em paralelo, sem sprint (configuração ou trabalh
 
 ### S1. Cadeia de suprimentos e repositório (sprint 1)
 
+**Entregue em 15/12/2026.** As 6 moderadas saíram com o `testcontainers` 12.2.3 (que não usa mais o `archiver`); sem e-mail público da empresa, o `SECURITY.md` aponta para o relato privado do GitHub.
+
 - **GitHub** (configuração): ligar _secret scanning_, _push protection_, Dependabot alerts e Dependabot security updates; proteger a `master` (PR obrigatório, CI verde obrigatório, sem _force push_); conferir as permissões dos workflows (`permissions:` mínimas em cada job).
 - **`.github/dependabot.yml`**: npm semanal (agrupando as atualizações de desenvolvimento) e `github-actions` mensal.
 - **`npm audit` no CI**: `npm audit --omit=dev --audit-level=high` **bloqueia** o PR (dependência de produção); o relatório completo, com as de desenvolvimento, sai como aviso.

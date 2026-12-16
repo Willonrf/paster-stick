@@ -41,6 +41,28 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx prettier --check .
 
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Só lê o package-lock.json (consulta o registro do npm), sem instalar.
+      # Vulnerabilidade alta ou crítica em dependência de produção reprova o PR.
+      - name: Dependências de produção
+        run: npm audit --omit=dev --audit-level=high
+
+      # As de desenvolvimento não vão para o site: o relatório só avisa
+      - name: Relatório completo (aviso)
+        if: ${{ !cancelled() }}
+        run: npm audit || echo "::warning title=npm audit::Há vulnerabilidades em dependências de desenvolvimento (ver o log)"
+
   typecheck:
     name: TypeScript
     runs-on: ubuntu-latest
