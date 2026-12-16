@@ -18,6 +18,7 @@ Este arquivo é carregado em toda sessão: traz só o que vale para qualquer tar
 | [`docs/historico-mvp.md`](docs/historico-mvp.md)                         | Como cada etapa do MVP foi feita e o que ficou para depois                                               |
 | [`docs/deploy.md`](docs/deploy.md), [`docs/go-live.md`](docs/go-live.md) | Produção (Vercel, Supabase, Render) e passo a passo do go-live                                           |
 | [`docs/desempenho.md`](docs/desempenho.md)                               | Rotina de medição das telas (Web Vitals e Lighthouse)                                                    |
+| [`docs/operacao.md`](docs/operacao.md)                                   | Segredos (onde ficam e como trocar), troca de chaves, recuperação de acesso e retenção de dados          |
 
 Em caso de conflito, **este arquivo prevalece** e o outro documento deve ser corrigido. Os documentos de `docs/regras/` têm a mesma força das regras daqui: mudou uma regra, atualize o documento da área no mesmo PR. Funcionalidade da lista pós-MVP só entra com decisão registrada em [Decisões tomadas](#decisões-tomadas).
 
@@ -107,6 +108,7 @@ Aplicação:
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
 - `npm run env:check -- web|worker`: confere as variáveis de produção do site ou do worker (obrigatórias, formato, credenciais de teste e atalhos de E2E proibidos), sem rede; com o arquivo da Vercel: `node --env-file=.env.production --import tsx scripts/env-check.ts web`
 - `npm run storage:check`: envia, lê e apaga um arquivo pequeno no R2 configurado no `.env` (confere credenciais e assinatura)
+- `npm run crypto:reencrypt [-- --aplicar]`: na troca da `DATA_ENCRYPTION_KEY`, recifra os dados sensíveis com a chave atual (sem `--aplicar` só simula); roteiro em [`docs/operacao.md`](docs/operacao.md#data_encryption_key)
 - `npm run curation:derivados`: gera o arquivo de impressão e a imagem de vitrine das artes enviadas antes do editor de enquadramento (último envio de cada arte sem derivados; rode uma vez depois do deploy da migração `AddArtworkDerivatives`)
 
 Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de quem os envia: Next.js para o link mágico, worker para os e-mails de eventos.
@@ -313,7 +315,8 @@ Essencial (detalhes, LGPD e políticas em [`identidade-e-seguranca.md`](docs/reg
 - Cabeçalhos em `src/shared/http/security-headers.ts` (CSP, HSTS, `X-Frame-Options`): **novo serviço no navegador = nova origem na CSP**, senão é bloqueado em silêncio.
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (recurso de outra pessoa é tratado como inexistente, 404).
 - **Login recente** (`requireRecentLogin`, 15 min) em ação que mexe com dinheiro, papéis ou dado sensível; ação nova desse tipo entra na lista.
-- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`, AES-256-GCM com `DATA_ENCRYPTION_KEY` e dado associado à linha); tela, auditoria e exportação só com o valor mascarado.
+- Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`, AES-256-GCM com `DATA_ENCRYPTION_KEY` e dado associado à linha); tela, auditoria e exportação só com o valor mascarado. Coluna cifrada nova entra na recifragem (`reencrypt*` do módulo e `scripts/reencrypt.ts`). Troca de segredo e retenção: [`docs/operacao.md`](docs/operacao.md).
+- Dado pessoal novo tem prazo de retenção na tabela do `docs/operacao.md` e na política de privacidade; o apagamento roda no job de retenção do worker (de hora em hora). Registros de acesso (sessão com IP) ficam 6 meses (Marco Civil, art. 15).
 - Toda ação administrativa em `audit_logs` (imutável, `/adm/auditoria`).
 - Rate limit por `rateLimit(nome, sujeito)` (`src/shared/rate-limit`) em toda rota que custa chamada externa ou pode ser abusada; ligado só em produção. O do Better Auth não cobre as Server Actions (só `/api/auth/*`): action de autenticação nova leva `tooManyAttempts` própria.
 - OWASP ZAP baseline no CI; alerta novo quebra o build (aceitos em `.zap/rules.tsv`, com motivo).
@@ -349,7 +352,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 ## Estado do sistema
 
 - **MVP concluído e no ar** em https://pasterstick.com.br: site na Vercel (Hobby), worker no Render (Free, Web Service com `/health` e keepalive), banco no Supabase, arquivos no R2, e-mail pelo Resend, Mercado Pago e Melhor Envio em produção. As etapas 1 a 14 estão em [`docs/historico-mvp.md`](docs/historico-mvp.md).
-- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); próxima: sprint 2. Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
+- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); sprint 2 em andamento: `/metrics` com token, inventário das Server Actions, verificação de e-mail, "esqueci a senha", troca de segredos e retenção entregues; faltam modelo de ameaças, ASVS, CSP e ZAP ativo (backup adiado). Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
 
 Pendências do MVP:
 

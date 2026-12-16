@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { getCompany, type Company } from "../../../_lib/company";
 
 /** Atualize a data a cada mudança de texto. */
-const UPDATED_AT = "09/12/2026";
+const UPDATED_AT = "16/12/2026";
 
 const contact = (company: Company | null) =>
   company ? (
@@ -100,6 +100,21 @@ const POLICIES: Record<
           exigem (em geral 5 anos), mesmo depois da exclusão da conta, sem o seu
           e-mail.
         </p>
+        <ul>
+          <li>
+            Registros de acesso (data, hora e endereço IP de cada login): 6
+            meses depois do fim da sessão, como manda o Marco Civil da Internet
+            (Lei 12.965/2014, art. 15).
+          </li>
+          <li>
+            Carrinho de quem não entrou na conta: apagado depois de 60 dias sem
+            uso.
+          </li>
+          <li>
+            Links enviados por e-mail (confirmação, senha nova, acesso): só até
+            vencerem, entre 10 minutos e 24 horas.
+          </li>
+        </ul>
         <h2 className="h3">Seus direitos</h2>
         <p>
           Em <Link href="/conta/privacidade">Privacidade e dados</Link> você

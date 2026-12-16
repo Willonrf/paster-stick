@@ -55,4 +55,46 @@ describe("cifra de coluna", () => {
     expect(dev.decrypt(dev.encrypt("x", "c"), "c")).toBe("x");
     expect(() => makeFieldCipher(randomBytes(16))).toThrow("32 bytes");
   });
+
+  it("na troca da chave, decifra a antiga e cifra só com a nova", () => {
+    const oldKey = randomBytes(32);
+    const newKey = randomBytes(32);
+    const before = makeFieldCipher(oldKey).encrypt("529.982.247-25", "c");
+    const during = makeFieldCipher(newKey, [oldKey]);
+    expect(during.decrypt(before, "c")).toBe("529.982.247-25");
+    expect(during.isCurrent(before, "c")).toBe(false);
+    const after = during.encrypt("529.982.247-25", "c");
+    expect(during.isCurrent(after, "c")).toBe(true);
+    // Sem a antiga, o valor novo continua legível; o antigo não
+    expect(makeFieldCipher(newKey).decrypt(after, "c")).toBe("529.982.247-25");
+    expect(() => makeFieldCipher(newKey).decrypt(before, "c")).toThrow(
+      "chaves atuais",
+    );
+    // Contexto errado continua recusado com qualquer chave
+    expect(() => during.decrypt(before, "outro")).toThrow();
+    expect(() => during.isCurrent("texto-puro", "c")).toThrow("formato");
+    expect(() => makeFieldCipher(newKey, [randomBytes(16)])).toThrow(
+      "32 bytes",
+    );
+  });
+
+  it("lê a chave anterior do ambiente", () => {
+    const oldKey = randomBytes(32).toString("base64");
+    const newKey = randomBytes(32).toString("base64");
+    const token = fieldCipherFromEnv({ DATA_ENCRYPTION_KEY: oldKey }).encrypt(
+      "x",
+      "c",
+    );
+    const during = fieldCipherFromEnv({
+      DATA_ENCRYPTION_KEY: newKey,
+      DATA_ENCRYPTION_KEY_PREVIOUS: oldKey,
+    });
+    expect(during.decrypt(token, "c")).toBe("x");
+    expect(() =>
+      fieldCipherFromEnv({
+        DATA_ENCRYPTION_KEY: newKey,
+        DATA_ENCRYPTION_KEY_PREVIOUS: "curta",
+      }),
+    ).toThrow("DATA_ENCRYPTION_KEY_PREVIOUS precisa ter 32 bytes");
+  });
 });

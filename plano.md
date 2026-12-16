@@ -170,6 +170,8 @@ Pronto quando: um segredo de teste num commit é barrado pelo _push protection_;
 
 ### S3. Dados e segredos (sprint 2)
 
+**Entregue em parte (16/12/2026)**: roteiro de segredos, troca sem queda da `DATA_ENCRYPTION_KEY` (chave anterior só para decifrar + `npm run crypto:reencrypt`) e do `BETTER_AUTH_SECRET` (`BETTER_AUTH_SECRETS`, com o 2FA preservado), e retenção aplicada por job do worker, tudo em [`docs/operacao.md`](docs/operacao.md). A retenção corrigiu o plano: as sessões (registro de acesso com IP) ficam 6 meses pelo Marco Civil (art. 15), não 30 dias; e o carrinho anônimo, prometido em 60 dias, nunca era apagado do banco. **Backup e restauração ficaram para uma sprint futura** (decisão de 16/12/2026). Lacuna nova: não há como recuperar a conta da equipe que perdeu o autenticador e os códigos de recuperação; um script `identity:reset-2fa`, auditado e executado por outro ADMIN, entra na parte 4.
+
 - **Backup próprio**: `pg_dump` diário por workflow agendado, cifrado (chave fora do repositório), guardado no R2 num bucket separado com retenção de 30 dias. Conferir antes o que o plano do Supabase já guarda.
 - **Restauração testada** a cada trimestre num banco descartável, com o tempo medido; roteiro em `docs/operacao.md`.
 - **Roteiro de rotação de segredos**: o que cada um protege, onde fica (Vercel, Render, GitHub) e como trocar sem queda. `DATA_ENCRYPTION_KEY` precisa de um script de recifragem antes de poder ser trocada (hoje não há).

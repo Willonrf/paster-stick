@@ -9,6 +9,7 @@ import {
 } from "./infra/adapters";
 import { typeormCartRepository } from "./infra/cart.repository";
 import { CartSchema } from "./infra/cart.schema";
+import { purgeAbandonedCarts as purge } from "./infra/retention";
 
 export { cartSchemas } from "./infra/cart.schema";
 export { CartError, MAX_LINE_QUANTITY } from "./domain/cart";
@@ -67,3 +68,7 @@ export const cartHandlers = (): EventHandler[] =>
       await manager.delete(CartSchema, { customerId });
     },
   }) as EventHandler[];
+
+/** Job do worker: apaga carrinhos anônimos parados há mais de 60 dias. */
+export const purgeAbandonedCarts = async () =>
+  purge((await getDataSource()).manager);

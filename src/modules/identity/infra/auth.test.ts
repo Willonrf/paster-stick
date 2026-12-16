@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryMailer } from "@/shared/mail";
-import { authDepsFromEnv } from "./auth";
+import { authDepsFromEnv, parseSecrets } from "./auth";
 
 describe("authDepsFromEnv", () => {
   const mailer = createMemoryMailer();
@@ -52,5 +52,18 @@ describe("authDepsFromEnv", () => {
         NODE_ENV: "test",
       }),
     ).toThrow("BETTER_AUTH_SECRET não definida");
+  });
+});
+
+describe("parseSecrets", () => {
+  it("lê versao:segredo; vazio é sem rotação; formato errado é erro", () => {
+    expect(parseSecrets("2:novo:com:dois-pontos, 1:antigo")).toEqual([
+      { version: 2, value: "novo:com:dois-pontos" },
+      { version: 1, value: "antigo" },
+    ]);
+    expect(parseSecrets(undefined)).toBeUndefined();
+    expect(parseSecrets("  ")).toBeUndefined();
+    expect(() => parseSecrets("sem-versao")).toThrow("BETTER_AUTH_SECRETS");
+    expect(() => parseSecrets("1:")).toThrow("BETTER_AUTH_SECRETS");
   });
 });

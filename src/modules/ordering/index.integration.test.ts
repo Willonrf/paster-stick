@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -48,6 +48,7 @@ import {
   expireOverdueOrders,
   getCustomerOrder,
   getLastBuyerContact,
+  reencryptBuyerDocuments,
   getOrderForAdmin,
   getSalesSummary,
   hasOpenOrders,
@@ -1544,5 +1545,49 @@ describe("conta excluída (LGPD)", () => {
       [customer.id],
     );
     expect(count).toBe(0);
+  });
+});
+
+describe("troca da DATA_ENCRYPTION_KEY", () => {
+  const original = {
+    key: process.env.DATA_ENCRYPTION_KEY,
+    previous: process.env.DATA_ENCRYPTION_KEY_PREVIOUS,
+  };
+  const useKeys = (key?: string, previous?: string) => {
+    process.env.DATA_ENCRYPTION_KEY = key;
+    if (previous) process.env.DATA_ENCRYPTION_KEY_PREVIOUS = previous;
+    else delete process.env.DATA_ENCRYPTION_KEY_PREVIOUS;
+  };
+  afterAll(() => useKeys(original.key, original.previous));
+
+  it("recifra o CPF do comprador; o pedido segue legível só com a chave nova", async () => {
+    const oldKey = randomBytes(32).toString("base64");
+    const newKey = randomBytes(32).toString("base64");
+    useKeys(oldKey);
+    const customer = user(randomUUID());
+    const order = await checkout(customer);
+    const stored = async () =>
+      (
+        await db.query(`SELECT buyer_document_enc FROM orders WHERE id = $1`, [
+          order.id,
+        ])
+      )[0].buyer_document_enc as string;
+    const before = await stored();
+
+    useKeys(newKey, oldKey);
+    const [report] = await reencryptBuyerDocuments({ dryRun: false });
+    expect(report).toMatchObject({
+      table: "orders",
+      column: "buyer_document_enc",
+    });
+    // Pedidos de outros testes estão em outra chave e aparecem como falha
+    expect(report.failed).not.toContain(order.id);
+    expect(await stored()).not.toBe(before);
+
+    useKeys(newKey);
+    expect(await getLastBuyerContact(customer)).toEqual({
+      document: "52998224725",
+      phone: "11912345678",
+    });
   });
 });

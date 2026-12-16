@@ -15,6 +15,12 @@ import { hashPassword, verifyPassword } from "./password";
 export interface AuthDeps {
   databaseUrl: string;
   secret: string;
+  /**
+   * Rotação do segredo (BETTER_AUTH_SECRETS=2:novo,1:outro): a primeira
+   * versão assina e cifra; `secret` vira o legado, que continua decifrando
+   * o que foi gravado antes (segredos do 2FA). Roteiro em docs/operacao.md.
+   */
+  secrets?: { version: number; value: string }[];
   baseURL: string;
   mailer: Mailer;
   /** Origens extras aceitas além de baseURL (ex.: localhost encaminhado pelo Codespaces). */
@@ -59,6 +65,7 @@ export function authOptions(deps: AuthDeps) {
     baseURL: deps.baseURL,
     trustedOrigins: deps.trustedOrigins,
     secret: deps.secret,
+    secrets: deps.secrets,
     database: pool,
     advanced: { database: { generateId: "uuid" } },
     user: {
@@ -203,6 +210,18 @@ export function createAuth(deps: AuthDeps) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+/** `versao:segredo,...` → lista do Better Auth (vazia = sem rotação). */
+export function parseSecrets(raw: string | undefined) {
+  if (!raw?.trim()) return undefined;
+  return raw.split(",").map((entry) => {
+    const [version, ...value] = entry.trim().split(":");
+    if (!/^\d+$/.test(version) || !value.join(":")) {
+      throw new Error("BETTER_AUTH_SECRETS: use versao:segredo,versao:segredo");
+    }
+    return { version: Number(version), value: value.join(":") };
+  });
+}
+
 export function authDepsFromEnv(
   mailer: Mailer,
   env: NodeJS.ProcessEnv = process.env,
@@ -215,6 +234,7 @@ export function authDepsFromEnv(
   return {
     databaseUrl: required("DATABASE_URL"),
     secret: required("BETTER_AUTH_SECRET"),
+    secrets: parseSecrets(env.BETTER_AUTH_SECRETS),
     baseURL: required("BETTER_AUTH_URL"),
     mailer,
     trustedOrigins: (env.TRUSTED_ORIGINS ?? "")

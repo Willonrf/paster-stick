@@ -15,6 +15,7 @@ import { sqlAccountRepository } from "./infra/account.repository";
 import { authActions } from "./infra/auth-actions";
 import { getAuth } from "./infra/instance";
 import { sessionUser } from "./infra/session";
+import { purgeExpiredAuthData as purgeAuth } from "./infra/retention";
 import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
 export {
@@ -120,3 +121,7 @@ export const closeMyAccount = (
   actor: CurrentUser,
   input: { confirmEmail: string },
 ) => closeAccountUseCase(actor, input);
+
+/** Job do worker: sessões e links vencidos, falhas de login antigas. */
+export const purgeExpiredAuthData = async () =>
+  purgeAuth((await getDataSource()).manager);
