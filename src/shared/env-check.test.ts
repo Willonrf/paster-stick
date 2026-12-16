@@ -32,6 +32,47 @@ const web = {
 };
 
 describe("checkEnvironment", () => {
+  it("troca de chave: a anterior precisa ser válida e diferente, e avisa", () => {
+    const other = Buffer.alloc(32, 9).toString("base64");
+    expect(
+      checkEnvironment(
+        { ...worker, DATA_ENCRYPTION_KEY_PREVIOUS: other },
+        "worker",
+      ),
+    ).toEqual({
+      errors: [],
+      warnings: [
+        expect.stringMatching(
+          /^DATA_ENCRYPTION_KEY_PREVIOUS: troca de chave em andamento/,
+        ),
+      ],
+    });
+    expect(
+      checkEnvironment(
+        { ...worker, DATA_ENCRYPTION_KEY_PREVIOUS: KEY },
+        "worker",
+      ).errors,
+    ).toEqual([expect.stringMatching(/igual à atual/)]);
+    expect(
+      checkEnvironment(
+        { ...worker, DATA_ENCRYPTION_KEY_PREVIOUS: "curta" },
+        "worker",
+      ).errors,
+    ).toEqual([expect.stringMatching(/32 bytes/)]);
+  });
+
+  it("BETTER_AUTH_SECRETS no formato versao:segredo", () => {
+    const ok = `2:${"n".repeat(44)},1:${"v".repeat(44)}`;
+    expect(
+      checkEnvironment({ ...web, BETTER_AUTH_SECRETS: ok }, "web").errors,
+    ).toEqual([]);
+    for (const bad of ["sem-versao", "1:curto", `x:${"n".repeat(44)}`]) {
+      expect(
+        checkEnvironment({ ...web, BETTER_AUTH_SECRETS: bad }, "web").errors,
+      ).toEqual([expect.stringMatching(/^BETTER_AUTH_SECRETS/)]);
+    }
+  });
+
   it("METRICS_TOKEN do worker: ausente avisa, curta é erro", () => {
     const withoutToken = { ...worker, METRICS_TOKEN: undefined };
     expect(checkEnvironment(withoutToken, "worker").warnings).toEqual([

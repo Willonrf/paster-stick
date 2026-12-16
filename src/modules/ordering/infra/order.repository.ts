@@ -19,7 +19,8 @@ import {
 } from "./ordering.schema";
 
 /** O cifrado só abre na linha do próprio pedido. */
-const documentContext = (orderId: string) => `orders:${orderId}:buyer_document`;
+export const documentContext = (orderId: string) =>
+  `orders:${orderId}:buyer_document`;
 
 function buyerOf(row: OrderRow): Order["buyer"] {
   if (!row.buyerDocumentEnc || !row.buyerPhone) return null;

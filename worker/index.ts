@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as Sentry from "@sentry/node";
+import { purgeAbandonedCarts } from "@/modules/cart";
+import { purgeExpiredAuthData } from "@/modules/identity";
 import { expireOverdueOrders } from "@/modules/ordering";
 import { releaseDueCommissions } from "@/modules/payout";
 import { getDataSource } from "@/shared/db/data-source";
@@ -23,6 +25,9 @@ if (process.env.NODE_ENV === "production") {
 const IDLE_MS = Number(process.env.WORKER_IDLE_MS ?? 1_000);
 /** Intervalo dos jobs: expiração, comissões, métricas e limpeza. */
 const JOBS_EVERY_MS = 60_000;
+/** Retenção de dados pessoais (LGPD): uma vez por hora basta. */
+const RETENTION_EVERY_MS = 60 * 60_000;
+let lastRetention = 0;
 
 // Erros do worker no Sentry, se houver SENTRY_DSN (sem dados pessoais)
 if (process.env.SENTRY_DSN) {
@@ -71,6 +76,14 @@ async function runJobs(dataSource: Awaited<ReturnType<typeof getDataSource>>) {
   const released = await releaseDueCommissions();
   if (released > 0) log.info({ released }, "comissões liberadas");
   await purgeRateLimits(dataSource);
+  if (Date.now() - lastRetention >= RETENTION_EVERY_MS) {
+    lastRetention = Date.now();
+    const auth = await purgeExpiredAuthData();
+    const carts = await purgeAbandonedCarts();
+    if (carts + auth.sessions + auth.verifications + auth.loginFailures > 0) {
+      log.info({ carts, ...auth }, "retenção: dados vencidos apagados");
+    }
+  }
   const metrics = await queueMetrics(dataSource);
   log.info({ queue: metrics }, "métricas da fila");
   if (metrics.deadLetters > 0) {

@@ -119,6 +119,16 @@ export function checkEnvironment(env: Env, target: EnvTarget): EnvReport {
         "BETTER_AUTH_SECRET: curta demais (gere com openssl rand -base64 32).",
       );
     }
+    // Rotação (docs/operacao.md): versão:segredo, a primeira é a atual
+    const rotation = value("BETTER_AUTH_SECRETS");
+    if (rotation) {
+      const entries = rotation.split(",").map((entry) => entry.trim());
+      if (entries.some((entry) => !/^\d+:.{32,}$/.test(entry))) {
+        report.errors.push(
+          "BETTER_AUTH_SECRETS: use versao:segredo separados por vírgula, cada segredo com 32+ caracteres.",
+        );
+      }
+    }
   }
 
   const site = required(
@@ -151,6 +161,22 @@ export function checkEnvironment(env: Env, target: EnvTarget): EnvReport {
     report.errors.push(
       "DATA_ENCRYPTION_KEY: precisa ter 32 bytes em base64 (openssl rand -base64 32).",
     );
+  }
+  const previousKey = value("DATA_ENCRYPTION_KEY_PREVIOUS");
+  if (previousKey) {
+    if (Buffer.from(previousKey, "base64").length !== 32) {
+      report.errors.push(
+        "DATA_ENCRYPTION_KEY_PREVIOUS: precisa ter 32 bytes em base64.",
+      );
+    } else if (previousKey === key) {
+      report.errors.push(
+        "DATA_ENCRYPTION_KEY_PREVIOUS: igual à atual; na troca, a atual é a nova e esta é a antiga.",
+      );
+    } else {
+      report.warnings.push(
+        "DATA_ENCRYPTION_KEY_PREVIOUS: troca de chave em andamento; rode npm run crypto:reencrypt e depois tire esta variável.",
+      );
+    }
   }
 
   for (const name of [

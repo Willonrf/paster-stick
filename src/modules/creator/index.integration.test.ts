@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CurrentUser } from "@/modules/identity";
@@ -14,6 +14,7 @@ import {
   getArtistCommissions,
   getMyArtistProfile,
   listArtistsForAdmin,
+  reencryptArtistSecrets,
   setArtistCommission,
   updateArtistProfile,
 } from ".";
@@ -303,5 +304,85 @@ describe("administração dos artistas (/adm/artistas)", () => {
     await expect(
       setArtistCommission({ ...admin, twoFactorEnabled: false }, admin.id, 1),
     ).rejects.toThrow("two-factor");
+  });
+});
+
+describe("troca da DATA_ENCRYPTION_KEY", () => {
+  const original = {
+    key: process.env.DATA_ENCRYPTION_KEY,
+    previous: process.env.DATA_ENCRYPTION_KEY_PREVIOUS,
+  };
+  const useKeys = (key?: string, previous?: string) => {
+    process.env.DATA_ENCRYPTION_KEY = key;
+    if (previous) process.env.DATA_ENCRYPTION_KEY_PREVIOUS = previous;
+    else delete process.env.DATA_ENCRYPTION_KEY_PREVIOUS;
+  };
+  afterAll(() => useKeys(original.key, original.previous));
+
+  // O schema tem artistas de outros testes, cifrados com outra chave: as
+  // contagens gerais incluem esses; o teste confere a linha que criou
+  const secretsOf = async (id: string) =>
+    (
+      await db.query(
+        `SELECT document_enc, pix_key_enc FROM artist_profiles WHERE id = $1`,
+        [id],
+      )
+    )[0] as { document_enc: string; pix_key_enc: string };
+
+  it("recifra documento e Pix com a chave nova, sem perder o dado", async () => {
+    const oldKey = randomBytes(32).toString("base64");
+    const newKey = randomBytes(32).toString("base64");
+    useKeys(oldKey);
+    const user = artist();
+    const created = await completeArtistOnboarding(user, {
+      ...onboarding,
+      displayName: "Rui Rotação",
+    });
+
+    // Chave nova com a antiga ao lado: tudo continua legível
+    useKeys(newKey, oldKey);
+    expect(await getMyArtistProfile(user)).toMatchObject({
+      maskedDocument: created.maskedDocument,
+      maskedPixKey: created.maskedPixKey,
+    });
+
+    // Simulação conta e não grava
+    const before = await secretsOf(created.id);
+    const dry = await reencryptArtistSecrets({ dryRun: true });
+    for (const report of dry) {
+      expect(report.rotated).toBeGreaterThanOrEqual(1);
+      expect(report.failed).not.toContain(created.id);
+    }
+    expect(await secretsOf(created.id)).toEqual(before);
+
+    // Aplicado: a linha muda; rodar de novo não mexe mais nela
+    await reencryptArtistSecrets({ dryRun: false });
+    const after = await secretsOf(created.id);
+    expect(after.document_enc).not.toBe(before.document_enc);
+    expect(after.pix_key_enc).not.toBe(before.pix_key_enc);
+    await reencryptArtistSecrets({ dryRun: false });
+    expect(await secretsOf(created.id)).toEqual(after);
+
+    // Sem a antiga, o perfil continua legível
+    useKeys(newKey);
+    expect(await getMyArtistProfile(user)).toMatchObject({
+      maskedDocument: "•••.•••.247-25",
+      maskedPixKey: "a•••@exemplo.com",
+    });
+  });
+
+  it("valor que nenhuma chave abre vira falha, com o id e sem o dado", async () => {
+    const strayKey = randomBytes(32).toString("base64");
+    useKeys(strayKey);
+    const created = await completeArtistOnboarding(artist(), {
+      ...onboarding,
+      displayName: "Lia Perdida",
+    });
+    useKeys(randomBytes(32).toString("base64"));
+    const reports = await reencryptArtistSecrets({ dryRun: false });
+    for (const report of reports) expect(report.failed).toContain(created.id);
+    expect(JSON.stringify(reports)).not.toMatch(/52998224725|ana@exemplo/);
+    // O valor ilegível não foi tocado
+    expect((await secretsOf(created.id)).document_enc).toMatch(/^v1\./);
   });
 });

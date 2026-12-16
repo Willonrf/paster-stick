@@ -7,7 +7,10 @@ try {
   // no CI as variáveis vêm do workflow
 }
 
-const port = 3000;
+// E2E_PORT e E2E_WORKER_PORT: rodar ao lado de um npm run dev já aberto
+// (com DATABASE_URL de outro banco e BETTER_AUTH_URL na mesma porta)
+const port = Number(process.env.E2E_PORT ?? 3000);
+const workerPort = process.env.E2E_WORKER_PORT ?? "3099";
 const isCI = !!process.env.CI;
 
 export default defineConfig({
@@ -29,7 +32,7 @@ export default defineConfig({
   webServer: [
     {
       // No CI roda o build de produção (gerado antes pelo workflow)
-      command: isCI ? "npm start" : "npm run dev",
+      command: isCI ? `npm start -- -p ${port}` : `npm run dev -- -p ${port}`,
       url: `http://localhost:${port}`,
       reuseExistingServer: !isCI,
       timeout: 120_000,
@@ -37,10 +40,10 @@ export default defineConfig({
     {
       // Worker da fila: confirma o pedido pago e envia os e-mails
       command: "npm run worker",
-      url: "http://localhost:3099/health",
+      url: `http://localhost:${workerPort}/health`,
       reuseExistingServer: !isCI,
       timeout: 60_000,
-      env: { WORKER_HEALTH_PORT: "3099", WORKER_IDLE_MS: "200" },
+      env: { WORKER_HEALTH_PORT: workerPort, WORKER_IDLE_MS: "200" },
     },
   ],
 });

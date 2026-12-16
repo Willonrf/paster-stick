@@ -17,6 +17,7 @@ import {
 } from "./domain/access";
 import { authActions } from "./infra/auth-actions";
 import { createAuth, type Auth } from "./infra/auth";
+import { purgeExpiredAuthData } from "./infra/retention";
 import { sessionUser } from "./infra/session";
 import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
@@ -291,6 +292,68 @@ describe("2FA e papéis da equipe", () => {
     expect(await sessionUser(auth, session.jar.headers())).toBeNull();
   });
 
+  it("troca do BETTER_AUTH_SECRET: o 2FA gravado antes continua valendo", async () => {
+    // Sessão aberta antes da troca
+    const before = await signIn(email);
+    const { headers: verified } = await auth.api.verifyTOTP({
+      headers: before.jar.headers(),
+      body: { code: totp.generate() },
+      returnHeaders: true,
+    });
+    before.jar.store(verified);
+    expect(await sessionUser(auth, before.jar.headers())).not.toBeNull();
+
+    // Segredo novo como versão atual; o antigo fica como legado (decifra)
+    const rotated = createAuth({
+      databaseUrl: databaseUrlOf(db),
+      secret: "segredo-de-teste-com-mais-de-32-caracteres",
+      secrets: [
+        { version: 1, value: "segredo-novo-da-rotacao-com-mais-de-32" },
+      ],
+      baseURL: "http://localhost:3000",
+      mailer,
+    });
+    // O cookie é assinado com o segredo atual: quem estava logado entra de novo
+    expect(await sessionUser(rotated, before.jar.headers())).toBeNull();
+
+    const jar = cookieJar();
+    const { headers, response } = await rotated.api.signInEmail({
+      body: { email, password },
+      returnHeaders: true,
+    });
+    jar.store(headers);
+    expect(response).toMatchObject({ twoFactorRedirect: true });
+    // O segredo do TOTP foi cifrado com o segredo antigo e ainda abre
+    const { headers: second } = await rotated.api.verifyTOTP({
+      headers: jar.headers(),
+      body: { code: totp.generate() },
+      returnHeaders: true,
+    });
+    jar.store(second);
+    expect(await sessionUser(rotated, jar.headers())).toMatchObject({ email });
+
+    // Sem o legado, o 2FA gravado antes não abre mais: por isso o antigo
+    // fica em BETTER_AUTH_SECRET até a equipe reativar o 2FA
+    const withoutLegacy = createAuth({
+      databaseUrl: databaseUrlOf(db),
+      secret: "segredo-novo-da-rotacao-com-mais-de-32",
+      baseURL: "http://localhost:3000",
+      mailer,
+    });
+    const third = cookieJar();
+    const signedIn = await withoutLegacy.api.signInEmail({
+      body: { email, password },
+      returnHeaders: true,
+    });
+    third.store(signedIn.headers);
+    await expect(
+      withoutLegacy.api.verifyTOTP({
+        headers: third.headers(),
+        body: { code: totp.generate() },
+      }),
+    ).rejects.toThrow();
+  });
+
   it("só um ADMIN com 2FA altera papéis, sempre com auditoria", async () => {
     const assignRoles = makeAssignRoles({
       repository: sqlUserRolesRepository,
@@ -458,5 +521,63 @@ describe("2FA e papéis da equipe", () => {
     expect(
       await sqlUserRolesRepository.findCreatedAt(db.manager, "ana"),
     ).toBeNull();
+  });
+});
+
+describe("retenção da autenticação", () => {
+  it("apaga links vencidos, falhas de login antigas e sessões vencidas há 6 meses", async () => {
+    const jar = await signUp("retencao@exemplo.com", "Rita Retenção");
+    const { id } = await userRow("retencao@exemplo.com");
+    await db.query(
+      `INSERT INTO sessions (expires_at, token, user_id, updated_at) VALUES
+        (now() - interval '7 months', 'sessao-vencida-retencao', $1, now()),
+        (now() - interval '1 day', 'sessao-marco-civil-retencao', $1, now())`,
+      [id],
+    );
+    await db.query(
+      `INSERT INTO verifications (identifier, value, expires_at, updated_at) VALUES
+        ('reset-password:vencido-retencao', $1, now() - interval '1 minute', now()),
+        ('reset-password:valido-retencao', $1, now() + interval '10 minutes', now())`,
+      [id],
+    );
+    await db.query(
+      `INSERT INTO login_failures (email, failures, locked_until, last_failure_at) VALUES
+        ('antiga@exemplo.com', 3, NULL, now() - interval '2 days'),
+        ('bloqueada@exemplo.com', 9, now() + interval '30 minutes', now() - interval '2 days'),
+        ('recente@exemplo.com', 2, NULL, now())`,
+    );
+
+    const purged = await purgeExpiredAuthData(db.manager);
+    expect(purged.sessions).toBeGreaterThanOrEqual(1);
+    expect(purged.verifications).toBeGreaterThanOrEqual(1);
+    expect(purged.loginFailures).toBeGreaterThanOrEqual(1);
+
+    expect(
+      await db.query(
+        `SELECT 1 FROM sessions WHERE token = 'sessao-vencida-retencao'`,
+      ),
+    ).toEqual([]);
+    // Vencida há menos de 6 meses fica (registro de acesso do Marco Civil)
+    expect(
+      await db.query(
+        `SELECT 1 FROM sessions WHERE token = 'sessao-marco-civil-retencao'`,
+      ),
+    ).toHaveLength(1);
+    // A sessão em uso continua
+    expect(await sessionUser(auth, jar.headers())).toMatchObject({
+      email: "retencao@exemplo.com",
+    });
+    const identifiers = (
+      await db.query(
+        `SELECT identifier FROM verifications WHERE identifier LIKE '%-retencao'`,
+      )
+    ).map((row: { identifier: string }) => row.identifier);
+    expect(identifiers).toEqual(["reset-password:valido-retencao"]);
+    const emails = (
+      await db.query(
+        `SELECT email FROM login_failures WHERE email IN ('antiga@exemplo.com', 'bloqueada@exemplo.com', 'recente@exemplo.com') ORDER BY email`,
+      )
+    ).map((row: { email: string }) => row.email);
+    expect(emails).toEqual(["bloqueada@exemplo.com", "recente@exemplo.com"]);
   });
 });

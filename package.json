@@ -24,6 +24,7 @@
     "auth:schema": "node --env-file-if-exists=.env --import tsx scripts/auth-schema.ts",
     "identity:grant": "node --env-file-if-exists=.env --import tsx scripts/grant-roles.ts",
     "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts",
+    "crypto:reencrypt": "node --env-file-if-exists=.env --import tsx scripts/reencrypt.ts",
     "env:check": "node --env-file-if-exists=.env --import tsx scripts/env-check.ts",
     "curation:derivados": "node --env-file-if-exists=.env --import tsx scripts/derive-artworks.ts"
   },

@@ -9,7 +9,12 @@ import type { AdminOrderFilters } from "./domain/admin-filters";
 import { makeCancellation } from "./application/cancellation";
 import { artistsAdapter, cartAdapter, printingAdapter } from "./infra/adapters";
 import { manualInvoiceIssuer } from "./infra/manual-invoice-issuer";
-import { typeormOrderRepository } from "./infra/order.repository";
+import {
+  documentContext,
+  typeormOrderRepository,
+} from "./infra/order.repository";
+import { fieldCipherFromEnv } from "@/shared/crypto";
+import { reencryptColumn } from "@/shared/crypto-rotation";
 
 export { orderingSchemas } from "./infra/ordering.schema";
 export { OrderConflictError, OrderError } from "./domain/errors";
@@ -166,3 +171,20 @@ export const topSellingProductIds = (since: Date, limit: number) =>
 /** Handlers da saga de compra (eventos do pagamento), registrados no worker. */
 export const orderingHandlers = (): EventHandler[] =>
   makeOrderingHandlers(deps) as EventHandler[];
+
+/**
+ * Troca da DATA_ENCRYPTION_KEY: recifra o CPF/CNPJ do comprador nos pedidos
+ * com a chave atual (npm run crypto:reencrypt; roteiro em docs/operacao.md).
+ */
+export const reencryptBuyerDocuments = async (options: { dryRun: boolean }) => [
+  await reencryptColumn(
+    await getDataSource(),
+    fieldCipherFromEnv(),
+    {
+      table: "orders",
+      column: "buyer_document_enc",
+      context: documentContext,
+    },
+    options,
+  ),
+];

@@ -1,8 +1,13 @@
 import { recordAuditLog } from "@/modules/audit";
 import type { CurrentUser } from "@/modules/identity";
 import { fieldCipherFromEnv } from "@/shared/crypto";
+import { reencryptColumn } from "@/shared/crypto-rotation";
 import { getDataSource } from "@/shared/db/data-source";
-import { makeCreator, type OnboardInput } from "./application/creator";
+import {
+  context as secretContext,
+  makeCreator,
+  type OnboardInput,
+} from "./application/creator";
 import {
   DEFAULT_COMMISSION_BPS,
   type PublicProfileInput,
@@ -104,3 +109,26 @@ export const setArtistCommission = (
   userId: string,
   commissionBps: number,
 ) => creator.setCommission(actor, userId, commissionBps);
+
+/**
+ * Troca da DATA_ENCRYPTION_KEY: recifra o documento e a chave Pix dos artistas
+ * com a chave atual (npm run crypto:reencrypt; roteiro em docs/operacao.md).
+ */
+export async function reencryptArtistSecrets(options: { dryRun: boolean }) {
+  const dataSource = await getDataSource();
+  const cipher = fieldCipherFromEnv();
+  return Promise.all(
+    (["document", "pix_key"] as const).map((column) =>
+      reencryptColumn(
+        dataSource,
+        cipher,
+        {
+          table: "artist_profiles",
+          column: `${column}_enc`,
+          context: (id) => secretContext(id, column),
+        },
+        options,
+      ),
+    ),
+  );
+}

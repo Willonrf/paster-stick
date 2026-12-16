@@ -56,7 +56,7 @@ export interface OnboardInput {
 }
 
 /** O AAD amarra o cifrado à linha e à coluna (src/shared/crypto.ts). */
-const context = (id: string, column: "document" | "pix_key") =>
+export const context = (id: string, column: "document" | "pix_key") =>
   `artist_profiles:${id}:${column}`;
 
 export function makeCreator(deps: {

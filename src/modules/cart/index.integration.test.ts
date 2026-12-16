@@ -28,6 +28,7 @@ import {
   countCartItems,
   estimateShipping,
   getCart,
+  purgeAbandonedCarts,
   selectCartShipping,
   setCartCoupon,
   setCartPostalCode,
@@ -309,5 +310,32 @@ describe("carrinho", () => {
       applied: false,
       reason: "Este cupom atingiu o limite de usos.",
     });
+  });
+});
+
+describe("retenção do carrinho", () => {
+  it("apaga só o carrinho anônimo parado há mais de 60 dias", async () => {
+    const stale = await addToCart(anonymous(), PIZZA, 1);
+    const recent = await addToCart(anonymous(), PIZZA, 1);
+    const owned = await addToCart(
+      { cartId: null, customerId: "cliente-retencao" },
+      PIZZA,
+      1,
+    );
+    await db.query(
+      `UPDATE carts SET updated_at = now() - interval '61 days' WHERE id = ANY($1)`,
+      [[stale, owned]],
+    );
+    expect(await purgeAbandonedCarts()).toBeGreaterThanOrEqual(1);
+    const left = (
+      await db.query(`SELECT id FROM carts WHERE id = ANY($1)`, [
+        [stale, recent, owned],
+      ])
+    ).map((row: { id: string }) => row.id);
+    expect(left.sort()).toEqual([recent, owned].sort());
+    // Os itens saíram junto (cascata)
+    expect(
+      await db.query(`SELECT 1 FROM cart_items WHERE cart_id = $1`, [stale]),
+    ).toEqual([]);
   });
 });
