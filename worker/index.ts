@@ -6,6 +6,7 @@ import { releaseDueCommissions } from "@/modules/payout";
 import { getDataSource } from "@/shared/db/data-source";
 import { checkEnvironment } from "@/shared/env-check";
 import { dispatchBatch, queueMetrics } from "@/shared/events";
+import { hasBearerToken } from "@/shared/http/bearer";
 import { loggerFor } from "@/shared/log";
 import { purgeRateLimits } from "@/shared/rate-limit";
 import { handlers } from "./handlers";
@@ -34,16 +35,21 @@ if (process.env.SENTRY_DSN) {
 
 /**
  * Health check (hospedagem e E2E): GET /health → 200; GET /metrics → saúde
- * da fila em JSON. Porta de WORKER_HEALTH_PORT ou, como Web Service no
+ * da fila em JSON, só com `Authorization: Bearer $METRICS_TOKEN` (sem a
+ * variável, 404). Porta de WORKER_HEALTH_PORT ou, como Web Service no
  * Render, a PORT do próprio Render.
  */
 function startHealthServer(
   port: number,
   dataSource: Awaited<ReturnType<typeof getDataSource>>,
 ) {
+  const token = process.env.METRICS_TOKEN;
   const server = createServer((request, response) => {
     if (request.url === "/health") return response.writeHead(200).end();
-    if (request.url === "/metrics") {
+    if (request.url === "/metrics" && token) {
+      if (!hasBearerToken(request.headers.authorization, token)) {
+        return response.writeHead(401, { "www-authenticate": "Bearer" }).end();
+      }
       queueMetrics(dataSource).then(
         (metrics) =>
           response

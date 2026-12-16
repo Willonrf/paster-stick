@@ -184,7 +184,7 @@ Regras invioláveis:
 - `app/` e `worker/` importam apenas `src/modules/*/index.ts` e `src/shared/*`; um módulo não importa o interior de outro (use o alias `@/modules/<nome>`). Dentro do módulo, `application/` não importa `infra/` (depende de portas). Tudo isso é verificado pelo `eslint-plugin-boundaries` em `eslint.config.mjs`.
 - `domain/` é TypeScript puro: sem I/O, sem TypeORM, sem Next.js, sem SDK de terceiros.
 - Notificações são disparadas **apenas** por handlers de eventos, nunca chamadas diretamente por outro módulo. Única exceção: e-mails de autenticação (link mágico) saem na hora pela porta `Mailer`, porque levam um token secreto que não deve passar pela fila.
-- O acesso por papel é checado no `proxy.ts` do Next.js (antigo middleware) **e repetido** nos layouts (`guardArea`) e em cada caso de uso (`authorize`). Toda Server Action valida a sessão por conta própria: o proxy pode não cobrir a rota em que ela roda.
+- O acesso por papel é checado no `proxy.ts` do Next.js (antigo middleware) **e repetido** nos layouts (`guardArea`) e em cada caso de uso (`authorize`). Toda Server Action valida a sessão por conta própria: o proxy pode não cobrir a rota em que ela roda. O teste `app/_lib/server-actions.test.ts` lista toda action exportada e reprova a que não lê a sessão (`getCurrentUser`) e não está na lista de públicas, com motivo.
 
 ### Estrutura de pastas
 
@@ -324,7 +324,7 @@ Essencial (detalhes, LGPD e políticas em [`identidade-e-seguranca.md`](docs/reg
 
 - Logs estruturados (pino, JSON por linha) com `loggerFor("<módulo>")` de `src/shared/log.ts`, no Next.js e no worker; segredos e dados pessoais (senha, token, cookie, e-mail, documento, chave Pix) saem como `[omitido]`. Nada de `console.*` no servidor (exceção: o `Mailer` de console do desenvolvimento). `LOG_LEVEL` muda o nível; silencioso nos testes.
 - Erros de requisição (render, Server Action, rota) passam por `onRequestError` em `instrumentation.ts`: log + Sentry. Sentry só com `SENTRY_DSN` (servidor e worker, `@sentry/node`) e `NEXT_PUBLIC_SENTRY_DSN` (navegador, carregado depois da página por import dinâmico para não pesar na vitrine); sem tracing e sem dados pessoais.
-- Métricas da fila (`queueMetrics` de `src/shared/events`): prontos, em retry, dead letter, idade do pendente mais antigo e processados na última hora. O worker loga a cada minuto (aviso se houver dead letter) e responde `GET /metrics` em JSON na mesma porta do `/health`.
+- Métricas da fila (`queueMetrics` de `src/shared/events`): prontos, em retry, dead letter, idade do pendente mais antigo e processados na última hora. O worker loga a cada minuto (aviso se houver dead letter) e responde `GET /metrics` em JSON na mesma porta do `/health`, só com `Authorization: Bearer $METRICS_TOKEN` (sem a variável, 404).
 - Trilha de observabilidade (uptime, Sentry completo, logs persistentes no Better Stack, alertas por e-mail e Discord, `/adm/saude`): [`docs/plano-observabilidade.md`](docs/plano-observabilidade.md). Atualize esta seção a cada etapa entregue.
 
 ## Testes

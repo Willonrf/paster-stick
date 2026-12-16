@@ -136,6 +136,7 @@ export async function confirmTwoFactorAction(
   state: FormState,
   form: FormData,
 ): Promise<FormState> {
+  if (!(await getCurrentUser(await headers()))) redirect("/entrar");
   const input = parse(z.object({ code, proximo: z.string().optional() }), form);
   if (input.error) return { ...state, error: input.error };
   const result = await auth().verifyTotp(await headers(), input.data!.code);

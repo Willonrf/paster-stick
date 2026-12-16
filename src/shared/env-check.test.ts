@@ -17,6 +17,7 @@ const worker = {
   MAIL_FROM: "Paster Stick <oi@pasterstick.com.br>",
   MP_ACCESS_TOKEN: "APP_USR-123",
   SENTRY_DSN: "https://x@sentry.io/1",
+  METRICS_TOKEN: "m".repeat(44),
 };
 const web = {
   ...worker,
@@ -31,6 +32,16 @@ const web = {
 };
 
 describe("checkEnvironment", () => {
+  it("METRICS_TOKEN do worker: ausente avisa, curta é erro", () => {
+    const withoutToken = { ...worker, METRICS_TOKEN: undefined };
+    expect(checkEnvironment(withoutToken, "worker").warnings).toEqual([
+      "METRICS_TOKEN: vazia, o /metrics do worker fica desligado.",
+    ]);
+    expect(
+      checkEnvironment({ ...worker, METRICS_TOKEN: "curta" }, "worker").errors,
+    ).toEqual([expect.stringMatching(/^METRICS_TOKEN: curta demais/)]);
+  });
+
   it("ambiente completo de produção passa sem erro nem aviso", () => {
     expect(checkEnvironment(web, "web")).toEqual({ errors: [], warnings: [] });
     expect(checkEnvironment(worker, "worker")).toEqual({
