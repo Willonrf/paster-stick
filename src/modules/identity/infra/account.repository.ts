@@ -43,10 +43,18 @@ export const sqlAccountRepository: AccountRepository = {
         WHERE id = $1`,
       [userId, name, email, at],
     );
-    // Sem senha, 2FA e sessões: ninguém entra mais na conta
-    for (const table of ["accounts", "two_factors", "sessions"]) {
+    // Sem senha e 2FA: ninguém entra mais na conta
+    for (const table of ["accounts", "two_factors"]) {
       await manager.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
     }
+    // As sessões vencem agora, mas ficam: são registro de acesso (IP, data e
+    // hora) que o Marco Civil (art. 15) manda guardar 6 meses; o job de
+    // retenção as apaga depois disso
+    await manager.query(
+      `UPDATE sessions SET expires_at = $2, updated_at = $2
+        WHERE user_id = $1 AND expires_at > $2`,
+      [userId, at],
+    );
     // Links mágicos ainda válidos levam o e-mail antigo no valor
     await manager.query(
       `DELETE FROM verifications WHERE position(lower($1) in lower(value)) > 0`,

@@ -23,6 +23,7 @@
     "worker": "node --env-file-if-exists=.env --import tsx worker/index.ts",
     "auth:schema": "node --env-file-if-exists=.env --import tsx scripts/auth-schema.ts",
     "identity:grant": "node --env-file-if-exists=.env --import tsx scripts/grant-roles.ts",
+    "identity:reset-2fa": "node --env-file-if-exists=.env --import tsx scripts/reset-2fa.ts",
     "storage:check": "node --env-file-if-exists=.env --import tsx scripts/storage-check.ts",
     "crypto:reencrypt": "node --env-file-if-exists=.env --import tsx scripts/reencrypt.ts",
     "env:check": "node --env-file-if-exists=.env --import tsx scripts/env-check.ts",

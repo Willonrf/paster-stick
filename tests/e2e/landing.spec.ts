@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 
 test("manifesto leva o artista ao cadastro", async ({ page }) => {
   await page.goto("/manifesto");

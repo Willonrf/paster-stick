@@ -19,19 +19,38 @@ const R2 = "https://*.r2.cloudflarestorage.com";
 /** Envio de erros do navegador ao Sentry (NEXT_PUBLIC_SENTRY_DSN). */
 const SENTRY = ["https://*.ingest.sentry.io", "https://*.ingest.us.sentry.io"];
 
+/**
+ * Páginas já dinâmicas que lidam com dinheiro, conta ou dado pessoal: nelas
+ * o proxy gera um nonce por requisição e a CSP bloqueia script inline sem ele
+ * (avaliação em docs/seguranca/csp.md). A vitrine estática fica como está.
+ */
+export const NONCE_PATHS = ["/checkout", "/conta", "/creatorzone", "/adm"];
+
+export const usesNonce = (pathname: string) =>
+  NONCE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
 export function contentSecurityPolicy({
   dev,
   framedBySelf = false,
+  nonce,
 }: {
   dev: boolean;
   /** Arquivo aberto num iframe do próprio site (PDF do lote). */
   framedBySelf?: boolean;
+  /**
+   * Com nonce: só roda script com ele ou carregado por um que tenha
+   * ('strict-dynamic', que é como o SDK do Mercado Pago entra). O
+   * 'unsafe-inline' e as origens ficam só para navegador antigo, que não
+   * entende nonce; os atuais os ignoram.
+   */
+  nonce?: string;
 }) {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     // 'unsafe-eval' só no desenvolvimento (React Refresh)
     "script-src": [
       "'self'",
+      ...(nonce ? [`'nonce-${nonce}'`, "'strict-dynamic'"] : []),
       "'unsafe-inline'",
       ...(dev ? ["'unsafe-eval'"] : []),
       "https://sdk.mercadopago.com",

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, securityHeaders } from "./security-headers";
+import {
+  contentSecurityPolicy,
+  securityHeaders,
+  usesNonce,
+} from "./security-headers";
 
 describe("cabeçalhos de segurança", () => {
   it("CSP fecha o resto e libera só Mercado Pago e R2", () => {
@@ -38,5 +42,36 @@ describe("cabeçalhos de segurança", () => {
     expect(headers["Content-Security-Policy"]).toContain(
       "frame-ancestors 'self'",
     );
+  });
+
+  it("com nonce: script só com ele ou carregado por quem tem (strict-dynamic)", () => {
+    const csp = contentSecurityPolicy({ dev: false, nonce: "abc123==" });
+    expect(csp).toMatch(
+      /script-src 'self' 'nonce-abc123==' 'strict-dynamic' 'unsafe-inline'/,
+    );
+    // Estilos sem nonce: ele bloquearia os atributos style do React
+    expect(csp).not.toMatch(/style-src [^;]*nonce/);
+    expect(contentSecurityPolicy({ dev: false })).not.toContain("nonce");
+  });
+
+  it("nonce só nas páginas sensíveis, já dinâmicas", () => {
+    for (const path of [
+      "/checkout",
+      "/conta",
+      "/conta/pedidos/1",
+      "/adm",
+      "/creatorzone/artes",
+    ]) {
+      expect(usesNonce(path)).toBe(true);
+    }
+    for (const path of [
+      "/",
+      "/adesivos",
+      "/contato",
+      "/administracao",
+      "/entrar",
+    ]) {
+      expect(usesNonce(path)).toBe(false);
+    }
   });
 });

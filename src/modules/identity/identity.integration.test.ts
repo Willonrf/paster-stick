@@ -18,6 +18,7 @@ import {
 import { authActions } from "./infra/auth-actions";
 import { createAuth, type Auth } from "./infra/auth";
 import { purgeExpiredAuthData } from "./infra/retention";
+import { resetTwoFactor } from "./infra/two-factor-reset";
 import { sessionUser } from "./infra/session";
 import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
@@ -579,5 +580,79 @@ describe("retenção da autenticação", () => {
       )
     ).map((row: { email: string }) => row.email);
     expect(emails).toEqual(["bloqueada@exemplo.com", "recente@exemplo.com"]);
+  });
+});
+
+describe("redefinição do 2FA por outro ADMIN", () => {
+  const reason = "Identidade conferida por videochamada";
+
+  async function staffWithTwoFactor(email: string, roles: string[]) {
+    await signUp(email, "Equipe");
+    const { id } = await userRow(email);
+    await db.query(
+      `UPDATE users SET roles = $2::jsonb, two_factor_enabled = true WHERE id = $1`,
+      [id, JSON.stringify(roles)],
+    );
+    await db.query(
+      `INSERT INTO two_factors (secret, backup_codes, user_id, verified) VALUES ('x', 'y', $1, true)`,
+      [id],
+    );
+    return id;
+  }
+
+  it("só outro ADMIN com 2FA, com motivo; encerra as sessões e audita", async () => {
+    const adminId = await staffWithTwoFactor("chefe.2fa@exemplo.com", [
+      "CLIENTE",
+      "ADMIN",
+    ]);
+    const targetId = await staffWithTwoFactor("operador.2fa@exemplo.com", [
+      "CLIENTE",
+      "OPERADOR_PRODUCAO",
+    ]);
+    const session = await signIn("operador.2fa@exemplo.com");
+    const reset = (email: string, adminEmail: string, why = reason) =>
+      db.transaction((manager) =>
+        resetTwoFactor(manager, recordAuditLog, {
+          email,
+          adminEmail,
+          reason: why,
+        }),
+      );
+
+    await expect(
+      reset("operador.2fa@exemplo.com", "chefe.2fa@exemplo.com", "porque"),
+    ).rejects.toThrow("motivo");
+    await expect(
+      reset("chefe.2fa@exemplo.com", "chefe.2fa@exemplo.com"),
+    ).rejects.toThrow("Outro ADMIN");
+    await expect(
+      reset("chefe.2fa@exemplo.com", "operador.2fa@exemplo.com"),
+    ).rejects.toThrow("ADMIN com o 2FA");
+    await expect(
+      reset("ninguem@exemplo.com", "chefe.2fa@exemplo.com"),
+    ).rejects.toThrow("não encontrado");
+
+    await reset("Operador.2FA@exemplo.com", "chefe.2fa@exemplo.com");
+    expect((await userRow("operador.2fa@exemplo.com")).two_factor_enabled).toBe(
+      false,
+    );
+    expect(
+      await db.query(`SELECT 1 FROM two_factors WHERE user_id = $1`, [
+        targetId,
+      ]),
+    ).toEqual([]);
+    expect(await sessionUser(auth, session.jar.headers())).toBeNull();
+    const [log] = await db.query(
+      `SELECT actor_id, after FROM audit_logs WHERE action = 'identity.segundo_fator_redefinido' AND entity_id = $1`,
+      [targetId],
+    );
+    expect(log).toMatchObject({
+      actor_id: adminId,
+      after: { twoFactorEnabled: false, reason },
+    });
+    // Sem 2FA ativo, não há o que redefinir
+    await expect(
+      reset("operador.2fa@exemplo.com", "chefe.2fa@exemplo.com"),
+    ).rejects.toThrow("não tem 2FA");
   });
 });

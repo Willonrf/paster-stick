@@ -154,6 +154,9 @@ export function makeCreator(deps: {
         };
 
         if (existing) {
+          // Trocar a chave Pix muda o destino dos repasses: sessão roubada
+          // não pode fazer isso sem a senha (e o 2FA, se houver)
+          requireRecentLogin(actor, at);
           const before = masked(existing);
           await repository.updatePayout(manager, id, payout);
           await recordAuditLog(manager, {
@@ -248,6 +251,7 @@ export function makeCreator(deps: {
       commissionBps: number,
     ) {
       authorize(actor, ["ADMIN"]);
+      requireRecentLogin(actor, now());
       const bps = parseCommissionBps(commissionBps);
       await write(async (manager) => {
         const artist = await repository.findByUser(manager, userId, true);

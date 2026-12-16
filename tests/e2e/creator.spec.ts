@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { setRoles, signUp, uniqueEmail } from "./support/accounts";
 import { withDb } from "./support/db";
 import { expectNoSeriousA11yViolations } from "./support/shop";

@@ -16,6 +16,7 @@ import { authActions } from "./infra/auth-actions";
 import { getAuth } from "./infra/instance";
 import { sessionUser } from "./infra/session";
 import { purgeExpiredAuthData as purgeAuth } from "./infra/retention";
+import { resetTwoFactor } from "./infra/two-factor-reset";
 import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
 export {
@@ -93,6 +94,21 @@ export async function grantRolesByEmail(email: string, add: Role[]) {
       roles: [...current, ...add],
     });
   });
+}
+
+/**
+ * Tira o 2FA de quem perdeu o autenticador e os códigos (npm run
+ * identity:reset-2fa), autorizado por outro ADMIN com 2FA e auditado.
+ */
+export async function resetTwoFactorByEmail(input: {
+  email: string;
+  adminEmail: string;
+  reason: string;
+}) {
+  const dataSource = await getDataSource();
+  return dataSource.transaction((manager) =>
+    resetTwoFactor(manager, (m, entry) => recordAuditLog(m, entry), input),
+  );
 }
 
 // ---------- LGPD (/conta/privacidade) ----------

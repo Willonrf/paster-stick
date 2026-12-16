@@ -113,6 +113,25 @@ const eslintConfig = defineConfig([
   ...nextTs,
   prettier,
   architecture,
+  // E2E: o `test` vem de tests/e2e/support/test.ts, que reprova violação de CSP
+  {
+    files: ["tests/e2e/**/*.spec.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test", "expect"],
+              message:
+                "Importe de ./support/test (confere a CSP em todo teste).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

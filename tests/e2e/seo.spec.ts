@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 
 test("robots.txt fecha as áreas privadas e aponta o sitemap", async ({

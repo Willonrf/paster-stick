@@ -18,6 +18,7 @@ Este arquivo é carregado em toda sessão: traz só o que vale para qualquer tar
 | [`docs/historico-mvp.md`](docs/historico-mvp.md)                         | Como cada etapa do MVP foi feita e o que ficou para depois                                               |
 | [`docs/deploy.md`](docs/deploy.md), [`docs/go-live.md`](docs/go-live.md) | Produção (Vercel, Supabase, Render) e passo a passo do go-live                                           |
 | [`docs/desempenho.md`](docs/desempenho.md)                               | Rotina de medição das telas (Web Vitals e Lighthouse)                                                    |
+| [`docs/seguranca/`](docs/seguranca/)                                     | Modelo de ameaças, revisão ASVS e decisão da CSP                                                         |
 | [`docs/operacao.md`](docs/operacao.md)                                   | Segredos (onde ficam e como trocar), troca de chaves, recuperação de acesso e retenção de dados          |
 
 Em caso de conflito, **este arquivo prevalece** e o outro documento deve ser corrigido. Os documentos de `docs/regras/` têm a mesma força das regras daqui: mudou uma regra, atualize o documento da área no mesmo PR. Funcionalidade da lista pós-MVP só entra com decisão registrada em [Decisões tomadas](#decisões-tomadas).
@@ -105,6 +106,7 @@ Aplicação:
 
 - `npm run worker`: processo consumidor da fila de eventos e do job de expiração de pedidos (rode junto com o `npm run dev` para os e-mails saírem e os pedidos pagos serem confirmados). `WORKER_HEALTH_PORT` (ou `PORT`, no Render) liga um `GET /health` (o Playwright sobe o worker na porta 3099)
 - `npm run identity:grant -- <email> ADMIN`: concede papéis a um usuário já cadastrado (ex.: o primeiro admin), com auditoria
+- `npm run identity:reset-2fa -- <email> --por <email-do-admin> --motivo "..."`: tira o 2FA de quem perdeu autenticador e códigos, autorizado por outro ADMIN com 2FA, auditado; roteiro em [`docs/operacao.md`](docs/operacao.md#recuperação-de-acesso-da-equipe)
 - `npm run auth:schema`: mostra o SQL que falta no banco para a configuração atual do Better Auth (copie para uma migração)
 - `npm run env:check -- web|worker`: confere as variáveis de produção do site ou do worker (obrigatórias, formato, credenciais de teste e atalhos de E2E proibidos), sem rede; com o arquivo da Vercel: `node --env-file=.env.production --import tsx scripts/env-check.ts web`
 - `npm run storage:check`: envia, lê e apaga um arquivo pequeno no R2 configurado no `.env` (confere credenciais e assinatura)
@@ -312,9 +314,10 @@ Essencial (detalhes, LGPD e políticas em [`identidade-e-seguranca.md`](docs/reg
 
 - Dados de cartão nunca tocam o servidor (Bricks do Mercado Pago, escopo PCI SAQ A).
 - Zod em toda entrada; preço sempre calculado no servidor; CSRF nativo das Server Actions; parâmetro `proximo` sempre por `safeNext`.
-- Cabeçalhos em `src/shared/http/security-headers.ts` (CSP, HSTS, `X-Frame-Options`): **novo serviço no navegador = nova origem na CSP**, senão é bloqueado em silêncio.
+- Cabeçalhos em `src/shared/http/security-headers.ts` (CSP, HSTS, `X-Frame-Options`): **novo serviço no navegador = nova origem na CSP**, senão é bloqueado em silêncio. `/checkout`, `/conta`, `/creatorzone` e `/adm` têm CSP com nonce gerado no proxy ([`docs/seguranca/csp.md`](docs/seguranca/csp.md)); todo E2E reprova violação de CSP (specs importam `test` de `tests/e2e/support/test.ts`).
+- Modelo de ameaças ([`docs/seguranca/ameacas.md`](docs/seguranca/ameacas.md)) e revisão ASVS ([`docs/seguranca/asvs.md`](docs/seguranca/asvs.md)): fluxo novo de dinheiro ou dado pessoal atualiza os dois. ZAP **ativo** mensal no workflow `zap-ativo.yml`, só contra o build efêmero (nunca a produção).
 - **Teste de autorização para toda rota protegida**, incluindo IDOR (recurso de outra pessoa é tratado como inexistente, 404).
-- **Login recente** (`requireRecentLogin`, 15 min) em ação que mexe com dinheiro, papéis ou dado sensível; ação nova desse tipo entra na lista.
+- **Login recente** (`requireRecentLogin`, 15 min) em ação que mexe com dinheiro, papéis ou dado sensível (inclusive dados de repasse do artista, comissão e exclusão da conta); ação nova desse tipo entra na lista.
 - Dados sensíveis (CPF/CNPJ, chave Pix) cifrados em coluna (`*_enc`, AES-256-GCM com `DATA_ENCRYPTION_KEY` e dado associado à linha); tela, auditoria e exportação só com o valor mascarado. Coluna cifrada nova entra na recifragem (`reencrypt*` do módulo e `scripts/reencrypt.ts`). Troca de segredo e retenção: [`docs/operacao.md`](docs/operacao.md).
 - Dado pessoal novo tem prazo de retenção na tabela do `docs/operacao.md` e na política de privacidade; o apagamento roda no job de retenção do worker (de hora em hora). Registros de acesso (sessão com IP) ficam 6 meses (Marco Civil, art. 15).
 - Toda ação administrativa em `audit_logs` (imutável, `/adm/auditoria`).
@@ -352,7 +355,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 ## Estado do sistema
 
 - **MVP concluído e no ar** em https://pasterstick.com.br: site na Vercel (Hobby), worker no Render (Free, Web Service com `/health` e keepalive), banco no Supabase, arquivos no R2, e-mail pelo Resend, Mercado Pago e Melhor Envio em produção. As etapas 1 a 14 estão em [`docs/historico-mvp.md`](docs/historico-mvp.md).
-- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); sprint 2 em andamento: `/metrics` com token, inventário das Server Actions, verificação de e-mail, "esqueci a senha", troca de segredos e retenção entregues; faltam modelo de ameaças, ASVS, CSP e ZAP ativo (backup adiado). Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
+- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); **sprint 2 entregue** (16/12/2026: `/metrics` com token, inventário das Server Actions, verificação de e-mail, "esqueci a senha", troca de segredos, retenção, modelo de ameaças, ASVS, CSP com nonce nas páginas sensíveis e ZAP ativo mensal; o backup ficou para uma sprint futura); próxima: sprint 3. Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
 
 Pendências do MVP:
 
