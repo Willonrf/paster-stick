@@ -103,4 +103,6 @@ jobs:
             .zap/zap-ativo.html
             .zap/zap-ativo.json
             next.log
+          # Sem isto o upload-artifact ignora a pasta .zap (oculta).
+          include-hidden-files: true
           retention-days: 30
