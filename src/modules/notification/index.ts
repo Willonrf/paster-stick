@@ -14,7 +14,12 @@ import {
 import { makeWelcomeEmailHandler } from "./application/welcome-email.handler";
 import { typeormNotificationLog } from "./infra/notification-log";
 
-export { magicLinkEmail, welcomeEmail } from "./domain/templates";
+export {
+  magicLinkEmail,
+  resetPasswordEmail,
+  verifyEmailEmail,
+  welcomeEmail,
+} from "./domain/templates";
 export { NotificationSchema } from "./infra/notification.schema";
 
 /** Handlers de eventos do módulo, registrados no worker. */

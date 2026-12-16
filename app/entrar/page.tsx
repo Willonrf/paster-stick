@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Entrar | Paster Stick" };
 export default async function SignInPage({
   searchParams,
 }: PageProps<"/entrar">) {
-  const { proximo, reautenticar } = await searchParams;
+  const { proximo, reautenticar, senha } = await searchParams;
   const next = safeNext(proximo);
   // Ação sensível com login antigo: confirma o acesso com a mesma conta
   const reauth =
@@ -23,6 +23,11 @@ export default async function SignInPage({
       </Link>
       <div className="card stack">
         <h1>{reauth ? "Confirme seu acesso" : "Entrar"}</h1>
+        {senha === "redefinida" && !reauth && (
+          <p role="status" className="alert">
+            Senha nova salva. Entre com ela para continuar.
+          </p>
+        )}
         {reauth && (
           <p role="status" className="alert">
             Por segurança, esta ação pede um login recente. Digite sua senha
@@ -54,6 +59,9 @@ export default async function SignInPage({
             />
           </div>
         </ActionForm>
+        <p>
+          <Link href="/esqueci-a-senha">Esqueci a senha</Link>
+        </p>
 
         <hr className="divider" />
 

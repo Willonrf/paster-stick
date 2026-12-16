@@ -43,6 +43,11 @@ export function authErrorMessage(error: unknown, fallback: string): string {
   if (code === "PASSWORD_TOO_LONG")
     return "A senha pode ter no máximo 128 caracteres.";
   if (code === "INVALID_EMAIL") return "Informe um e-mail válido.";
+  if (code === "EMAIL_ALREADY_VERIFIED")
+    return "Seu e-mail já está confirmado.";
+  if (code === "INVALID_TOKEN") {
+    return "Este link é inválido ou já venceu. Peça um novo.";
+  }
   return fallback;
 }
 
@@ -64,7 +69,11 @@ export function authActions(auth: Auth) {
       body: { name: string; email: string; password: string },
     ) =>
       attempt(async () => {
-        await auth.api.signUpEmail({ headers, body });
+        // O link de confirmação do e-mail volta para a conta
+        await auth.api.signUpEmail({
+          headers,
+          body: { ...body, callbackURL: "/conta?email=confirmado" },
+        });
         return undefined;
       }, "Não foi possível criar a conta."),
 
@@ -103,6 +112,32 @@ export function authActions(auth: Auth) {
         if (result.method !== "totp") throw new Error("2FA por TOTP esperado");
         return { totpURI: result.totpURI, backupCodes: result.backupCodes };
       }, "Senha incorreta."),
+
+    /** Sempre "ok", exista ou não a conta (não revela quem tem cadastro). */
+    requestPasswordReset: (headers: Headers, email: string) =>
+      attempt(async () => {
+        await auth.api.requestPasswordReset({ headers, body: { email } });
+        return undefined;
+      }, "Não foi possível enviar o link agora."),
+
+    resetPassword: (
+      headers: Headers,
+      body: { token: string; newPassword: string },
+    ) =>
+      attempt(async () => {
+        await auth.api.resetPassword({ headers, body });
+        return undefined;
+      }, "Não foi possível trocar a senha."),
+
+    /** Reenvia a confirmação para o e-mail da sessão. */
+    sendVerificationEmail: (headers: Headers, email: string) =>
+      attempt(async () => {
+        await auth.api.sendVerificationEmail({
+          headers,
+          body: { email, callbackURL: "/conta?email=confirmado" },
+        });
+        return undefined;
+      }, "Não foi possível enviar o e-mail agora."),
 
     signOut: async (headers: Headers) => {
       await auth.api.signOut({ headers });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   magicLinkEmail,
+  resetPasswordEmail,
+  verifyEmailEmail,
   orderShippedEmail,
   orderStatusEmail,
   paymentRejectedEmail,
@@ -38,6 +40,22 @@ describe("magicLinkEmail", () => {
       'href="https://pasterstick.com.br/api/auth/magic-link/verify?token=a&amp;b=1"',
     );
     expect(email.html).toContain("Entrar na Paster Stick");
+  });
+});
+
+describe("e-mails de verificação e de nova senha", () => {
+  it.each([
+    [verifyEmailEmail, "Confirmar e-mail", "24 horas"],
+    [resetPasswordEmail, "Criar uma senha nova", "30 minutos"],
+  ])("%o leva o link escapado e o prazo", (template, label, validity) => {
+    const url = "https://pasterstick.com.br/redefinir-senha?token=a&b=1";
+    const email = template({ url });
+    expect(email.text).toContain(url);
+    expect(email.text).toContain(validity);
+    expect(email.html).toContain(
+      'href="https://pasterstick.com.br/redefinir-senha?token=a&amp;b=1"',
+    );
+    expect(email.html).toContain(label);
   });
 });
 

@@ -55,6 +55,43 @@ export function magicLinkEmail({ url }: { url: string }): EmailContent {
   };
 }
 
+/** Botão amarelo (CTA) com o link, para os e-mails de autenticação. */
+function linkButton(url: string, label: string) {
+  return `<p style="margin:24px 0"><a href="${escapeHtml(url)}" style="background:#FACC15;color:#1E1B2E;padding:12px 24px;border-radius:999px;text-decoration:none;font-weight:700">${escapeHtml(label)}</a></p>`;
+}
+
+export function verifyEmailEmail({ url }: { url: string }): EmailContent {
+  const title = "Confirme seu e-mail";
+  const paragraphs = [
+    "Falta confirmar que este e-mail é seu. É ele que recebe a confirmação dos pedidos e o código de rastreio. O link vale por 24 horas.",
+    "Se você não criou uma conta na Paster Stick, ignore este e-mail.",
+  ];
+  return {
+    subject: "Confirme seu e-mail na Paster Stick",
+    html: layout(title, paragraphs).replace(
+      "</h1>",
+      `</h1>${linkButton(url, "Confirmar e-mail")}`,
+    ),
+    text: [title, paragraphs[0], url, paragraphs[1]].join("\n\n"),
+  };
+}
+
+export function resetPasswordEmail({ url }: { url: string }): EmailContent {
+  const title = "Redefinir a senha";
+  const paragraphs = [
+    "Recebemos um pedido para criar uma senha nova para a sua conta. O link vale por 30 minutos e só pode ser usado uma vez. Ao trocar a senha, todos os acessos abertos são encerrados.",
+    "Se você não pediu, ignore este e-mail: a senha atual continua valendo.",
+  ];
+  return {
+    subject: "Redefinir a senha da Paster Stick",
+    html: layout(title, paragraphs).replace(
+      "</h1>",
+      `</h1>${linkButton(url, "Criar uma senha nova")}`,
+    ),
+    text: [title, paragraphs[0], url, paragraphs[1]].join("\n\n"),
+  };
+}
+
 /** Status do pedido como o cliente lê no e-mail (mesmos estados do ordering). */
 const ORDER_MESSAGES: Record<string, { title: string; body: string }> = {
   AGUARDANDO_PAGAMENTO: {

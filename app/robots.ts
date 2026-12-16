@@ -10,6 +10,8 @@ const PRIVATE_PATHS = [
   "/checkout",
   "/entrar",
   "/cadastro",
+  "/esqueci-a-senha",
+  "/redefinir-senha",
   "/acesso-negado",
   "/api/",
 ];
