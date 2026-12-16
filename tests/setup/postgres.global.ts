@@ -11,9 +11,10 @@ declare module "vitest" {
 }
 
 // Um PostgreSQL real e descartável por execução da suíte de integração.
+// POSTGRES_TEST_IMAGE troca o registro (o CI usa o espelho da AWS).
 export default async function setup(project: TestProject) {
   const container: StartedPostgreSqlContainer = await new PostgreSqlContainer(
-    "postgres:18-alpine",
+    process.env.POSTGRES_TEST_IMAGE ?? "postgres:18-alpine",
   ).start();
   project.provide("databaseUrl", container.getConnectionUri());
   return async () => {

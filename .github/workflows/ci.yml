@@ -98,6 +98,12 @@ jobs:
       # Falha se a cobertura ficar abaixo de 85%.
       - name: Testes com cobertura
         run: npm run test:coverage
+        env:
+          # Postgres pelo espelho oficial da AWS: o Docker Hub recusa (429/401)
+          # o download anônimo no IP compartilhado dos runners
+          POSTGRES_TEST_IMAGE: public.ecr.aws/docker/library/postgres:18-alpine
+          # O Ryuk (limpeza) também viria do Docker Hub; o runner é descartável
+          TESTCONTAINERS_RYUK_DISABLED: "true"
 
   e2e:
     name: Build e E2E
@@ -105,7 +111,8 @@ jobs:
     needs: [lint, typecheck, test]
     services:
       postgres:
-        image: postgres:18-alpine
+        # Espelho oficial da AWS (ver o job de testes)
+        image: public.ecr.aws/docker/library/postgres:18-alpine
         env:
           POSTGRES_USER: paster
           POSTGRES_PASSWORD: paster
