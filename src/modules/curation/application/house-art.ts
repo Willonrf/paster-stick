@@ -77,8 +77,14 @@ export function makeHouseArt(deps: {
   });
 
   return {
-    /** Grava o envio; devolve a arte (nova, ou a mesma com um envio a mais). */
-    async submit(actor: CurrentUser, input: HouseArtInput): Promise<string> {
+    /**
+     * Grava o envio; devolve a arte (nova, ou a mesma com um envio a mais) e
+     * se ela terá imagem de vitrine (o PDF não tem).
+     */
+    async submit(
+      actor: CurrentUser,
+      input: HouseArtInput,
+    ): Promise<{ artworkId: string; hasShowcase: boolean }> {
       authorize(actor, ["ADMIN"]);
       if (!isStickerFormat(input.format)) {
         throw new CurationError("Formato do produto desconhecido.");
@@ -94,7 +100,8 @@ export function makeHouseArt(deps: {
       return deps.write(async (manager) => {
         // Mesmo arquivo de novo (duplo clique): vale o envio já gravado
         const repeated = await repo.findSubmissionByKey(manager, file.key);
-        if (repeated) return repeated.artworkId;
+        const hasShowcase = file.kind !== "PDF";
+        if (repeated) return { artworkId: repeated.artworkId, hasShowcase };
         const at = clock();
         const current = input.artworkId
           ? await repo.find(manager, input.artworkId, { lock: true })
@@ -153,7 +160,7 @@ export function makeHouseArt(deps: {
             payload,
           },
         ]);
-        return artworkId;
+        return { artworkId, hasShowcase };
       });
     },
 

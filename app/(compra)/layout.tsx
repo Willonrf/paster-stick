@@ -16,7 +16,9 @@ export default function PurchaseLayout({ children }: LayoutProps<"/">) {
           </Link>
         </div>
       </header>
-      <main className="area-main">{children}</main>
+      <main id="conteudo" tabIndex={-1} className="area-main">
+        {children}
+      </main>
       <StoreFooter />
     </>
   );

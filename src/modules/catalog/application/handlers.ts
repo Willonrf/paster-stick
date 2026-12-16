@@ -67,7 +67,6 @@ export function makeCatalogHandlers(deps: {
             name: art.title,
             description: art.description,
             categoryId: null,
-            imageUrl,
             format: art.format,
             featured: false,
             variants: art.variants.map((v) => {

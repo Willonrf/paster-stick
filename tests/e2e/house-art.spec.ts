@@ -64,7 +64,6 @@ test("arte da casa: o admin enquadra com a prévia do contorno e o produto ganha
   await editor.getByLabel(/Borda branca/).fill("3");
   await expect(editor.getByText("Borda branca: 3 mm")).toBeVisible();
   await expectNoSeriousA11yViolations(page);
-  await expect(section.getByLabel(/Usar a imagem gerada/)).toBeChecked();
   await section.getByRole("button", { name: "Enviar a arte" }).click();
   await expect(section.getByRole("status").last()).toContainText(
     "Arte enviada",

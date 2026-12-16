@@ -5,6 +5,7 @@ import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
+import { giveReadyArt } from "../../../tests/support/artwork";
 import {
   createCategory,
   createProduct,
@@ -57,7 +58,6 @@ describe("API pública de catalog", () => {
       name: "Pizza Sorridente",
       description: "",
       categoryId: category.id,
-      imageUrl: "/adesivos/pizza.png",
       format: "QUADRADO" as const,
       featured: true,
       variants: [
@@ -75,6 +75,22 @@ describe("API pública de catalog", () => {
       description: "Feliz!",
       format: "RETANGULAR_RETRATO",
     });
+    // Publicar exige a arte com o arquivo de impressão (L7)
+    await expect(publishProduct(admin, id)).rejects.toThrow(
+      "Envie a arte do produto antes de publicar.",
+    );
+    const artworkId = await giveReadyArt(db, id);
+    await db.query(
+      `UPDATE artwork_submissions SET print_key = NULL WHERE artwork_id = $1`,
+      [artworkId],
+    );
+    await expect(publishProduct(admin, id)).rejects.toThrow(
+      "ainda está sendo gerado",
+    );
+    await db.query(
+      `UPDATE artwork_submissions SET print_key = 'derivados/x.png' WHERE artwork_id = $1`,
+      [artworkId],
+    );
     await publishProduct(admin, id);
 
     expect((await getShowcase()).featured.map((p) => p.slug)).toEqual([
@@ -85,7 +101,7 @@ describe("API pública de catalog", () => {
     ).toBe(1);
     expect(await getProduct("pizza-sorridente")).toMatchObject({
       description: "Feliz!",
-      imageUrl: "/adesivos/pizza.png",
+      imageUrl: null,
       format: "RETANGULAR_RETRATO",
       leadTime: "Produção em até 5 dias úteis",
     });

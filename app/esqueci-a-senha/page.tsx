@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function ForgotPasswordPage() {
   return (
-    <main className="auth">
+    <main id="conteudo" tabIndex={-1} className="auth">
       <Link href="/" className="logo">
         Paster Stick
       </Link>

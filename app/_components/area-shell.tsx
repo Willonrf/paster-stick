@@ -17,7 +17,9 @@ export function AreaShell({
       <aside className="area-sidebar">
         <NavLinks links={links} label="Seções" />
       </aside>
-      <main className="area-main">{children}</main>
+      <main id="conteudo" tabIndex={-1} className="area-main">
+        {children}
+      </main>
     </div>
   );
 }

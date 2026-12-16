@@ -1,13 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import type { Category, Product } from "@/modules/catalog";
+import type { StickerFormat } from "@/shared/sticker-format";
 import { FormFeedback } from "../../_components/action-form";
 import {
   saveProductAction,
   type ProductFormState,
 } from "../../_lib/catalog-actions";
+import { uploadDirect } from "../../_lib/direct-upload";
+import { requestHouseArtUploadAction } from "../../_lib/house-art-actions";
 import { variantField } from "../../_lib/product-form";
+import { ArtFileField, type ChosenArt } from "./art-file-field";
 
 export interface Option {
   value: string;
@@ -21,7 +25,6 @@ function initialValues(product: Product | null): Record<string, string> {
     name: product.name,
     description: product.description,
     categoryId: product.categoryId ?? "",
-    imageUrl: product.imageUrl ?? "",
     format: product.format,
   };
   if (product.featured) values.featured = "on";
@@ -40,6 +43,7 @@ export function ProductForm({
   formats,
   sizes,
   materials,
+  formatHints,
 }: {
   product: Product | null;
   categories: Category[];
@@ -47,18 +51,50 @@ export function ProductForm({
   formats: Option[];
   sizes: Option[];
   materials: Option[];
+  /** Dica de cada formato para a arte; só no produto novo (L7). */
+  formatHints?: Record<StickerFormat, string>;
 }) {
-  const [state, action, pending] = useActionState<ProductFormState, FormData>(
+  const [state, action, saving] = useActionState<ProductFormState, FormData>(
     saveProductAction,
     {},
   );
+  const [uploading, startUpload] = useTransition();
+  const [art, setArt] = useState<ChosenArt | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [format, setFormat] = useState<StickerFormat>(
+    product?.format ?? "QUADRADO",
+  );
+  const pending = saving || uploading;
   // Depois de enviar, o React limpa o formulário: os campos voltam ao último envio
   const values = state.values ?? initialValues(product);
   const checked = (name: string) =>
     product || state.values ? values[name] === "on" : true;
 
+  /**
+   * Produto novo com arte: o arquivo vai antes direto ao storage, e a action
+   * recebe só a chave (o servidor confere contra o formato antes de criar).
+   */
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (!art) return; // sem arte, o formulário segue para a action
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    form.delete("arquivo");
+    setUploadError(null);
+    startUpload(async () => {
+      const target = await uploadDirect(art.file, requestHouseArtUploadAction);
+      if ("error" in target) {
+        setUploadError(target.error);
+        return;
+      }
+      form.set("arteKey", target.key);
+      if (art.framing)
+        form.set("arteEnquadramento", JSON.stringify(art.framing));
+      startUpload(() => action(form));
+    });
+  }
+
   return (
-    <form action={action} className="stack product-form">
+    <form action={action} onSubmit={onSubmit} className="stack product-form">
       {product && <input type="hidden" name="id" value={product.id} />}
       <div className="field">
         <label htmlFor="name">Nome</label>
@@ -81,39 +117,21 @@ export function ProductForm({
           defaultValue={values.description}
         />
       </div>
-      <div className="form-row">
-        <div className="field">
-          <label htmlFor="categoryId">Categoria</label>
-          <select
-            id="categoryId"
-            name="categoryId"
-            defaultValue={values.categoryId ?? ""}
-            key={values.categoryId}
-          >
-            <option value="">Sem categoria</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="imageUrl">Imagem (opcional)</label>
-          <input
-            id="imageUrl"
-            name="imageUrl"
-            autoComplete="off"
-            inputMode="url"
-            placeholder="https://…"
-            aria-describedby="imageUrl-hint"
-            defaultValue={values.imageUrl}
-          />
-          <p className="field-hint" id="imageUrl-hint">
-            Endereço https:// da imagem de vitrine (mockup). O arquivo de
-            impressão do artista não vai para a loja.
-          </p>
-        </div>
+      <div className="field">
+        <label htmlFor="categoryId">Categoria</label>
+        <select
+          id="categoryId"
+          name="categoryId"
+          defaultValue={values.categoryId ?? ""}
+          key={values.categoryId}
+        >
+          <option value="">Sem categoria</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
       </div>
       <div className="field">
         <label htmlFor="format">Formato</label>
@@ -123,6 +141,7 @@ export function ProductForm({
           defaultValue={values.format ?? "QUADRADO"}
           key={values.format}
           aria-describedby="format-hint"
+          onChange={(e) => setFormat(e.target.value as StickerFormat)}
         >
           {formats.map((f) => (
             <option key={f.value} value={f.value}>
@@ -203,14 +222,40 @@ export function ProductForm({
         </div>
       </fieldset>
 
-      <FormFeedback state={state} />
+      {formatHints && (
+        <fieldset className="stack">
+          <legend>Arte e arquivo de impressão</legend>
+          <p className="field-hint">
+            Produto da casa: a arte gera o arquivo de impressão (para os lotes)
+            e a imagem de vitrine com a marca d&apos;água. Opcional agora, mas o
+            produto só pode ser publicado com ela.
+          </p>
+          <ArtFileField
+            id="arte-novo"
+            label="Arquivo da arte (opcional)"
+            format={format}
+            hint={formatHints[format]}
+            onChange={setArt}
+          />
+        </fieldset>
+      )}
+
+      {uploadError ? (
+        <p className="alert alert-accent" role="alert">
+          {uploadError}
+        </p>
+      ) : (
+        <FormFeedback state={state} />
+      )}
       <div>
         <button className="btn btn-outline" disabled={pending}>
-          {pending
-            ? "Salvando…"
-            : product
-              ? "Salvar alterações"
-              : "Criar produto"}
+          {uploading && !saving
+            ? "Enviando a arte…"
+            : pending
+              ? "Salvando…"
+              : product
+                ? "Salvar alterações"
+                : "Criar produto"}
         </button>
       </div>
     </form>

@@ -22,6 +22,7 @@ import {
 } from "@/modules/catalog";
 import { getCurrentUser } from "@/modules/identity";
 import type { ActionState } from "../_components/action-form";
+import { framingSchema } from "./framing-schema";
 import { variantField } from "./product-form";
 
 export interface ProductFormState extends ActionState {
@@ -31,7 +32,10 @@ export interface ProductFormState extends ActionState {
 
 /** Erros esperados (regra de negócio ou acesso) viram mensagem; o resto sobe. */
 function failure(error: unknown): string {
-  if (error instanceof Error && error.name === "CatalogError") {
+  if (
+    error instanceof Error &&
+    (error.name === "CatalogError" || error.name === "CurationError")
+  ) {
     return error.message;
   }
   if (error instanceof Error && error.name === "AccessDeniedError") {
@@ -56,7 +60,6 @@ const productFields = z.object({
   name: z.string().trim().min(2, "Informe o nome do produto.").max(120),
   description: z.string().trim().max(2000),
   categoryId: z.union([z.literal(""), z.uuid()]),
-  imageUrl: z.string().trim().max(500),
   format: z.enum(FORMATS, { error: "Escolha o formato do adesivo." }),
   featured: z.literal("on").optional(),
 });
@@ -91,11 +94,32 @@ function parseProductForm(form: FormData): ProductInput | string {
     name: base.data.name,
     description: base.data.description,
     categoryId: base.data.categoryId || null,
-    imageUrl: base.data.imageUrl || null,
     format: base.data.format,
     featured: base.data.featured === "on",
     variants,
   };
+}
+
+/**
+ * Arte do produto novo (L7): a chave do arquivo que o navegador já mandou ao
+ * storage e o enquadramento em JSON. Sem chave, o produto nasce sem arte.
+ */
+function parseArt(key: string | undefined, framing: string | undefined) {
+  if (!key) return null;
+  const parsed = z
+    .object({ fileKey: z.string().min(1).max(200), framing: framingSchema })
+    .safeParse({ fileKey: key, framing: parseJson(framing) });
+  if (!parsed.success) return "invalid" as const;
+  return { fileKey: parsed.data.fileKey, framing: parsed.data.framing ?? null };
+}
+
+function parseJson(raw: string | undefined): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return "inválido"; // reprovado pelo schema
+  }
 }
 
 const revalidateCatalog = () => {
@@ -108,9 +132,15 @@ export async function saveProductAction(
   form: FormData,
 ): Promise<ProductFormState> {
   const actor = await currentAdmin();
-  const values = Object.fromEntries(form) as Record<string, string>;
+  // O campo do arquivo (vazio) não volta à tela: a arte já foi ao storage
+  const { arteKey, arteEnquadramento, arquivo, ...values } = Object.fromEntries(
+    form,
+  ) as Record<string, string>;
+  void arquivo;
   const input = parseProductForm(form);
   if (typeof input === "string") return { error: input, values };
+  const art = parseArt(arteKey, arteEnquadramento);
+  if (art === "invalid") return { error: "Envie a arte de novo.", values };
 
   const id = z.uuid().safeParse(values.id);
   let productId: string;
@@ -119,7 +149,7 @@ export async function saveProductAction(
       await updateProduct(actor, id.data, input);
       productId = id.data;
     } else {
-      productId = await createProduct(actor, input);
+      productId = await createProduct(actor, input, art ?? undefined);
     }
   } catch (error) {
     return { error: failure(error), values };

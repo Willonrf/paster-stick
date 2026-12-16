@@ -41,6 +41,7 @@ import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
+import { giveReadyArt } from "../../../tests/support/artwork";
 import {
   cancelOrderByCustomer,
   cancelOrderByStaff,
@@ -154,13 +155,13 @@ beforeAll(async () => {
     name: "Pipoca",
     description: "",
     categoryId: null,
-    imageUrl: null,
     format: "REDONDO",
     featured: false,
     variants: [
       { size: "8x8", material: "VINIL_BRILHO", priceCents: 1000, active: true },
     ],
   });
+  await giveReadyArt(db, productId);
   await publishProduct(admin, productId);
   await updateShippingSettings(admin, {
     originPostalCode: "01310100",

@@ -712,7 +712,6 @@ describe("arte da casa (produto sem artista)", () => {
       name: "Lua da Casa",
       description: "",
       categoryId: null,
-      imageUrl: "https://exemplo.com/mockup.png",
       format: "QUADRADO",
       featured: false,
       variants: [
@@ -732,7 +731,6 @@ describe("arte da casa (produto sem artista)", () => {
       attachHouseArt(admin, id, {
         fileKey: bad,
         framing: { x: 0, y: 0, width: 2000, height: 1500, rotation: 0 },
-        useShowcase: false,
       }),
     ).rejects.toThrow("proporção");
 
@@ -747,7 +745,6 @@ describe("arte da casa (produto sem artista)", () => {
     const artworkId = await attachHouseArt(admin, id, {
       fileKey: key,
       framing,
-      useShowcase: false,
     });
     // Artista não confirma arquivo da casa
     await expect(inspectArtworkUpload(artist, key, "QUADRADO")).rejects.toThrow(
@@ -758,11 +755,15 @@ describe("arte da casa (produto sem artista)", () => {
     expect(product).toMatchObject({
       artworkId,
       artistId: null,
-      imageUrl: "https://exemplo.com/mockup.png",
+      imageUrl: `/imagens/artes/${artworkId}`,
     });
     expect(await getHouseArtFiles(admin, artworkId)).toMatchObject({
       derived: false,
     });
+    // Sem o arquivo de impressão ainda, não publica (L7)
+    await expect(publishProduct(admin, id)).rejects.toThrow(
+      "ainda está sendo gerado",
+    );
     expect(await countReviewQueues(admin)).toEqual(queuesBefore);
     expect(await getArtworkForReview(admin, artworkId)).toBeNull();
 
@@ -781,7 +782,6 @@ describe("arte da casa (produto sem artista)", () => {
       await attachHouseArt(admin, id, {
         fileKey: again,
         framing: null,
-        useShowcase: true,
       }),
     ).toBe(artworkId);
     product = await getProductForAdmin(admin, id);
@@ -805,7 +805,6 @@ describe("arte da casa (produto sem artista)", () => {
       name: "Lua da Casa",
       description: "",
       categoryId: null,
-      imageUrl: `/imagens/artes/${artworkId}`,
       format: "REDONDO",
       featured: false,
       variants: [
@@ -819,5 +818,49 @@ describe("arte da casa (produto sem artista)", () => {
     });
     product = await getProductForAdmin(admin, id);
     expect(product).toMatchObject({ artworkId: null, imageUrl: null });
+  });
+
+  it("o produto novo nasce com a arte; arte recusada não cria o produto", async () => {
+    const input = {
+      name: "Sol da Casa",
+      description: "",
+      categoryId: null,
+      format: "QUADRADO" as const,
+      featured: false,
+      variants: [
+        {
+          size: "8x8" as const,
+          material: "VINIL_BRILHO" as const,
+          priceCents: 900,
+          active: true,
+        },
+      ],
+    };
+    const count = async () =>
+      (
+        await db.query(
+          `SELECT COUNT(*)::int AS count FROM products WHERE name = 'Sol da Casa'`,
+        )
+      )[0].count;
+
+    const bad = await houseUpload(await realPng(2000, 1500));
+    await expect(
+      createProduct(admin, input, { fileKey: bad, framing: null }),
+    ).rejects.toThrow("proporção");
+    expect(await count()).toBe(0);
+
+    const key = await houseUpload(await realPng(1465, 1465));
+    const id = await createProduct(admin, input, {
+      fileKey: key,
+      framing: null,
+    });
+    const product = await getProductForAdmin(admin, id);
+    expect(product?.artworkId).toBeTruthy();
+    expect(product?.imageUrl).toBe(`/imagens/artes/${product?.artworkId}`);
+    expect(await count()).toBe(1);
+
+    expect(await drain()).toBe(0);
+    await publishProduct(admin, id);
+    expect((await getProductForAdmin(admin, id))?.status).toBe("PUBLICADO");
   });
 });

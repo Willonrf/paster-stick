@@ -46,7 +46,6 @@ export interface ProductInput {
   name: string;
   description: string;
   categoryId: string | null;
-  imageUrl: string | null;
   format: StickerFormat;
   featured: boolean;
   variants: VariantInput[];
@@ -60,18 +59,16 @@ export function assertProductInput(input: ProductInput): void {
   if (input.description.length > 2000) {
     throw new CatalogError("A descrição pode ter no máximo 2.000 caracteres.");
   }
-  if (input.imageUrl && !/^(https:\/\/|\/(?!\/))\S+$/.test(input.imageUrl)) {
-    throw new CatalogError(
-      "A imagem deve ser um endereço https:// ou um caminho do site.",
-    );
-  }
   if (!isStickerFormat(input.format)) {
     throw new CatalogError("Escolha o formato do adesivo.");
   }
   assertVariants(input.variants);
 }
 
-/** Aplica os dados do formulário ao produto, mantendo slug e SKUs estáveis. */
+/**
+ * Aplica os dados do formulário ao produto, mantendo slug e SKUs estáveis.
+ * A imagem de vitrine não vem do formulário: sai da arte (derivados, L7).
+ */
 export function applyInput(
   product: Omit<Product, "variants"> & { variants?: Variant[] },
   input: ProductInput,
@@ -93,7 +90,6 @@ export function applyInput(
     name: input.name.trim(),
     description: input.description.trim(),
     categoryId: input.categoryId,
-    imageUrl: input.imageUrl,
     format: input.format,
     featured: input.featured,
     variants,

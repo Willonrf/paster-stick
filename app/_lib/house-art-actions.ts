@@ -54,7 +54,6 @@ const attachInput = z.object({
   productId: z.uuid(),
   fileKey: z.string().min(1).max(200),
   framing: framingSchema,
-  useShowcase: z.boolean(),
 });
 
 /** Confere a arte enviada e liga ao produto da casa. */
@@ -65,7 +64,10 @@ export async function attachHouseArtAction(
   if (!parsed.success) return { error: "Confira o arquivo da arte." };
   const { productId, ...rest } = parsed.data;
   const result = await adminAction((user) =>
-    attachHouseArt(user, productId, { ...rest, framing: rest.framing ?? null }),
+    attachHouseArt(user, productId, {
+      fileKey: rest.fileKey,
+      framing: rest.framing ?? null,
+    }),
   );
   if (typeof result !== "string") return result;
   revalidatePath(`/adm/catalogo/${productId}`);

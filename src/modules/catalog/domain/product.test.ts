@@ -14,7 +14,6 @@ const input = (overrides: Partial<ProductInput> = {}): ProductInput => ({
   name: "  Gato Astronauta ",
   description: " Um gato no espaço. ",
   categoryId: null,
-  imageUrl: null,
   format: "QUADRADO",
   featured: false,
   variants: [
@@ -73,20 +72,13 @@ describe("assertProductInput", () => {
   it.each([
     [{ name: "x" }, "entre 2 e 120"],
     [{ description: "a".repeat(2001) }, "2.000 caracteres"],
-    [{ imageUrl: "http://inseguro.com/a.png" }, "https://"],
-    [{ imageUrl: "//outro.com/a.png" }, "https://"],
-    [{ imageUrl: "javascript:alert(1)" }, "https://"],
   ])("recusa %o", (overrides, message) => {
     expect(() => assertProductInput(input(overrides))).toThrow(message);
   });
 
-  it("aceita imagem https ou caminho do site", () => {
-    expect(() =>
-      assertProductInput(input({ imageUrl: "https://cdn.exemplo.com/a.png" })),
-    ).not.toThrow();
-    expect(() =>
-      assertProductInput(input({ imageUrl: "/adesivos/gato.png" })),
-    ).not.toThrow();
+  it("a imagem de vitrine não vem do formulário: fica a do produto", () => {
+    const withImage = { ...draft, imageUrl: "/imagens/artes/a1" };
+    expect(applyInput(withImage, input()).imageUrl).toBe("/imagens/artes/a1");
   });
 
   it("recusa variante repetida e preço fora da faixa", () => {

@@ -211,6 +211,30 @@ a {
   outline-offset: 2px;
 }
 
+/* "Pular para o conteúdo" (WCAG 2.4.1): fora da tela até receber o foco */
+.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1000;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 600;
+  border: 2px solid var(--primary);
+  border-radius: 8px;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* O <main> recebe o foco do link sem mostrar o contorno */
+main:focus {
+  outline: none;
+}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
