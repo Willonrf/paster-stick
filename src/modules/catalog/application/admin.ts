@@ -28,6 +28,8 @@ interface Deps {
   repository: CatalogRepository;
   /** Endereço da imagem de vitrine gerada da arte (curation). */
   showcasePath: (artworkId: string) => string;
+  /** A arte já tem o arquivo de impressão gerado (curation)? */
+  artworkReady: (artworkId: string) => Promise<boolean>;
   recordAuditLog: RecordAuditLog;
   events: EventBus;
   now?: () => Date;
@@ -51,6 +53,7 @@ const snapshot = (product: Product) => ({
 /** Casos de uso do /adm/catalogo: só ADMIN (com 2FA), sempre auditados. */
 export function makeCatalogAdmin({
   showcasePath,
+  artworkReady,
   repository,
   recordAuditLog,
   events,
@@ -110,6 +113,12 @@ export function makeCatalogAdmin({
   }
 
   return {
+    /** Confere o formulário antes de enviar a arte do produto novo. */
+    checkNewProduct(actor: CurrentUser, input: ProductInput) {
+      authorize(actor, ["ADMIN"]);
+      assertProductInput(input);
+    },
+
     async createProduct(
       manager: EntityManager,
       actor: CurrentUser,
@@ -196,20 +205,23 @@ export function makeCatalogAdmin({
       return product;
     },
 
-    /** Liga a arte da casa enviada; opcionalmente usa a vitrine gerada. */
+    /**
+     * Liga a arte da casa enviada. A vitrine passa a ser a gerada da arte;
+     * a arte em PDF não gera vitrine e o produto fica com a imagem que tinha.
+     */
     async attachHouseArt(
       manager: EntityManager,
       actor: CurrentUser,
       id: string,
       artworkId: string,
-      useShowcase: boolean,
+      hasShowcase: boolean,
     ) {
       authorize(actor, ["ADMIN"]);
       const before = await load(manager, id);
       if (before.artistId) {
         throw new CatalogError("Produto de artista: a arte vem da curadoria.");
       }
-      const imageUrl = useShowcase ? showcasePath(artworkId) : before.imageUrl;
+      const imageUrl = hasShowcase ? showcasePath(artworkId) : before.imageUrl;
       await repository.setArtwork(manager, id, artworkId, imageUrl);
       await recordAuditLog(manager, {
         actorId: actor.id,
@@ -221,14 +233,30 @@ export function makeCatalogAdmin({
       });
     },
 
-    publishProduct: (manager: EntityManager, actor: CurrentUser, id: string) =>
-      changeStatus(
+    /** Publica só com a arte e o arquivo de impressão prontos (L7). */
+    async publishProduct(
+      manager: EntityManager,
+      actor: CurrentUser,
+      id: string,
+    ) {
+      authorize(actor, ["ADMIN"]);
+      const product = await load(manager, id);
+      if (!product.artworkId) {
+        throw new CatalogError("Envie a arte do produto antes de publicar.");
+      }
+      if (!(await artworkReady(product.artworkId))) {
+        throw new CatalogError(
+          "O arquivo de impressão da arte ainda está sendo gerado. Tente de novo em instantes.",
+        );
+      }
+      await changeStatus(
         manager,
         actor,
         id,
         (p) => publish(p, clock()),
         "catalog.produto_publicado",
-      ),
+      );
+    },
 
     unpublishProduct: (
       manager: EntityManager,

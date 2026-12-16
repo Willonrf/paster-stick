@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { recordAuditLog } from "@/modules/audit";
 import { outboxEventBus } from "@/shared/events";
 import type { CurrentUser } from "@/modules/identity";
+import { giveReadyArt } from "../../../tests/support/artwork";
 import { openTestDatabase } from "../../../tests/support/database";
 import { makeCatalogAdmin } from "./application/admin";
 import { makeCatalogQueries } from "./application/queries";
@@ -22,9 +23,11 @@ const admin: CurrentUser = {
 let db: DataSource;
 let now = new Date("2026-12-06T12:00:00Z");
 let ranked: string[] = [];
+let artworkReady = true;
 const catalog = makeCatalogAdmin({
   repository,
   showcasePath: (id) => `/imagens/artes/${id}`,
+  artworkReady: async () => artworkReady,
   recordAuditLog,
   events: outboxEventBus,
   now: () => now,
@@ -39,8 +42,15 @@ const tx = <T>(run: (manager: EntityManager) => Promise<T>) =>
   db.transaction(run);
 const create = (input: ProductInput) =>
   tx<string>((m) => catalog.createProduct(m, admin, input));
-const publish = (id: string) =>
-  tx<void>((m) => catalog.publishProduct(m, admin, id));
+/** Publica dando a arte pronta ao produto que ainda não tem (L7). */
+async function publish(id: string) {
+  const [{ artwork_id }] = await db.query(
+    `SELECT artwork_id FROM products WHERE id = $1`,
+    [id],
+  );
+  if (!artwork_id) await giveReadyArt(db, id);
+  await tx<void>((m) => catalog.publishProduct(m, admin, id));
+}
 const search = (params: Record<string, string>) =>
   queries.search(db.manager, parseSearchParams(params));
 
@@ -55,7 +65,6 @@ const input = (overrides: Partial<ProductInput> = {}): ProductInput => ({
   name: "Gato Astronauta",
   description: "Um gato flutuando no espaço.",
   categoryId: null,
-  imageUrl: null,
   format: "QUADRADO",
   featured: false,
   variants: [variant("5x5", "VINIL_FOSCO", 790)],
@@ -174,6 +183,23 @@ describe("cadastro no /adm", () => {
 });
 
 describe("publicação e vitrine", () => {
+  it("só publica com a arte e o arquivo de impressão prontos", async () => {
+    const id = await create(input({ name: "Sem Arte" }));
+    const direct = () => tx<void>((m) => catalog.publishProduct(m, admin, id));
+    await expect(direct()).rejects.toThrow("Envie a arte do produto");
+    await giveReadyArt(db, id);
+    artworkReady = false;
+    try {
+      await expect(direct()).rejects.toThrow("ainda está sendo gerado");
+    } finally {
+      artworkReady = true;
+    }
+    await direct();
+    expect((await repository.findProduct(db.manager, id))?.status).toBe(
+      "PUBLICADO",
+    );
+  });
+
   it("rascunho e despublicado não aparecem; publicado aparece com selo Novo", async () => {
     const draft = await create(input({ name: "Rascunho" }));
     const live = await create(input({ name: "Publicado", featured: true }));

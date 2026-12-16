@@ -11,7 +11,7 @@ export default async function SignUpPage({
 }: PageProps<"/cadastro">) {
   const next = safeNext((await searchParams).proximo);
   return (
-    <main className="auth">
+    <main id="conteudo" tabIndex={-1} className="auth">
       <Link href="/" className="logo">
         Paster Stick
       </Link>

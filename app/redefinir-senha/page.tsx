@@ -16,7 +16,7 @@ export default async function ResetPasswordPage({
   const { token } = await searchParams;
   const value = typeof token === "string" ? token : "";
   return (
-    <main className="auth">
+    <main id="conteudo" tabIndex={-1} className="auth">
       <Link href="/" className="logo">
         Paster Stick
       </Link>

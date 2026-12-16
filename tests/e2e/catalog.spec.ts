@@ -1,4 +1,5 @@
 import { expect, test } from "./support/test";
+import sharp from "sharp";
 import { expectNoSeriousA11yViolations } from "./support/shop";
 import { signUp, signUpStaff, uniqueEmail } from "./support/accounts";
 
@@ -33,6 +34,20 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   await page.getByLabel("Mostrar nos destaques da loja").check();
   await page.getByLabel("Preço 5 cm, Vinil fosco").fill("7,90");
   await page.getByLabel("Preço 8 cm, Holográfico").fill("14,90");
+  // a arte vai no mesmo cadastro (L7); o editor enquadra no formato escolhido
+  await expect(page.getByLabel("Imagem (opcional)")).toHaveCount(0);
+  await page.getByLabel("Arquivo da arte (opcional)").setInputFiles({
+    name: "gato.png",
+    mimeType: "image/png",
+    buffer: await sharp({
+      create: { width: 1600, height: 2000, channels: 3, background: "#6D28D9" },
+    })
+      .png()
+      .toBuffer(),
+  });
+  await expect(
+    page.getByRole("group", { name: "Enquadramento", exact: true }),
+  ).toBeVisible();
   // erro de validação mantém o que foi digitado
   await page.getByLabel("Preço 12 cm, Vinil brilho").fill("abc");
   await page.getByRole("button", { name: "Criar produto" }).click();
@@ -46,6 +61,8 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
 
   await expect(page).toHaveURL(/\/adm\/catalogo\/[0-9a-f-]+\?criado=1$/);
   await expect(page.getByText("Produto criado como rascunho.")).toBeVisible();
+  const art = page.getByRole("region", { name: "Arte e arquivo de impressão" });
+  await expect(art).not.toContainText("ainda sem arte");
 
   // rascunho não aparece na loja
   const search = `/adesivos?busca=${encodeURIComponent(suffix)}`;
@@ -53,7 +70,13 @@ test("produto cadastrado no /adm aparece na vitrine e na busca com filtros", asy
   await page.goto(search);
   await expect(page.getByText("0 adesivos encontrados")).toBeVisible();
 
-  await page.goto(editUrl);
+  // publica depois que o worker gera o arquivo de impressão da arte
+  await expect(async () => {
+    await page.goto(editUrl);
+    await expect(
+      art.getByRole("link", { name: "Baixar o arquivo de impressão" }),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
   await page.getByRole("button", { name: "Publicar na loja" }).click();
   await expect(
     page

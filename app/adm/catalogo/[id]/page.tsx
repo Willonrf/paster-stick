@@ -71,6 +71,7 @@ export default async function EditProductPage({
             <p>
               Produto da casa ainda sem arte: envie o arquivo para ele ganhar o
               arquivo de impressão (e entrar nos lotes) e a imagem de vitrine.
+              Sem a arte, o produto não pode ser publicado.
             </p>
           ) : houseArt.derived ? (
             <div className="house-art">
@@ -116,7 +117,6 @@ export default async function EditProductPage({
             format={product.format}
             hint={formatHint(product.format)}
             replacing={!!houseArt}
-            hasImage={!!product.imageUrl}
           />
           <p className="field-hint">
             A arte segue o formato do produto: {FORMAT_LABELS[product.format]}.
@@ -142,12 +142,6 @@ export default async function EditProductPage({
               Ver a arte na curadoria
             </Link>
           </p>
-          {!product.imageUrl && (
-            <p className="field-hint">
-              Adicione a imagem de vitrine (mockup do adesivo) e a categoria
-              antes de publicar: o arquivo de impressão não vai para a loja.
-            </p>
-          )}
         </section>
       )}
 

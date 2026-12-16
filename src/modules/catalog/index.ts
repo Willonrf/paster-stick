@@ -2,6 +2,7 @@ import { recordAuditLog } from "@/modules/audit";
 import {
   artworkShowcasePath,
   artworkShowcaseUrl,
+  getArtworkPrintFiles,
   submitHouseArt,
 } from "@/modules/curation";
 import type { CurrentUser } from "@/modules/identity";
@@ -79,6 +80,9 @@ export type {
 const admin = makeCatalogAdmin({
   repository: typeormCatalogRepository,
   showcasePath: (artworkId) => artworkShowcasePath(artworkId),
+  // Embrulhada: curation e catalog se carregam em ciclo
+  artworkReady: async (artworkId) =>
+    (await getArtworkPrintFiles([artworkId])).has(artworkId),
   recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
   events: outboxEventBus,
 });
@@ -166,8 +170,44 @@ export const listProductsForAdmin = async (actor: CurrentUser) =>
 export const getProductForAdmin = async (actor: CurrentUser, id: string) =>
   queries.adminProduct(await read(), actor, id);
 
-export const createProduct = (actor: CurrentUser, input: ProductInput) =>
-  write((manager) => admin.createProduct(manager, actor, input));
+/** Arquivo da arte enviado pelo navegador ao storage, com o enquadramento. */
+export interface HouseArtFile {
+  fileKey: string;
+  framing: Framing | null;
+}
+
+/**
+ * Produto novo (rascunho). Com a arte (produto da casa, L7), o arquivo é
+ * conferido contra o formato antes de o produto existir: arte recusada não
+ * deixa produto pela metade.
+ */
+export async function createProduct(
+  actor: CurrentUser,
+  input: ProductInput,
+  art?: HouseArtFile,
+): Promise<string> {
+  if (!art) {
+    return write((manager) => admin.createProduct(manager, actor, input));
+  }
+  admin.checkNewProduct(actor, input);
+  const submitted = await submitHouseArt(actor, {
+    artworkId: null,
+    title: input.name,
+    format: input.format,
+    ...art,
+  });
+  return write(async (manager) => {
+    const id = await admin.createProduct(manager, actor, input);
+    await admin.attachHouseArt(
+      manager,
+      actor,
+      id,
+      submitted.artworkId,
+      submitted.hasShowcase,
+    );
+    return id;
+  });
+}
 
 export const updateProduct = (
   actor: CurrentUser,
@@ -178,20 +218,15 @@ export const updateProduct = (
 /**
  * Arte do produto da casa (só ADMIN): o arquivo enviado pelo navegador é
  * conferido e guardado pela curadoria (mesmo editor e mesmos derivados das
- * artes de artista) e ligado ao produto. `useShowcase` troca a imagem de
- * vitrine pela gerada da arte.
+ * artes de artista) e ligado ao produto; a vitrine passa a ser a gerada.
  */
 export async function attachHouseArt(
   actor: CurrentUser,
   id: string,
-  input: {
-    fileKey: string;
-    framing: Framing | null;
-    useShowcase: boolean;
-  },
+  input: HouseArtFile,
 ) {
   const product = await admin.houseProduct(await read(), actor, id);
-  const artworkId = await submitHouseArt(actor, {
+  const { artworkId, hasShowcase } = await submitHouseArt(actor, {
     artworkId: product.artworkId,
     title: product.name,
     format: product.format,
@@ -199,7 +234,7 @@ export async function attachHouseArt(
     framing: input.framing,
   });
   await write((manager) =>
-    admin.attachHouseArt(manager, actor, id, artworkId, input.useShowcase),
+    admin.attachHouseArt(manager, actor, id, artworkId, hasShowcase),
   );
   return artworkId;
 }

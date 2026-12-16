@@ -23,6 +23,7 @@ import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
+import { giveReadyArt } from "../../../tests/support/artwork";
 import {
   addToCart,
   countCartItems,
@@ -65,7 +66,6 @@ beforeAll(async () => {
     name: "Pizza",
     description: "",
     categoryId: category.id,
-    imageUrl: null,
     format: "QUADRADO",
     featured: false,
     variants: [
@@ -78,6 +78,7 @@ beforeAll(async () => {
       },
     ],
   });
+  await giveReadyArt(db, pizzaId);
   await publishProduct(admin, pizzaId);
 });
 

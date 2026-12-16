@@ -12,7 +12,9 @@ export default async function StoreLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <StoreHeader user={user} cartDrawer={<CartDrawer count={cartCount} />} />
-      <main className="area-main">{children}</main>
+      <main id="conteudo" tabIndex={-1} className="area-main">
+        {children}
+      </main>
       <StoreFooter />
     </>
   );
