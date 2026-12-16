@@ -129,7 +129,7 @@ Sprints de duas semanas, na ordem de execução. Cada uma é um ou poucos PRs. A
 | **1**  | Segurança da cadeia: o audit que ficou para trás | Secret scanning e push protection, Dependabot (alertas, atualizações e `dependabot.yml`), `npm audit` no CI, CodeQL, `SECURITY.md`, as 6 moderadas resolvidas, proteção da `master`                        | S1              |
 | **2**  | Segurança da aplicação                           | Modelo de ameaças, revisão ASVS nível 2 das áreas críticas, verificação de e-mail, "esqueci a senha", `/metrics` com token, backup com restauração testada, roteiro de segredos, avaliação do nonce na CSP | S2, S3          |
 | **3**  | Saber quando cai                                 | OB1 (health verdadeiro, uptime, alertas no Discord e no e-mail) e OB2 (Sentry com versão, source maps e crons), `docs/operacao.md`                                                                         | OB1, OB2        |
-| **4**  | Atendimento e conformidade                       | Central de atendimento com protocolo e prazo de 5 dias (L1), termos de uso (L1), `/conta/dados` e `/conta/enderecos` (L2), link "pular para o conteúdo"                                                    | L1, L2, U       |
+| **4**  | Atendimento e conformidade                       | Central de atendimento com protocolo e prazo de 5 dias (L1), termos de uso (L1), `/conta/dados` e `/conta/enderecos` (L2), link "pular para o conteúdo", arte no cadastro do produto (L7)                  | L1, L2, L7, U   |
 | **5**  | Ver o que acontece                               | OB3 (logs com correlação) e OB4 (Better Stack), funil de compra sem cookie (U1)                                                                                                                            | OB3, OB4, U1    |
 | **6**  | Avaliações de produto                            | Avaliação de compra verificada com nota, texto e foto, moderação, resposta da loja, média na vitrine e no JSON-LD, e-mail de pedido de avaliação                                                           | L3              |
 | **7**  | Comentários e recompra                           | Perguntas e respostas no produto (a aba de comentários), favoritos, comprar de novo, rastreio com link                                                                                                     | L4, L5          |
@@ -156,6 +156,8 @@ Pendências do MVP que correm em paralelo, sem sprint (configuração ou trabalh
 Pronto quando: um segredo de teste num commit é barrado pelo _push protection_; um PR com dependência vulnerável de produção fica vermelho; o CodeQL roda e não tem alerta alto aberto.
 
 ### S2. Revisão da aplicação (sprint 2)
+
+**Em andamento.** Entregues: `/metrics` com token, inventário das Server Actions (teste que reprova action sem sessão), verificação de e-mail e "esqueci a senha". A revisão achou que o rate limit do Better Auth não cobria as Server Actions de autenticação (só `/api/auth/*`); elas ganharam limite próprio. Ajuste do plano: a redefinição da equipe não pede o código do 2FA na tela; o código continua exigido no login seguinte, e equipe sem 2FA nem recebe o link.
 
 - **Modelo de ameaças** (STRIDE, Shostack, 2014) dos quatro fluxos que movimentam dinheiro ou dado pessoal: checkout e pagamento, webhook, upload de arte e `/adm` (incluindo repasse). Registrar em `docs/seguranca/ameacas.md`: ativos, fronteiras de confiança, ameaças, mitigação existente e lacunas.
 - **Revisão pelo OWASP ASVS 5.0, nível 2**, nos capítulos de autenticação, sessão, controle de acesso, validação, arquivos e API. Cada item que falta vira issue.
@@ -234,6 +236,15 @@ Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade
 
 - Perfil verificado no Reclame Aqui, com o selo na página de atendimento. O cliente brasileiro consulta a reputação antes da primeira compra numa loja nova.
 - Avaliações da loja no Google (Perfil da Empresa), se fizer sentido para o negócio.
+
+### L7. Arte no cadastro do produto (sprint 4)
+
+Pedido do dono do negócio (15/12/2026). Hoje a seção "Arte e arquivo de impressão" (`HouseArtForm`) só aparece na edição (`/adm/catalogo/[id]`): o produto da casa nasce sem arte e precisa de uma segunda visita à tela.
+
+- **"Novo produto"** (`/adm/catalogo/novo`) passa a ter a seção "Arte e arquivo de impressão": a arte é enviada no mesmo cadastro, conferida contra o formato escolhido (N6), e os derivados (arquivo de impressão e vitrine com marca d'água, D5) saem pelo `arte.da_casa_enviada`, como já acontece na edição.
+- **Sai o campo "Imagem (opcional)"** (`imageUrl` digitado como URL) da criação e da edição: a vitrine vem sempre dos derivados, da arte da casa ou da arte aprovada na curadoria (que o handler do catálogo já preenche). Sai também o aviso "Adicione a imagem de vitrine" do produto de artista.
+- Produto que já tem imagem por URL fica com ela até receber uma arte; publicar passa a exigir a arte com os derivados prontos.
+- Atualizar [`docs/regras/catalogo-e-carrinho.md`](docs/regras/catalogo-e-carrinho.md) e os E2E `catalog.spec.ts` e `house-art.spec.ts`.
 
 ## 9. Trilha U: usabilidade medida
 
