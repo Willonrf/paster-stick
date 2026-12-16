@@ -34,7 +34,36 @@ const PUBLIC_ACTIONS: Record<string, string> = {
 /** Chamadas que leem a sessão. */
 const SESSION_CALLS = new Set(["getCurrentUser"]);
 
-type Action = { file: string; name: string; readsSession: boolean };
+/**
+ * Actions que precisam de rate limit (`tooManyAttempts`): autenticação (o
+ * limite do Better Auth não cobre as actions), chamadas pagas, exportação e,
+ * desde a AS5, a URL de upload e a criação do pedido.
+ */
+const RATE_LIMITED = [
+  "signUpAction",
+  "signInAction",
+  "magicLinkAction",
+  "verifyCodeAction",
+  "requestPasswordResetAction",
+  "resetPasswordAction",
+  "resendVerificationAction",
+  "couponAction",
+  "postalCodeAction",
+  "estimateShippingAction",
+  "checkoutPostalCodeAction",
+  "exportMyDataAction",
+  "requestArtworkUploadAction",
+  "requestHouseArtUploadAction",
+  "placeOrderAction",
+];
+const LIMIT_CALLS = new Set(["tooManyAttempts"]);
+
+type Action = {
+  file: string;
+  name: string;
+  readsSession: boolean;
+  rateLimited: boolean;
+};
 
 function serverActionFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -88,19 +117,29 @@ function inventory(file: string): Action[] {
     }
   }
 
-  const reads = (name: string, seen = new Set<string>()): boolean => {
+  /** A action chama (direto ou por função local) alguma de `targets`? */
+  const reaches = (
+    name: string,
+    targets: Set<string>,
+    seen = new Set<string>(),
+  ): boolean => {
     if (seen.has(name)) return false;
     seen.add(name);
     const node = locals.get(name);
     if (!node) return false;
     for (const called of calledNames(node)) {
-      if (SESSION_CALLS.has(called)) return true;
-      if (called !== name && reads(called, seen)) return true;
+      if (targets.has(called)) return true;
+      if (called !== name && reaches(called, targets, seen)) return true;
     }
     return false;
   };
 
-  return exported.map((name) => ({ file, name, readsSession: reads(name) }));
+  return exported.map((name) => ({
+    file,
+    name,
+    readsSession: reaches(name, SESSION_CALLS),
+    rateLimited: reaches(name, LIMIT_CALLS),
+  }));
 }
 
 const actions = ["app", "src"].flatMap(serverActionFiles).flatMap(inventory);
@@ -119,9 +158,16 @@ describe("inventário das Server Actions", () => {
 
   it("a lista de públicas não guarda nome que não existe mais", () => {
     const names = new Set(actions.map((action) => action.name));
-    const stale = Object.keys(PUBLIC_ACTIONS).filter(
+    const stale = [...Object.keys(PUBLIC_ACTIONS), ...RATE_LIMITED].filter(
       (name) => !names.has(name),
     );
     expect(stale).toEqual([]);
+  });
+
+  it("as actions que custam caro ou podem ser abusadas têm rate limit", () => {
+    const missing = actions
+      .filter((a) => RATE_LIMITED.includes(a.name) && !a.rateLimited)
+      .map((a) => `${a.file}: ${a.name}`);
+    expect(missing).toEqual([]);
   });
 });

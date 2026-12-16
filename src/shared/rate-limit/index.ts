@@ -17,6 +17,9 @@ export interface RateLimitRule {
  * do Better Auth só vale para as requisições HTTP em `/api/auth/*`. Por isso
  * login, cadastro e os e-mails com link têm limite aqui: por IP e, nos
  * e-mails, também por destinatário (contra encher a caixa de alguém).
+ *
+ * Por conta (AS5): URL de upload (cada uma pode subir até 50 MB no storage) e
+ * criação de pedido (cada um reserva cupom e calcula frete).
  */
 export const RATE_LIMITS = {
   login: { limit: 10, windowSeconds: 300 },
@@ -28,6 +31,8 @@ export const RATE_LIMITS = {
   frete: { limit: 40, windowSeconds: 600 },
   webhook: { limit: 300, windowSeconds: 60 },
   exportacao: { limit: 5, windowSeconds: 3600 },
+  upload: { limit: 30, windowSeconds: 3600 },
+  pedido: { limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

@@ -7,6 +7,7 @@ import { attachHouseArt } from "@/modules/catalog";
 import { requestHouseArtUpload } from "@/modules/curation";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
 import { framingSchema } from "./framing-schema";
+import { tooManyAttempts } from "./rate-limit";
 
 type Failure = { error: string };
 
@@ -45,6 +46,8 @@ export async function requestHouseArtUploadAction(
   const parsed = uploadInput.safeParse(input);
   if (!parsed.success) return { error: "Escolha o arquivo da arte." };
   return adminAction(async (user) => {
+    const limited = await tooManyAttempts("upload", user.id);
+    if (limited) return { error: limited };
     const target = await requestHouseArtUpload(user, parsed.data);
     return { key: target.key, url: target.url, headers: target.headers };
   });

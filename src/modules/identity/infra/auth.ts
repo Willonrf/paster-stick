@@ -9,6 +9,7 @@ import {
 } from "@/modules/notification";
 import type { Mailer } from "@/shared/mail";
 import { isStaff, parseRoles } from "../domain/roles";
+import { isAuthorizedPasswordReset } from "./authorized-reset";
 import { loginLockoutHooks } from "./login-lockout";
 import { hashPassword, verifyPassword } from "./password";
 
@@ -147,10 +148,12 @@ export function authOptions(deps: AuthDeps) {
           // Equipe com 2FA: o código continua exigido no login depois da
           // troca. Sem 2FA, uma senha nova por e-mail bastaria para entrar:
           // o token nem é criado (recuperação pelo atendimento, com outro
-          // ADMIN). A tela responde igual, sem revelar quem é da equipe.
+          // ADMIN, `identity:reset-2fa --senha`). A tela responde igual, sem
+          // revelar quem é da equipe.
           async before(verification) {
             if (
               verification.identifier.startsWith("reset-password:") &&
+              !isAuthorizedPasswordReset(verification.value) &&
               (await staffWithoutTwoFactor(verification.value))
             ) {
               return false;

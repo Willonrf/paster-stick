@@ -93,6 +93,8 @@ export async function placeOrderAction(
 ): Promise<ActionState> {
   const user = await getCurrentUser(await headers());
   if (!user) return { error: "Entre ou crie sua conta para finalizar." };
+  const limited = await tooManyAttempts("pedido", user.id);
+  if (limited) return { error: limited };
   const input = orderInput.safeParse(Object.fromEntries(form));
   if (!input.success) return { error: input.error.issues[0].message };
   const {

@@ -46,13 +46,13 @@ Legenda: **ok** = atende; **parcial** = atende com ressalva; **falta** = não at
 
 ## V2. Validação e regra de negócio
 
-| Tema                         | Situação | Como                                                                                                                                         |
-| ---------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Validação no servidor        | ok       | Zod em toda Server Action e rota                                                                                                             |
-| Regra de negócio no servidor | ok       | Preço, desconto, frete e total só no servidor; máquina de estados do pedido no domínio                                                       |
-| Fluxo na ordem certa         | ok       | Transição de pedido validada; `version` (concorrência otimista) nas ações da equipe                                                          |
-| Limite de uso por função     | parcial  | Rate limit em login, cadastro, e-mails, cupom, frete, webhook e exportação; não há no pedido de URL de upload nem na criação de pedido (AS5) |
-| Dinheiro                     | ok       | Centavos em `integer`, rateio com `allocate`, testes de propriedade                                                                          |
+| Tema                         | Situação | Como                                                                                                               |
+| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| Validação no servidor        | ok       | Zod em toda Server Action e rota                                                                                   |
+| Regra de negócio no servidor | ok       | Preço, desconto, frete e total só no servidor; máquina de estados do pedido no domínio                             |
+| Fluxo na ordem certa         | ok       | Transição de pedido validada; `version` (concorrência otimista) nas ações da equipe                                |
+| Limite de uso por função     | ok       | Rate limit em login, cadastro, e-mails, cupom, frete, webhook, exportação, URL de upload e criação de pedido (AS5) |
+| Dinheiro                     | ok       | Centavos em `integer`, rateio com `allocate`, testes de propriedade                                                |
 
 ## V5. Arquivos
 
@@ -84,14 +84,14 @@ Legenda: **ok** = atende; **parcial** = atende com ressalva; **falta** = não at
 
 ## Lacunas
 
-| #   | Lacuna                                                                                  | Risco | Proposta                                                                                                                          | Quando             |
-| --- | --------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| AS1 | Senha não é conferida contra vazamentos                                                 | Médio | Plugin `haveIBeenPwned` do Better Auth (consulta por k-anonimato: só os 5 primeiros caracteres do hash saem do servidor)          | Sprint 4, com a L2 |
-| AS2 | Não há troca de senha com a conta aberta                                                | Baixo | Na `/conta/dados` (L2 do plano): senha atual + nova, derruba as outras sessões                                                    | Sprint 4           |
-| AS3 | Mudança de senha, desligamento do 2FA e troca da chave Pix não avisam o dono por e-mail | Médio | Eventos novos (`usuario.senha_alterada`, `usuario.2fa_desligado`, `artista.dados_repasse_alterados`) → e-mail pelo `notification` | Sprint 4           |
-| AS4 | Não há lista dos aparelhos conectados                                                   | Baixo | Em `/conta/seguranca`: sessões abertas (navegador e data) e "sair dos outros aparelhos"                                           | Sprint 4           |
-| AS5 | Sem rate limit no pedido de URL de upload e na criação de pedido                        | Baixo | `rateLimit` por usuário nas duas actions                                                                                          | Sprint 4           |
-| AS6 | Equipe que perdeu senha, autenticador e códigos não tem como voltar                     | Baixo | Opção `--senha` no `identity:reset-2fa`: envia o link de senha nova junto, autorizado pelo mesmo ADMIN e auditado                 | Sprint 4           |
+| #   | Lacuna                                                                                  | Risco | Proposta                                                                                                                          | Quando                                                                                                                      |
+| --- | --------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| AS1 | Senha não é conferida contra vazamentos                                                 | Médio | Plugin `haveIBeenPwned` do Better Auth (consulta por k-anonimato: só os 5 primeiros caracteres do hash saem do servidor)          | Sprint 4, com a L2                                                                                                          |
+| AS2 | Não há troca de senha com a conta aberta                                                | Baixo | Na `/conta/dados` (L2 do plano): senha atual + nova, derruba as outras sessões                                                    | Sprint 4                                                                                                                    |
+| AS3 | Mudança de senha, desligamento do 2FA e troca da chave Pix não avisam o dono por e-mail | Médio | Eventos novos (`usuario.senha_alterada`, `usuario.2fa_desligado`, `artista.dados_repasse_alterados`) → e-mail pelo `notification` | Sprint 4                                                                                                                    |
+| AS4 | Não há lista dos aparelhos conectados                                                   | Baixo | Em `/conta/seguranca`: sessões abertas (navegador e data) e "sair dos outros aparelhos"                                           | Sprint 4                                                                                                                    |
+| AS5 | Sem rate limit no pedido de URL de upload e na criação de pedido                        | Baixo | `rateLimit` por usuário nas duas actions                                                                                          | **Resolvida** (16/12/2026): `upload` 30/h e `pedido` 10/h por conta; o inventário das actions reprova a que perder o limite |
+| AS6 | Equipe que perdeu senha, autenticador e códigos não tem como voltar                     | Baixo | Opção `--senha` no `identity:reset-2fa`: envia o link de senha nova junto, autorizado pelo mesmo ADMIN e auditado                 | **Resolvida** (16/12/2026)                                                                                                  |
 
 ## Varredura ativa (ZAP)
 

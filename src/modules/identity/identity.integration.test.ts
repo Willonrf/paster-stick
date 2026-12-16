@@ -18,6 +18,7 @@ import {
 import { authActions } from "./infra/auth-actions";
 import { createAuth, type Auth } from "./infra/auth";
 import { purgeExpiredAuthData } from "./infra/retention";
+import { sendAuthorizedPasswordReset } from "./infra/authorized-reset";
 import { resetTwoFactor } from "./infra/two-factor-reset";
 import { sessionUser } from "./infra/session";
 import { sqlUserRolesRepository } from "./infra/user-roles.repository";
@@ -654,5 +655,69 @@ describe("redefinição do 2FA por outro ADMIN", () => {
     await expect(
       reset("operador.2fa@exemplo.com", "chefe.2fa@exemplo.com"),
     ).rejects.toThrow("não tem 2FA");
+  });
+
+  it("--senha: quem perdeu tudo recebe o link de senha nova autorizado pelo ADMIN (AS6)", async () => {
+    const adminId = await staffWithTwoFactor("chefe.senha@exemplo.com", [
+      "CLIENTE",
+      "ADMIN",
+    ]);
+    const targetId = await staffWithTwoFactor("arte.senha@exemplo.com", [
+      "CLIENTE",
+      "ADMIN",
+    ]);
+    const resetLinks = () =>
+      mailer.sent.filter(
+        (m) =>
+          m.to === "arte.senha@exemplo.com" &&
+          m.subject === "Redefinir a senha da Paster Stick",
+      ).length;
+    const reset = () =>
+      db.transaction((manager) =>
+        resetTwoFactor(manager, recordAuditLog, {
+          email: "arte.senha@exemplo.com",
+          adminEmail: "chefe.senha@exemplo.com",
+          reason,
+          passwordLink: true,
+        }),
+      );
+
+    const { user } = await reset();
+    expect(user).toEqual({ id: targetId, email: "arte.senha@exemplo.com" });
+    // Equipe sem 2FA não recebe o link pelo "esqueci a senha"…
+    await auth.api.requestPasswordReset({
+      body: { email: "arte.senha@exemplo.com" },
+    });
+    expect(resetLinks()).toBe(0);
+    // …só com a autorização do ADMIN
+    await sendAuthorizedPasswordReset(auth, user);
+    expect(resetLinks()).toBe(1);
+    // A autorização acaba com o envio
+    await auth.api.requestPasswordReset({
+      body: { email: "arte.senha@exemplo.com" },
+    });
+    expect(resetLinks()).toBe(1);
+
+    // Link vencido: o ADMIN autoriza outro, sem 2FA para tirar
+    await reset();
+    await sendAuthorizedPasswordReset(auth, user);
+    expect(resetLinks()).toBe(2);
+
+    const logs = await db.query(
+      `SELECT action, actor_id, after FROM audit_logs WHERE entity_id = $1 ORDER BY at`,
+      [targetId],
+    );
+    expect(logs).toMatchObject([
+      {
+        action: "identity.segundo_fator_redefinido",
+        actor_id: adminId,
+        after: { passwordLink: true, reason },
+      },
+      {
+        action: "identity.link_de_senha_autorizado",
+        actor_id: adminId,
+        after: { reason },
+      },
+    ]);
   });
 });

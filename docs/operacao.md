@@ -59,7 +59,7 @@ O script só simula sem `--aplicar`, pula o que já está na chave atual (pode r
   2. Com o ambiente de produção (só `DATABASE_URL`), rode `npm run identity:reset-2fa -- <email> --por <seu-email> --motivo "<como a identidade foi conferida>"`. O script recusa: o próprio e-mail, quem autoriza sem ser ADMIN com 2FA, motivo curto e conta sem 2FA.
   3. O 2FA sai, as sessões da conta são encerradas e a ação vai para a auditoria (`identity.segundo_fator_redefinido`, com quem autorizou e o motivo).
   4. A pessoa entra com a senha e o `/adm` exige ativar o 2FA de novo, já no primeiro acesso.
-- **Senha, autenticador e códigos perdidos**: hoje não há ferramenta. Depois do passo acima a conta fica sem 2FA, e equipe sem 2FA não recebe o link de senha (de propósito); não há tela para tirar papéis e o `identity:grant` só acrescenta. Lacuna AS6 em [`seguranca/asvs.md`](seguranca/asvs.md#lacunas).
+- **Senha, autenticador e códigos perdidos** (AS6, 16/12/2026): o mesmo roteiro acima, com `--senha` no fim do comando. Além do `DATABASE_URL`, o script precisa das variáveis do e-mail e do Better Auth de produção (`BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `MAIL_FROM`, `RESEND_API_KEY`). Ele tira o 2FA e manda à pessoa o link de senha nova (vale 30 min), autorizado pelo ADMIN que rodou o comando; equipe sem 2FA continua sem receber o link pelo "esqueci a senha". A auditoria registra `passwordLink: true`. Se o link vencer, repita o comando com `--senha`: com o 2FA já tirado, ele só autoriza um link novo (`identity.link_de_senha_autorizado`).
 - **O único ADMIN perdeu tudo**: não há outro para autorizar. Mantenha **pelo menos dois** ADMIN com 2FA.
 
 ## Retenção de dados pessoais
