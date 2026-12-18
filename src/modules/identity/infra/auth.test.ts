@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isPasswordCompromised } from "better-auth/plugins";
 import { createMemoryMailer } from "@/shared/mail";
 import { authDepsFromEnv, parseSecrets } from "./auth";
 
@@ -19,6 +20,7 @@ describe("authDepsFromEnv", () => {
         mailer,
         trustedOrigins: [],
         rateLimit: true,
+        passwordBreachCheck: isPasswordCompromised,
       },
     );
     expect(
@@ -31,6 +33,21 @@ describe("authDepsFromEnv", () => {
         AUTH_RATE_LIMIT: "off",
       }).rateLimit,
     ).toBe(false);
+  });
+
+  it("confere senha vazada só em produção, a menos que PASSWORD_BREACH_CHECK=off", () => {
+    const check = (extra: {
+      NODE_ENV: "production" | "test" | "development";
+      PASSWORD_BREACH_CHECK?: string;
+    }) => authDepsFromEnv(mailer, { ...env, ...extra }).passwordBreachCheck;
+    expect(check({ NODE_ENV: "production" })).toBe(isPasswordCompromised);
+    expect(check({ NODE_ENV: "test" })).toBeUndefined();
+    expect(
+      check({ NODE_ENV: "production", PASSWORD_BREACH_CHECK: "off" }),
+    ).toBeUndefined();
+    expect(
+      check({ NODE_ENV: "development", PASSWORD_BREACH_CHECK: "on" }),
+    ).toBe(isPasswordCompromised);
   });
 
   it("lê as origens extras confiáveis", () => {

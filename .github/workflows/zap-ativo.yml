@@ -53,6 +53,7 @@ jobs:
       DATA_ENCRYPTION_KEY: Y2ktc2VtLXZhbG9yLWZvcmEtZGVzdGUtam9iLTAwMDE=
       BETTER_AUTH_URL: http://localhost:3000
       AUTH_RATE_LIMIT: "off"
+      PASSWORD_BREACH_CHECK: "off"
       MAIL_TRANSPORT: console
       SHIPPING_QUOTER: tabela
       PAYMENT_GATEWAY: simulado

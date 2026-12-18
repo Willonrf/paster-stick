@@ -13,6 +13,7 @@ import { authorize } from "./domain/access";
 import type { CurrentUser } from "./domain/roles";
 import { sqlAccountRepository } from "./infra/account.repository";
 import { authActions } from "./infra/auth-actions";
+import { sqlDevices } from "./infra/devices";
 import { getAuth } from "./infra/instance";
 import { sessionUser } from "./infra/session";
 import { purgeExpiredAuthData as purgeAuth } from "./infra/retention";
@@ -43,6 +44,7 @@ export {
 } from "./events";
 export { ANONYMIZED_NAME, AccountError } from "./domain/account";
 export type { ActionResult } from "./infra/auth-actions";
+export type { Device } from "./infra/devices";
 
 /** Usuário da sessão atual (cookie em `headers`), ou null. */
 export const getCurrentUser = (headers: Headers) =>
@@ -68,6 +70,50 @@ export const authRouteHandlers = {
 
 /** Ações de autenticação para Server Actions (cadastro, login, 2FA, saída). */
 export const auth = () => authActions(getAuth());
+
+// ---------- Aparelhos conectados (/conta/seguranca, AS4) ----------
+
+/** Dono e sessão desta requisição; null sem login. */
+async function currentSession(headers: Headers) {
+  const session = await getAuth().api.getSession({ headers });
+  return session
+    ? { userId: session.user.id, sessionId: session.session.id }
+    : null;
+}
+
+/** Acessos abertos da própria conta, o atual primeiro; null sem login. */
+export async function listMyDevices(headers: Headers) {
+  const current = await currentSession(headers);
+  if (!current) return null;
+  return sqlDevices.list(
+    (await getDataSource()).manager,
+    current.userId,
+    current.sessionId,
+  );
+}
+
+/** Encerra outro acesso da própria conta; false se não é dela ou já saiu. */
+export async function signOutMyDevice(headers: Headers, sessionId: string) {
+  const current = await currentSession(headers);
+  if (!current) return false;
+  return sqlDevices.signOut(
+    (await getDataSource()).manager,
+    current.userId,
+    current.sessionId,
+    sessionId,
+  );
+}
+
+/** "Sair dos outros aparelhos": devolve quantos acessos foram encerrados. */
+export async function signOutMyOtherDevices(headers: Headers) {
+  const current = await currentSession(headers);
+  if (!current) return 0;
+  return sqlDevices.signOutOthers(
+    (await getDataSource()).manager,
+    current.userId,
+    current.sessionId,
+  );
+}
 
 const assignRolesUseCase = makeAssignRoles({
   repository: sqlUserRolesRepository,

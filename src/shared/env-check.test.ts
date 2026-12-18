@@ -121,6 +121,7 @@ describe("checkEnvironment", () => {
         ...web,
         PAYMENT_GATEWAY: "simulado",
         AUTH_RATE_LIMIT: "off",
+        PASSWORD_BREACH_CHECK: "off",
         MP_ACCESS_TOKEN: "TEST-1",
         MELHOR_ENVIO_URL: "https://sandbox.melhorenvio.com.br",
       },
@@ -129,6 +130,7 @@ describe("checkEnvironment", () => {
     expect(errors).toEqual([
       expect.stringContaining("PAYMENT_GATEWAY=simulado"),
       expect.stringContaining("AUTH_RATE_LIMIT=off"),
+      expect.stringContaining("PASSWORD_BREACH_CHECK=off"),
       expect.stringContaining("MP_ACCESS_TOKEN: credencial de teste"),
       expect.stringContaining("MELHOR_ENVIO_URL"),
     ]);

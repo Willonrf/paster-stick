@@ -1,4 +1,4 @@
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError } from "better-auth/api";
 import type { Pool } from "pg";
 import { lockSecondsAfter, lockedMessage } from "../domain/login-lockout";
 
@@ -11,14 +11,22 @@ function emailOf(body: unknown): string | null {
     : null;
 }
 
+/** O que os hooks do Better Auth recebem e estes usam. */
+export interface AuthHookContext {
+  path?: string;
+  body?: unknown;
+  context: { returned?: unknown };
+}
+
 /**
- * Hooks do Better Auth: antes do login por senha, recusa a conta bloqueada
- * (sem nem conferir a senha); depois, conta a falha ou zera o contador.
- * Tabela `login_failures` (uma linha por e-mail), por SQL no pool do auth.
+ * Para os hooks do Better Auth (montados em `auth.ts`): antes do login por
+ * senha, recusa a conta bloqueada (sem nem conferir a senha); depois, conta a
+ * falha ou zera o contador. Tabela `login_failures` (uma linha por e-mail),
+ * por SQL no pool do auth.
  */
-export function loginLockoutHooks(pool: Pool, now = () => new Date()) {
+export function loginLockout(pool: Pool, now = () => new Date()) {
   return {
-    before: createAuthMiddleware(async (ctx) => {
+    async before(ctx: AuthHookContext) {
       if (ctx.path !== SIGN_IN) return;
       const email = emailOf(ctx.body);
       if (!email) return;
@@ -33,8 +41,8 @@ export function loginLockoutHooks(pool: Pool, now = () => new Date()) {
           message: lockedMessage(lockedUntil, now()),
         });
       }
-    }),
-    after: createAuthMiddleware(async (ctx) => {
+    },
+    async after(ctx: AuthHookContext) {
       if (ctx.path !== SIGN_IN) return;
       const email = emailOf(ctx.body);
       if (!email) return;
@@ -70,6 +78,6 @@ export function loginLockoutHooks(pool: Pool, now = () => new Date()) {
           [email, new Date(now().getTime() + seconds * 1000)],
         );
       }
-    }),
+    },
   };
 }
