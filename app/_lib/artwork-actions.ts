@@ -11,6 +11,7 @@ import {
 } from "@/modules/curation";
 import { getCurrentUser, type CurrentUser } from "@/modules/identity";
 import { framingSchema } from "./framing-schema";
+import { tooManyAttempts } from "./rate-limit";
 
 type Failure = { error: string };
 
@@ -47,6 +48,8 @@ export async function requestArtworkUploadAction(
   const parsed = uploadInput.safeParse(input);
   if (!parsed.success) return { error: "Escolha o arquivo da arte." };
   return artistAction(async (user) => {
+    const limited = await tooManyAttempts("upload", user.id);
+    if (limited) return { error: limited };
     const target = await requestArtworkUpload(user, parsed.data);
     return { key: target.key, url: target.url, headers: target.headers };
   });

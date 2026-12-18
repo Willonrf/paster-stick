@@ -16,6 +16,7 @@ import { authActions } from "./infra/auth-actions";
 import { getAuth } from "./infra/instance";
 import { sessionUser } from "./infra/session";
 import { purgeExpiredAuthData as purgeAuth } from "./infra/retention";
+import { sendAuthorizedPasswordReset } from "./infra/authorized-reset";
 import { resetTwoFactor } from "./infra/two-factor-reset";
 import { sqlUserRolesRepository } from "./infra/user-roles.repository";
 
@@ -98,17 +99,24 @@ export async function grantRolesByEmail(email: string, add: Role[]) {
 
 /**
  * Tira o 2FA de quem perdeu o autenticador e os códigos (npm run
- * identity:reset-2fa), autorizado por outro ADMIN com 2FA e auditado.
+ * identity:reset-2fa), autorizado por outro ADMIN com 2FA e auditado. Com
+ * `passwordLink` (perdeu também a senha, AS6), manda o link de senha nova
+ * depois de gravar a redefinição.
  */
 export async function resetTwoFactorByEmail(input: {
   email: string;
   adminEmail: string;
   reason: string;
+  passwordLink?: boolean;
 }) {
   const dataSource = await getDataSource();
-  return dataSource.transaction((manager) =>
+  const result = await dataSource.transaction((manager) =>
     resetTwoFactor(manager, (m, entry) => recordAuditLog(m, entry), input),
   );
+  if (input.passwordLink) {
+    await sendAuthorizedPasswordReset(getAuth(), result.user);
+  }
+  return { sessionsRevoked: result.sessionsRevoked };
 }
 
 // ---------- LGPD (/conta/privacidade) ----------

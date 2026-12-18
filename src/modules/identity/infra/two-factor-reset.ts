@@ -7,6 +7,7 @@ export class TwoFactorResetError extends Error {
 
 interface Row {
   id: string;
+  email: string;
   roles: string[];
   two_factor_enabled: boolean | null;
 }
@@ -14,7 +15,7 @@ interface Row {
 const byEmail = async (manager: EntityManager, email: string) =>
   (
     (await manager.query(
-      `SELECT id, roles, two_factor_enabled FROM users WHERE lower(email) = lower($1)`,
+      `SELECT id, email, roles, two_factor_enabled FROM users WHERE lower(email) = lower($1)`,
       [email.trim()],
     )) as Row[]
   )[0];
@@ -23,12 +24,19 @@ const byEmail = async (manager: EntityManager, email: string) =>
  * Recuperação de quem perdeu o autenticador e os códigos de recuperação
  * (npm run identity:reset-2fa). Só outro ADMIN com 2FA pode pedir: tira o 2FA,
  * encerra as sessões e grava na auditoria quem fez. Na entrada seguinte, a
- * pessoa da equipe ativa o 2FA de novo (o /adm exige).
+ * pessoa da equipe ativa o 2FA de novo (o /adm exige). Com `passwordLink`
+ * (AS6: perdeu também a senha), a auditoria registra que o link de senha
+ * nova vai junto; quem chama envia depois da transação.
  */
 export async function resetTwoFactor(
   manager: EntityManager,
   recordAuditLog: RecordAuditLog,
-  input: { email: string; adminEmail: string; reason: string },
+  input: {
+    email: string;
+    adminEmail: string;
+    reason: string;
+    passwordLink?: boolean;
+  },
 ) {
   const reason = input.reason.trim();
   if (reason.length < 10) {
@@ -52,7 +60,18 @@ export async function resetTwoFactor(
     );
   }
   if (!target.two_factor_enabled) {
-    throw new TwoFactorResetError("Este usuário não tem 2FA ativo.");
+    if (!input.passwordLink) {
+      throw new TwoFactorResetError("Este usuário não tem 2FA ativo.");
+    }
+    // 2FA já tirado (o link anterior venceu): só autoriza um link novo
+    await recordAuditLog(manager, {
+      actorId: admin.id,
+      action: "identity.link_de_senha_autorizado",
+      entityType: "user",
+      entityId: target.id,
+      after: { reason },
+    });
+    return { sessionsRevoked: 0, user: { id: target.id, email: target.email } };
   }
   await manager.query(`DELETE FROM two_factors WHERE user_id = $1`, [
     target.id,
@@ -73,7 +92,15 @@ export async function resetTwoFactor(
     entityType: "user",
     entityId: target.id,
     before: { twoFactorEnabled: true },
-    after: { twoFactorEnabled: false, sessionsRevoked: sessions, reason },
+    after: {
+      twoFactorEnabled: false,
+      sessionsRevoked: sessions,
+      passwordLink: input.passwordLink === true,
+      reason,
+    },
   });
-  return { sessionsRevoked: sessions };
+  return {
+    sessionsRevoked: sessions,
+    user: { id: target.id, email: target.email },
+  };
 }
