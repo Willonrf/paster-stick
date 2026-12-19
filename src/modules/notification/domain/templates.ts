@@ -326,3 +326,108 @@ export function artworkSubmittedEmail(input: {
     text: [title, ...paragraphs, input.reviewUrl].join("\n\n"),
   };
 }
+
+/** "joana@exemplo.com" → "j***@exemplo.com": o aviso não entrega o e-mail novo inteiro. */
+export function maskEmail(email: string) {
+  const at = email.lastIndexOf("@");
+  if (at < 1) return "***";
+  return `${email[0]}***${email.slice(at)}`;
+}
+
+const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] || "olá";
+
+/** Aviso de mudança na conta (AS3): o que mudou e o que fazer se não foi você. */
+function accountAlert({
+  name,
+  subject,
+  title,
+  what,
+  ifNotYou,
+}: {
+  name: string;
+  subject: string;
+  title: string;
+  what: string;
+  ifNotYou: string;
+}): EmailContent {
+  const paragraphs = [
+    `Olá, ${firstNameOf(name)}.`,
+    what,
+    "Se foi você, não precisa fazer nada.",
+    `Se não foi você: ${ifNotYou}`,
+  ];
+  return {
+    subject,
+    html: layout(title, paragraphs),
+    text: [title, ...paragraphs].join("\n\n"),
+  };
+}
+
+export function passwordChangedEmail({
+  name,
+  siteUrl,
+}: {
+  name: string;
+  siteUrl: string;
+}): EmailContent {
+  return accountAlert({
+    name,
+    subject: "A senha da sua conta na Paster Stick foi trocada",
+    title: "Sua senha foi trocada",
+    what: "A senha da sua conta na Paster Stick acabou de ser trocada.",
+    ifNotYou: `crie uma senha nova agora em ${siteUrl}/esqueci-a-senha. Ela desconecta todos os aparelhos.`,
+  });
+}
+
+export function emailChangedEmail({
+  name,
+  newEmail,
+  siteUrl,
+}: {
+  name: string;
+  newEmail: string;
+  siteUrl: string;
+}): EmailContent {
+  return accountAlert({
+    name,
+    subject: "O e-mail da sua conta na Paster Stick foi trocado",
+    title: "O e-mail da sua conta mudou",
+    what: `A sua conta na Paster Stick passou a usar o e-mail ${maskEmail(newEmail)}. Este endereço não recebe mais os avisos da conta.`,
+    ifNotYou: `fale com a gente pela central de ajuda (${siteUrl}/ajuda) respondendo com este e-mail, para recuperarmos a conta.`,
+  });
+}
+
+export function twoFactorDisabledEmail({
+  name,
+  siteUrl,
+}: {
+  name: string;
+  siteUrl: string;
+}): EmailContent {
+  return accountAlert({
+    name,
+    subject: "A verificação em duas etapas foi desligada na sua conta",
+    title: "Verificação em duas etapas desligada",
+    what: `A verificação em duas etapas da sua conta na Paster Stick foi desligada (pela equipe, quando você perde o autenticador, ou com a sua senha). Ative de novo em ${siteUrl}/conta/seguranca.`,
+    ifNotYou: `crie uma senha nova em ${siteUrl}/esqueci-a-senha e fale com a gente pela central de ajuda (${siteUrl}/ajuda).`,
+  });
+}
+
+export function payoutDetailsChangedEmail({
+  name,
+  pixKey,
+  siteUrl,
+}: {
+  name: string;
+  /** Mascarada. */
+  pixKey: string;
+  siteUrl: string;
+}): EmailContent {
+  return accountAlert({
+    name,
+    subject: "Os seus dados de repasse na Paster Stick foram alterados",
+    title: "Dados de repasse alterados",
+    what: `Os dados de repasse da sua conta de artista foram alterados. Os próximos repasses vão para a chave Pix ${pixKey}.`,
+    ifNotYou: `troque a senha em ${siteUrl}/esqueci-a-senha e fale com a gente pela central de ajuda (${siteUrl}/ajuda) antes do próximo repasse.`,
+  });
+}

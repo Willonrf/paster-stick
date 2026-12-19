@@ -3,6 +3,7 @@ import type { CurrentUser } from "@/modules/identity";
 import { fieldCipherFromEnv } from "@/shared/crypto";
 import { reencryptColumn } from "@/shared/crypto-rotation";
 import { getDataSource } from "@/shared/db/data-source";
+import { outboxEventBus } from "@/shared/events";
 import {
   context as secretContext,
   makeCreator,
@@ -28,6 +29,10 @@ export type {
   PublicArtist,
   PublicProfileInput,
 } from "./domain/profile";
+export {
+  ARTISTA_DADOS_REPASSE_ALTERADOS,
+  type ArtistaDadosRepasseAlteradosV1,
+} from "./events";
 export type {
   AdminArtistView,
   MyArtistProfile,
@@ -39,6 +44,7 @@ const creator = makeCreator({
   // Lida só ao cifrar: páginas sem dados sensíveis não dependem da chave
   cipher: () => fieldCipherFromEnv(),
   recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  events: outboxEventBus,
   read: async () => (await getDataSource()).manager,
   write: async (run) => (await getDataSource()).transaction(run),
 });

@@ -82,7 +82,7 @@ export async function resetTwoFactor(
   );
   // Vence as sessões em vez de apagar: são registro de acesso (Marco Civil)
   const [, sessions] = (await manager.query(
-    `UPDATE sessions SET expires_at = now(), updated_at = now()
+    `UPDATE sessions SET expires_at = now() - interval '1 minute', updated_at = now()
       WHERE user_id = $1 AND expires_at > now()`,
     [target.id],
   )) as [unknown, number];

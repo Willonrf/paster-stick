@@ -5,8 +5,13 @@ import {
   requireRecentLogin,
   type CurrentUser,
 } from "@/modules/identity";
+import type { EventBus } from "@/shared/events";
 import { slugify, uniqueSlug } from "@/shared/slug";
 import { CreatorError } from "../domain/errors";
+import {
+  ARTISTA_DADOS_REPASSE_ALTERADOS,
+  type ArtistaDadosRepasseAlteradosV1,
+} from "../events";
 import {
   maskDocument,
   maskPixKey,
@@ -63,6 +68,7 @@ export function makeCreator(deps: {
   repository: ArtistRepository;
   cipher: () => FieldCipher;
   recordAuditLog: RecordAuditLog;
+  events: EventBus;
   read: () => Promise<EntityManager>;
   write: <T>(run: (manager: EntityManager) => Promise<T>) => Promise<T>;
   now?: () => Date;
@@ -172,6 +178,23 @@ export function makeCreator(deps: {
             },
             after,
           });
+          // Aviso ao artista (AS3): o destino do dinheiro mudou
+          const payload: ArtistaDadosRepasseAlteradosV1 = {
+            artistId: id,
+            userId: actor.id,
+            name: actor.name,
+            email: actor.email,
+            pixKeyType: pixKey.type,
+            pixKey: after.pixKey,
+          };
+          await deps.events.publish(manager, [
+            {
+              type: ARTISTA_DADOS_REPASSE_ALTERADOS,
+              version: 1,
+              aggregateId: id,
+              payload,
+            },
+          ]);
           return view({ ...existing, ...payout });
         }
 

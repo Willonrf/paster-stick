@@ -5,6 +5,8 @@ import {
   databaseUrlOf,
   openTestDatabase,
 } from "../../../tests/support/database";
+import { notificationHandlers } from "@/modules/notification";
+import { dispatchBatch, OutboxEventSchema } from "@/shared/events";
 import { createMemoryMailer } from "@/shared/mail";
 import { requestEmailChange } from ".";
 import { ReauthenticationRequiredError } from "./domain/access";
@@ -311,5 +313,125 @@ describe("meus dados (L2)", () => {
         "KAI@exemplo.com",
       ),
     ).toEqual({ ok: false, error: "Este já é o e-mail da conta." });
+  });
+});
+
+describe("avisos de mudança na conta (AS3)", () => {
+  const eventsOf = async (type: string, userId: string) =>
+    (
+      await db.manager.find(OutboxEventSchema, {
+        where: { type, aggregateId: userId },
+      })
+    ).map((e) => ({ version: e.version, payload: e.payload }));
+
+  it("senha, e-mail e 2FA publicam o aviso na mesma transação; o e-mail vai a quem precisa saber", async () => {
+    await signUp("lara@exemplo.com");
+    const jar = await signIn("lara@exemplo.com", CHROME_WINDOWS);
+    const userId = (await sessionOf(jar))!.userId;
+    const actions = authActions(auth);
+
+    // Nome não é mudança sensível: nenhum aviso
+    await actions.updateName(jar.headers(), "Lara Adesivos");
+    expect(await eventsOf("usuario.email_alterado", userId)).toEqual([]);
+
+    await actions.changePassword(jar.headers(), {
+      currentPassword: password,
+      newPassword: "outra-senha-forte-456",
+    });
+    expect(await eventsOf("usuario.senha_alterada", userId)).toEqual([
+      {
+        version: 1,
+        payload: { userId, name: "Lara Adesivos", email: "lara@exemplo.com" },
+      },
+    ]);
+
+    mailer.sent.length = 0;
+    await actions.changeEmail(jar.headers(), "lara.nova@exemplo.com");
+    const url = mailer.sent[0].text.match(/https?:\/\/\S+verify-email\S+/)![0];
+    await auth.handler(new Request(url, { headers: jar.headers() }));
+    expect(await eventsOf("usuario.email_alterado", userId)).toEqual([
+      {
+        version: 1,
+        payload: {
+          userId,
+          name: "Lara Adesivos",
+          oldEmail: "lara@exemplo.com",
+          newEmail: "lara.nova@exemplo.com",
+        },
+      },
+    ]);
+
+    await db.query("UPDATE users SET two_factor_enabled = true WHERE id = $1", [
+      userId,
+    ]);
+    await db.query(
+      "UPDATE users SET two_factor_enabled = false WHERE id = $1",
+      [userId],
+    );
+    expect(await eventsOf("usuario.2fa_desligado", userId)).toEqual([
+      {
+        version: 1,
+        payload: {
+          userId,
+          name: "Lara Adesivos",
+          email: "lara.nova@exemplo.com",
+        },
+      },
+    ]);
+
+    // O worker manda cada aviso uma vez, mesmo com reentrega
+    mailer.sent.length = 0;
+    const handlers = notificationHandlers({
+      mailer,
+      siteUrl: "https://loja.exemplo",
+    });
+    await dispatchBatch({ dataSource: db, handlers });
+    await db.query(
+      "UPDATE outbox_events SET processed_at = NULL WHERE aggregate_id = $1",
+      [userId],
+    );
+    await db.query("DELETE FROM processed_events");
+    await dispatchBatch({ dataSource: db, handlers });
+    const alerts = mailer.sent
+      // Só os desta conta (os outros testes também trocaram senhas)
+      .filter(
+        (m) => m.to.startsWith("lara") && !m.subject.startsWith("Boas-vindas"),
+      )
+      .map((m) => [m.to, m.subject]);
+    expect(alerts.sort()).toEqual(
+      [
+        [
+          "lara.nova@exemplo.com",
+          "A verificação em duas etapas foi desligada na sua conta",
+        ],
+        [
+          "lara@exemplo.com",
+          "A senha da sua conta na Paster Stick foi trocada",
+        ],
+        // A troca de e-mail avisa o endereço antigo
+        [
+          "lara@exemplo.com",
+          "O e-mail da sua conta na Paster Stick foi trocado",
+        ],
+      ].sort(),
+    );
+  });
+
+  it("a anonimização (LGPD) não avisa ninguém", async () => {
+    await signUp("mel@exemplo.com");
+    const [{ id }] = await db.query(
+      "SELECT id FROM users WHERE email = 'mel@exemplo.com'",
+    );
+    await db.query("UPDATE users SET two_factor_enabled = true WHERE id = $1", [
+      id,
+    ]);
+    await db.query(
+      `UPDATE users SET email = 'excluida-' || id || '@anonimo.invalid',
+              two_factor_enabled = false, anonymized_at = now()
+        WHERE id = $1`,
+      [id],
+    );
+    expect(await eventsOf("usuario.email_alterado", id)).toEqual([]);
+    expect(await eventsOf("usuario.2fa_desligado", id)).toEqual([]);
   });
 });

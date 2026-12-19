@@ -142,6 +142,25 @@ describe("cadastro do artista", () => {
     );
     expect(log.before).toMatchObject({ pixKey: "a•••@exemplo.com" });
     expect(log.after).toMatchObject({ pixKey: "(11) •••••-5678" });
+
+    // Aviso ao artista (AS3): só a troca publica, e só com a chave mascarada
+    const events = await db.query(
+      `SELECT version, payload FROM outbox_events WHERE type = 'artista.dados_repasse_alterados' AND aggregate_id = $1`,
+      [first.id],
+    );
+    expect(events).toEqual([
+      {
+        version: 1,
+        payload: {
+          artistId: first.id,
+          userId: user.id,
+          name: "Artista",
+          email: "artista@exemplo.com",
+          pixKeyType: "TELEFONE",
+          pixKey: "(11) •••••-5678",
+        },
+      },
+    ]);
   });
 
   it("só envia artes com cadastro feito, termo atual e perfil ativo", async () => {

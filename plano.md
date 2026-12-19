@@ -205,7 +205,7 @@ Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade
 
 ### L2. Conta completa (sprint 4)
 
-**Entregue (19/12/2026)**, menos o aviso no e-mail antigo, que sai com os eventos da AS3.
+**Entregue (19/12/2026)**; o aviso no e-mail antigo saiu com os eventos da AS3.
 
 - `/conta/dados`: nome; troca de e-mail com confirmação no endereço novo e aviso no antigo (exige login recente).
 - `/conta/enderecos`: até 5 endereços salvos, um padrão, autopreenchidos no checkout (o snapshot do pedido continua). O endereço salvo é dado pessoal: entra na exportação LGPD e sai na anonimização.

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   confirmEmailChangeEmail,
+  emailChangedEmail,
   magicLinkEmail,
+  maskEmail,
+  passwordChangedEmail,
+  payoutDetailsChangedEmail,
+  twoFactorDisabledEmail,
   resetPasswordEmail,
   verifyEmailEmail,
   orderShippedEmail,
@@ -201,4 +206,49 @@ describe("e-mails da curadoria", () => {
       }).text,
     ).toContain("Lia mandou a versão 2");
   });
+});
+
+describe("avisos de mudança na conta (AS3)", () => {
+  const siteUrl = "https://pasterstick.com.br";
+
+  it("mascara o e-mail novo", () => {
+    expect(maskEmail("joana@exemplo.com")).toBe("j***@exemplo.com");
+    expect(maskEmail("sem-arroba")).toBe("***");
+  });
+
+  it.each([
+    [
+      passwordChangedEmail({ name: "Ana Clara", siteUrl }),
+      "A senha da sua conta na Paster Stick foi trocada",
+      `${siteUrl}/esqueci-a-senha`,
+    ],
+    [
+      emailChangedEmail({ name: "Ana", newEmail: "nova@exemplo.com", siteUrl }),
+      "O e-mail da sua conta na Paster Stick foi trocado",
+      "n***@exemplo.com",
+    ],
+    [
+      twoFactorDisabledEmail({ name: "Ana", siteUrl }),
+      "A verificação em duas etapas foi desligada na sua conta",
+      `${siteUrl}/conta/seguranca`,
+    ],
+    [
+      payoutDetailsChangedEmail({
+        name: "Ana",
+        pixKey: "***.456.789-**",
+        siteUrl,
+      }),
+      "Os seus dados de repasse na Paster Stick foram alterados",
+      "***.456.789-**",
+    ],
+  ])(
+    "%#: assunto, o que mudou e o que fazer se não foi você",
+    (email, subject, detail) => {
+      expect(email.subject).toBe(subject);
+      expect(email.text).toContain("Olá, Ana.");
+      expect(email.text).toContain(detail);
+      expect(email.text).toContain("Se não foi você:");
+      expect(email.html).not.toContain("nova@exemplo.com");
+    },
+  );
 });
