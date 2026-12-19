@@ -37,10 +37,16 @@ export {
 export { ROLES, isStaff, type CurrentUser, type Role } from "./domain/roles";
 export { InvalidRolesError } from "./application/assign-roles";
 export {
+  USUARIO_2FA_DESLIGADO,
   USUARIO_ANONIMIZADO,
   USUARIO_CADASTRADO,
+  USUARIO_EMAIL_ALTERADO,
+  USUARIO_SENHA_ALTERADA,
+  type Usuario2faDesligadoV1,
   type UsuarioAnonimizadoV1,
   type UsuarioCadastradoV1,
+  type UsuarioEmailAlteradoV1,
+  type UsuarioSenhaAlteradaV1,
 } from "./events";
 export { ANONYMIZED_NAME, AccountError } from "./domain/account";
 export type { ActionResult } from "./infra/auth-actions";

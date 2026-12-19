@@ -45,6 +45,12 @@ export const sqlDevices = {
     }));
   },
 
+  /*
+   * Vencer, não apagar: a sessão é registro de acesso (Marco Civil). Vence um
+   * minuto antes do relógio do banco: o Better Auth compara com o relógio do
+   * servidor do site, que pode estar um pouco atrás.
+   */
+
   /** Encerra um acesso da própria conta (não o atual: para ele, "Sair"). */
   async signOut(
     manager: EntityManager,
@@ -53,7 +59,7 @@ export const sqlDevices = {
     sessionId: string,
   ): Promise<boolean> {
     const [, affected]: [unknown, number] = await manager.query(
-      `UPDATE sessions SET expires_at = now(), updated_at = now()
+      `UPDATE sessions SET expires_at = now() - interval '1 minute', updated_at = now()
         WHERE id = $1 AND user_id = $2 AND id <> $3 AND expires_at > now()`,
       [sessionId, userId, currentId],
     );
@@ -67,7 +73,7 @@ export const sqlDevices = {
     currentId: string,
   ): Promise<number> {
     const [, affected]: [unknown, number] = await manager.query(
-      `UPDATE sessions SET expires_at = now(), updated_at = now()
+      `UPDATE sessions SET expires_at = now() - interval '1 minute', updated_at = now()
         WHERE user_id = $1 AND id <> $2 AND expires_at > now()`,
       [userId, currentId],
     );

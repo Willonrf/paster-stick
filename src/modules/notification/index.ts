@@ -11,6 +11,7 @@ import {
   makeArtworkStatusEmailHandler,
   makeArtworkSubmittedEmailHandler,
 } from "./application/artwork-emails.handler";
+import { makeAccountAlertHandlers } from "./application/account-alerts.handler";
 import { makeWelcomeEmailHandler } from "./application/welcome-email.handler";
 import { typeormNotificationLog } from "./infra/notification-log";
 
@@ -46,5 +47,6 @@ export function notificationHandlers({
     makePaymentRejectedEmailHandler(deps) as EventHandler,
     makeArtworkStatusEmailHandler(deps) as EventHandler,
     makeArtworkSubmittedEmailHandler(deps) as EventHandler,
+    ...makeAccountAlertHandlers(deps),
   ];
 }
