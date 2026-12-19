@@ -6,6 +6,8 @@ import {
   maskEmail,
   passwordChangedEmail,
   payoutDetailsChangedEmail,
+  ticketAnsweredEmail,
+  ticketOpenedEmail,
   twoFactorDisabledEmail,
   resetPasswordEmail,
   verifyEmailEmail,
@@ -251,4 +253,36 @@ describe("avisos de mudança na conta (AS3)", () => {
       expect(email.html).not.toContain("nova@exemplo.com");
     },
   );
+});
+
+describe("e-mails do atendimento (L1)", () => {
+  it("protocolo recebido: com conta, o link do chamado; sem conta, o aviso", () => {
+    const withAccount = ticketOpenedEmail({
+      protocol: "#A1001",
+      subject: "Troca ou defeito",
+      ticketUrl: "https://loja.exemplo/conta/atendimento/A1001",
+    });
+    expect(withAccount.subject).toBe("Chamado #A1001 recebido | Paster Stick");
+    expect(withAccount.text).toContain("Assunto: Troca ou defeito.");
+    expect(withAccount.text).toContain("/conta/atendimento/A1001");
+    const visitor = ticketOpenedEmail({
+      protocol: "#A1002",
+      subject: "Dúvida",
+      ticketUrl: null,
+    });
+    expect(visitor.text).toContain("Se você não abriu este chamado");
+  });
+
+  it("resposta: parágrafos da equipe escapados e como continuar", () => {
+    const email = ticketAnsweredEmail({
+      name: "Lia Adesivos",
+      protocol: "#A1001",
+      message: "Vamos reimprimir.\n\n<b>Obrigado</b>!",
+      ticketUrl: "https://loja.exemplo/conta/atendimento/A1001",
+    });
+    expect(email.subject).toBe("Resposta ao chamado #A1001 | Paster Stick");
+    expect(email.text).toContain("Olá, Lia.");
+    expect(email.html).toContain("&lt;b&gt;Obrigado&lt;/b&gt;");
+    expect(email.text).toContain("responda em https://loja.exemplo");
+  });
 });

@@ -82,7 +82,8 @@ export default async function HelpPage() {
         ))}
         <p>
           Mais detalhes em{" "}
-          <Link href="/politicas/trocas">Trocas e devoluções</Link>.
+          <Link href="/politicas/trocas">Trocas e devoluções</Link>. Não achou a
+          resposta? <Link href="/ajuda/contato">Fale com a gente</Link>.
         </p>
       </section>
     </article>

@@ -83,6 +83,18 @@ Equipe → `/adm` (pedidos, cancelamento e reembolso, catálogo, curadoria, arti
 | I      | Equipe ver CPF e chave Pix sem necessidade                          | Tela, auditoria e exportação só com o valor mascarado; chave Pix completa só para ADMIN, com login recente, na hora de pagar                                                                                                                   | —                                                                               |
 | E      | ADMIN que perdeu o 2FA ser recuperado por engenharia social         | `npm run identity:reset-2fa` exige **outro** ADMIN com 2FA, motivo escrito e vai para a auditoria ([`operacao.md`](../operacao.md#recuperação-de-acesso-da-equipe))                                                                            | Conferir a identidade fora do sistema (videochamada) é procedimento, não código |
 
+## 5. Central de atendimento
+
+Qualquer pessoa, com ou sem conta → `/ajuda/contato` → chamado com protocolo; equipe → `/adm/atendimento` (desde 19/12/2026, [`atendimento.md`](../regras/atendimento.md)).
+
+| STRIDE | Ameaça                                                                     | Mitigação existente                                                                                                                                           | Lacuna                              |
+| ------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| S, D   | Usar o formulário para mandar e-mail a terceiros (spam pelo nosso domínio) | O e-mail do protocolo não leva o texto nem o nome digitados, só protocolo e assunto; rate limit `atendimento` por IP e por e-mail de destino; campo-armadilha | Captcha só se o spam aparecer (L-c) |
+| D      | Robô enchendo a fila da equipe                                             | Campo-armadilha (descarta sem avisar), rate limit por IP e por conta                                                                                          | Idem                                |
+| I      | Ler o chamado de outra pessoa (IDOR) ou as notas internas                  | Chamado de outra conta é 404 (teste E2E e de integração); a tela e a exportação do cliente não trazem as notas                                                | —                                   |
+| T      | Ligar o chamado ao pedido de outra pessoa                                  | O pedido é procurado só entre os da própria conta; sem conta, não há pedido                                                                                   | —                                   |
+| R      | "Não respondi porque não chegou"                                           | Prazo de 5 dias visível na fila e no painel; respostas e encerramentos em `audit_logs` (sem o texto)                                                          | —                                   |
+
 ## Correções feitas com este modelo (16/12/2026)
 
 - Login recente para **trocar os dados de repasse** (artista), **mudar a comissão** (ADMIN) e **excluir a conta** (cliente): eram ações sensíveis sem a exigência.

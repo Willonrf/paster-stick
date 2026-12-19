@@ -22,7 +22,7 @@ export function ActionForm<S extends ActionState>({
   action: Action<S>;
   submitLabel: string;
   children: ReactNode;
-  variant?: "cta" | "outline";
+  variant?: "cta" | "primary" | "outline";
 }) {
   const [state, formAction, pending] = useActionState<S, FormData>(
     action,

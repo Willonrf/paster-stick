@@ -17,6 +17,7 @@ export async function StoreFooter() {
       <nav aria-label="Institucional" className="footer-links">
         <Link href="/manifesto">Manifesto</Link>
         <Link href="/ajuda">Ajuda e perguntas frequentes</Link>
+        <Link href="/ajuda/contato">Fale com a gente</Link>
         <Link href="/politicas/termos">Termos de uso</Link>
         <Link href="/politicas/trocas">Trocas e devoluções</Link>
         <Link href="/politicas/privacidade">Privacidade</Link>

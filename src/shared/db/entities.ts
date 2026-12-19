@@ -11,6 +11,7 @@ import { payoutSchemas } from "@/modules/payout";
 import { pricingSchemas } from "@/modules/pricing";
 import { productionSchemas } from "@/modules/production";
 import { shippingSchemas } from "@/modules/shipping";
+import { supportSchemas } from "@/modules/support";
 import {
   OutboxEventSchema,
   ProcessedEventSchema,
@@ -38,4 +39,5 @@ export const entities = (): EntitySchema<any>[] => [
   ...creatorSchemas,
   ...curationSchemas,
   ...payoutSchemas,
+  ...supportSchemas,
 ];

@@ -431,3 +431,57 @@ export function payoutDetailsChangedEmail({
     ifNotYou: `troque a senha em ${siteUrl}/esqueci-a-senha e fale com a gente pela central de ajuda (${siteUrl}/ajuda) antes do próximo repasse.`,
   });
 }
+
+/** Central de atendimento (L1): protocolo recebido. Sem o texto digitado. */
+export function ticketOpenedEmail({
+  protocol,
+  subject,
+  ticketUrl,
+}: {
+  protocol: string;
+  subject: string;
+  /** Link do chamado na conta; null para quem abriu sem conta. */
+  ticketUrl: string | null;
+}): EmailContent {
+  const title = `Recebemos o seu chamado ${protocol}`;
+  const paragraphs = [
+    `Assunto: ${subject}.`,
+    "Respondemos em até 5 dias, por este e-mail. Guarde o protocolo: ele identifica a sua conversa com a gente.",
+    ticketUrl
+      ? `Você acompanha o chamado em ${ticketUrl}.`
+      : "Se você não abriu este chamado, ignore esta mensagem.",
+  ];
+  return {
+    subject: `Chamado ${protocol} recebido | Paster Stick`,
+    html: layout(title, paragraphs),
+    text: [title, ...paragraphs].join("\n\n"),
+  };
+}
+
+/** A equipe respondeu o chamado. */
+export function ticketAnsweredEmail({
+  name,
+  protocol,
+  message,
+  ticketUrl,
+}: {
+  name: string;
+  protocol: string;
+  message: string;
+  ticketUrl: string | null;
+}): EmailContent {
+  const title = `Resposta ao chamado ${protocol}`;
+  const answer = message
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const after = ticketUrl
+    ? `Para continuar a conversa, responda em ${ticketUrl}.`
+    : "Para continuar a conversa, abra um novo chamado na central de ajuda informando este protocolo.";
+  const paragraphs = [`Olá, ${firstNameOf(name)}.`, ...answer, after];
+  return {
+    subject: `Resposta ao chamado ${protocol} | Paster Stick`,
+    html: layout(title, paragraphs),
+    text: [title, ...paragraphs].join("\n\n"),
+  };
+}

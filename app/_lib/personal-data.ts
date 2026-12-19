@@ -8,11 +8,19 @@ import {
   listSavedAddresses,
 } from "@/modules/ordering";
 import { listOrderPayments } from "@/modules/payment";
+import {
+  SUBJECT_LABELS,
+  STATUS_LABELS,
+  formatProtocol,
+  getMyTicket,
+  listMyTickets,
+} from "@/modules/support";
 import { maskCpf, maskPhone } from "@/shared/documents";
 
 /**
  * Exportação dos dados pessoais (LGPD, art. 18, II e V): conta, endereços
- * guardados, pedidos com endereço e pagamentos e, para artistas, perfil e artes. Montada a partir
+ * guardados, pedidos com endereço e pagamentos, chamados do atendimento e,
+ * para artistas, perfil e artes. Montada a partir
  * das APIs públicas de cada módulo, sempre com a sessão da própria pessoa.
  * Documento e chave Pix do artista, CPF e telefone dos pedidos saem
  * mascarados.
@@ -59,6 +67,9 @@ export async function collectPersonalData(user: CurrentUser, now: Date) {
       };
     }),
   );
+  const tickets = await Promise.all(
+    (await listMyTickets(user)).map((t) => getMyTicket(user, t.number)),
+  );
   const isArtist = user.roles.includes("ARTISTA");
   const [artist, artworks] = isArtist
     ? await Promise.all([getMyArtistProfile(user), listMyArtworks(user)])
@@ -83,6 +94,19 @@ export async function collectPersonalData(user: CurrentUser, now: Date) {
       guardadoEm: entry.createdAt,
     })),
     pedidos: orders.filter((o) => o !== null),
+    chamados: tickets
+      .filter((t) => t !== null)
+      .map((t) => ({
+        protocolo: formatProtocol(t.number),
+        assunto: SUBJECT_LABELS[t.subject],
+        situacao: STATUS_LABELS[t.status],
+        abertoEm: t.createdAt,
+        mensagens: t.messages.map((m) => ({
+          de: m.author === "EQUIPE" ? "Paster Stick" : "Você",
+          em: m.createdAt,
+          texto: m.body,
+        })),
+      })),
     ...(isArtist && {
       artista: artist && {
         nomeArtistico: artist.displayName,

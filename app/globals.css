@@ -2471,3 +2471,62 @@ input[type="range"] {
   border: 1px solid var(--border);
   border-radius: 0.75rem;
 }
+
+/* Central de atendimento (L1) */
+.trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.ticket-meta {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.ticket-meta > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+.ticket-meta dt {
+  color: var(--muted);
+  min-width: 8rem;
+}
+.ticket-meta dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ticket-thread {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.ticket-message {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+}
+.ticket-message.staff {
+  border-left: 4px solid var(--primary);
+}
+.ticket-message.internal {
+  background: var(--bg);
+  border-style: dashed;
+  border-left: 4px dashed var(--muted);
+}
+.ticket-body {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Prazo de resposta vencido: --primary-dark com branco, contraste 10:1 */
+.badge-late {
+  color: #fff;
+  background: var(--primary-dark);
+}

@@ -49,6 +49,14 @@ export default async function AccountPage({
         <Link href="/conta/pedidos">Ver meus pedidos</Link>
       </div>
       <div className="card stack">
+        <h2>Atendimento</h2>
+        <p>
+          Dúvidas, trocas e arrependimento, com protocolo e resposta em até 5
+          dias.
+        </p>
+        <Link href="/conta/atendimento">Ver meus chamados</Link>
+      </div>
+      <div className="card stack">
         <h2>Meus dados</h2>
         <p>
           Nome e e-mail da conta: <strong>{user.email}</strong>

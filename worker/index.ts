@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import * as Sentry from "@sentry/node";
 import { purgeAbandonedCarts } from "@/modules/cart";
+import { purgeOldTickets } from "@/modules/support";
 import { purgeExpiredAuthData } from "@/modules/identity";
 import { expireOverdueOrders } from "@/modules/ordering";
 import { releaseDueCommissions } from "@/modules/payout";
@@ -74,8 +75,19 @@ async function runJobs(dataSource: Awaited<ReturnType<typeof getDataSource>>) {
     lastRetention = Date.now();
     const auth = await purgeExpiredAuthData();
     const carts = await purgeAbandonedCarts();
-    if (carts + auth.sessions + auth.verifications + auth.loginFailures > 0) {
-      log.info({ carts, ...auth }, "retenção: dados vencidos apagados");
+    const tickets = await purgeOldTickets();
+    if (
+      carts +
+        tickets +
+        auth.sessions +
+        auth.verifications +
+        auth.loginFailures >
+      0
+    ) {
+      log.info(
+        { carts, tickets, ...auth },
+        "retenção: dados vencidos apagados",
+      );
     }
   }
   const metrics = await queueMetrics(dataSource);

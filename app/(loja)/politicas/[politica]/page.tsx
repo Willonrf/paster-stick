@@ -120,16 +120,19 @@ const POLICIES: Record<
         <p>
           Compras pela internet podem ser desistidas em até 7 dias depois do
           recebimento (Código de Defesa do Consumidor, art. 49), mesmo depois da
-          impressão. Escreva para {contact(company)} com o número do pedido:
-          combinamos a devolução dos adesivos e devolvemos o valor pago, frete
-          incluído.
+          impressão. Abra um chamado em{" "}
+          <Link href="/ajuda/contato">Fale com a gente</Link> com o assunto
+          “Arrependimento” e o pedido: combinamos a devolução dos adesivos e
+          devolvemos o valor pago, frete incluído.
         </p>
         <h2 className="h3">Produto com defeito</h2>
         <p>
           Impressão, corte ou material com defeito, ou adesivo diferente do
           pedido: avise em até 90 dias do recebimento por {contact(company)},
-          com fotos. Reimprimimos e reenviamos sem custo ou devolvemos o valor,
-          como você preferir.
+          com fotos, ou abra um chamado em{" "}
+          <Link href="/ajuda/contato">Fale com a gente</Link> (assunto “Troca ou
+          defeito”) e combinamos o envio das fotos. Reimprimimos e reenviamos
+          sem custo ou devolvemos o valor, como você preferir.
         </p>
       </>
     ),
@@ -165,6 +168,11 @@ const POLICIES: Record<
             guardados cifrados): para publicar as artes e pagar os repasses.
           </li>
           <li>
+            <strong>Atendimento</strong> (nome, e-mail, o pedido escolhido e as
+            mensagens): para responder o seu chamado e registrar a reclamação,
+            como manda o Código de Defesa do Consumidor.
+          </li>
+          <li>
             <strong>Segurança</strong> (endereço IP e registros de acesso): para
             proteger a conta e o pagamento contra fraude.
           </li>
@@ -194,6 +202,11 @@ const POLICIES: Record<
           </li>
           <li>
             Endereços guardados na conta: até você apagar ou excluir a conta.
+          </li>
+          <li>
+            Chamados do atendimento: 5 anos depois de encerrados (prazo do
+            Código de Defesa do Consumidor). Se você excluir a conta, eles ficam
+            sem o seu nome e e-mail.
           </li>
           <li>
             Carrinho de quem não entrou na conta: apagado depois de 60 dias sem

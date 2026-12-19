@@ -19,10 +19,12 @@ test("sitemap lista as páginas públicas da loja", async ({ request }) => {
     "/artistas",
     "/manifesto",
     "/materiais/holografico",
+    "/ajuda/contato",
   ]) {
     expect(xml).toContain(`${path}</loc>`);
   }
-  expect(xml).not.toContain("/conta");
+  // A área logada fica fora (/ajuda/contato é pública)
+  expect(xml).not.toMatch(/\/conta[/<]/);
 });
 
 test("home traz dados estruturados, canonical e imagem de compartilhamento", async ({
