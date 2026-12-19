@@ -107,6 +107,7 @@ A pesquisa sustenta a prioridade das avaliações: o volume de avaliações afet
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | O1–O3, O6 | Observabilidade: Vercel Hobby **por enquanto**, Better Stack para logs e uptime, alertas por e-mail e Discord, domínio `pasterstick.com.br` ([detalhe](docs/plano-observabilidade.md#4-decisões)). |
 | P1        | **Ordem**: segurança (sprints 1 e 2) antes de qualquer funcionalidade nova; observabilidade básica logo depois, para detectar abuso e falha.                                                       |
+| L-c       | Anti-spam do formulário de contato: **campo-armadilha + rate limit + sessão**; captcha (Cloudflare Turnstile) só se o spam aparecer (decidido em 19/12/2026).                                      |
 
 ### Em aberto
 
@@ -116,7 +117,6 @@ A pesquisa sustenta a prioridade das avaliações: o volume de avaliações afet
 | V2  | Worker pago no Render (cerca de US$ 7/mês)  | Quando as vendas justificarem: sem hibernação, sem keepalive.                                                                                                                                                              | Sprint 10         |
 | L-a | Moderação das avaliações                    | **Prévia**: a avaliação só aparece depois de aprovada pela equipe (volume baixo, risco de conteúdo ofensivo e de golpe nos comentários).                                                                                   | Sprint 6          |
 | L-b | Foto na avaliação                           | **Sim, opcional**, pelo mesmo upload assinado do R2 e com moderação. Foto do adesivo aplicado é a prova social mais forte para adesivo.                                                                                    | Sprint 6          |
-| L-c | Anti-spam do formulário de contato          | **Campo-armadilha + rate limit + sessão** para começar; captcha (Cloudflare Turnstile) só se o spam aparecer (é script e origem nova na CSP).                                                                              | Sprint 4          |
 | L-d | Pedido de avaliação por e-mail              | **Um e-mail, 10 dias depois de ENTREGUE**, com descadastro em um clique. É relacionado à compra, mas a LGPD pede base legal (legítimo interesse) e opção de saída; registrar na política de privacidade.                   | Sprint 6          |
 | L-e | Marketing (newsletter, carrinho abandonado) | **Fora** até haver decisão sobre consentimento (o MVP não tem marketing e a política de privacidade diz isso).                                                                                                             | —                 |
 
@@ -194,6 +194,8 @@ Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade
 ## 8. Trilha L: loja e relacionamento com o cliente
 
 ### L1. Atendimento e conformidade (sprint 4)
+
+Termos de uso em `/politicas/termos` **entregues** (19/12/2026); a central de atendimento vem em seguida, com o anti-spam decidido (L-c).
 
 - **Central de atendimento** (`/ajuda/contato`, ligada no rodapé, na página do pedido e na `/ajuda`): formulário com assunto (dúvida, pedido, troca ou defeito, **arrependimento em 7 dias**, artista, outro), pedido opcional (o cliente logado escolhe entre os próprios pedidos) e mensagem. Gera um **protocolo** (`#A1001`) mostrado na tela e enviado por e-mail.
 - **Módulo `support`** (novo): tabela `support_tickets` e `support_messages`, status `ABERTO → EM_ATENDIMENTO → RESPONDIDO → ENCERRADO`, eventos `atendimento.aberto` e `atendimento.respondido` (o e-mail ao cliente sai pelo `notification`, como manda a regra).

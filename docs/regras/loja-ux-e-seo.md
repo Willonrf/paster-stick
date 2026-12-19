@@ -7,6 +7,7 @@
 - **Checkout curto**: conta criada dentro do checkout, mínimo de campos, endereço autopreenchido por CEP, Pix em destaque.
 - **Custo total cedo**: frete estimado na página do produto e no carrinho.
 - **Confiança**: pagamento seguro, CNPJ visível, política de troca clara, contador de vendidos.
+- **Políticas** (`/politicas/[politica]`, texto em `page.tsx`, data em `UPDATED_AT`): termos de uso e condições de venda (`termos`, desde 19/12/2026), trocas, privacidade e cookies, todas no rodapé e no sitemap. Os termos são o contrato acessível antes da compra (Decreto 7.962/2013, art. 4º): o checkout liga para eles e para as trocas ao lado de "Finalizar compra". Mudou uma regra que o cliente vê (pagamento, prazo, cancelamento, conta)? Atualize o texto e a data.
 - **`/adm`** segue as heurísticas de Nielsen: status visível (linha do tempo), confirmação em transições irreversíveis, filtros e ações em lote.
 - **Artistas como protagonistas**: página por artista com história e rosto.
 - **"Pular para o conteúdo"** (WCAG 2.4.1, 16/12/2026): primeiro foco de toda página (`app/layout.tsx`, classe `skip-link`, visível só com o foco) e leva ao `<main id="conteudo" tabIndex={-1}>`. Layout ou página nova com `<main>` próprio usa o mesmo `id` (coberto por `tests/e2e/skip-link.spec.ts`).

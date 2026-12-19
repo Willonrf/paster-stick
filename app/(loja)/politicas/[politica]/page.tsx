@@ -18,6 +18,87 @@ const POLICIES: Record<
   string,
   { title: string; body: (company: Company | null) => ReactNode }
 > = {
+  termos: {
+    title: "Termos de uso e condições de venda",
+    body: (company) => (
+      <>
+        <p>
+          Estes termos valem para quem navega e compra em pasterstick.com.br,
+          site de{" "}
+          {company
+            ? `${company.name} (CNPJ ${company.cnpj}), ${company.address}`
+            : "Paster Stick"}
+          . Ao finalizar uma compra, você aceita os termos em vigor naquele
+          momento. Dúvidas: {contact(company)}.
+        </p>
+        <h2 className="h3">Conta</h2>
+        <p>
+          Para comprar é preciso uma conta, criada no próprio checkout. Você
+          responde pelo uso da sua senha e pode ligar a verificação em duas
+          etapas em <Link href="/conta/seguranca">Segurança</Link>. Avisamos por
+          e-mail quando a senha, o e-mail ou a verificação em duas etapas mudam.
+          Podemos suspender a conta usada em fraude ou para prejudicar outras
+          pessoas.
+        </p>
+        <h2 className="h3">Produtos e preços</h2>
+        <ul>
+          <li>
+            Os adesivos são produzidos sob demanda: a foto mostra a arte com uma
+            marca d’água que não sai na impressão, e pode haver pequena
+            diferença de cor entre a tela e o papel.
+          </li>
+          <li>
+            Preços em reais (R$), com os descontos e o frete mostrados antes de
+            finalizar. Vale o preço da hora da compra: mudanças depois não
+            alteram o pedido feito.
+          </li>
+          <li>Entregamos só no Brasil.</li>
+        </ul>
+        <h2 className="h3">Pagamento</h2>
+        <p>
+          Pelo Mercado Pago: Pix (o QR Code vale 30 minutos; sem pagamento, o
+          pedido expira) ou cartão de crédito ou débito, com as parcelas
+          mostradas no checkout. Os dados do cartão vão direto ao Mercado Pago e
+          nunca passam por nós.
+        </p>
+        <h2 className="h3">Produção e entrega</h2>
+        <p>
+          A produção começa depois da confirmação do pagamento e da emissão da
+          nota fiscal. O prazo de produção é o mostrado no produto, no carrinho
+          e no e-mail do pedido; o prazo dos Correios (PAC ou SEDEX) soma-se a
+          ele. Você acompanha cada etapa, e o rastreio, em{" "}
+          <Link href="/conta/pedidos">Meus pedidos</Link>.
+        </p>
+        <h2 className="h3">Cancelamento, arrependimento e defeito</h2>
+        <p>
+          O cancelamento é livre até o pedido entrar em impressão; o direito de
+          arrependimento de 7 dias depois do recebimento (CDC, art. 49) e a
+          troca por defeito seguem a{" "}
+          <Link href="/politicas/trocas">política de trocas e devoluções</Link>.
+        </p>
+        <h2 className="h3">Artes e direitos autorais</h2>
+        <p>
+          Cada arte pertence ao artista que a criou e é vendida aqui com a
+          autorização dele. A compra dá direito ao uso dos adesivos, não à
+          reprodução da arte: copiar, imprimir ou revender a arte (inclusive as
+          imagens do site) depende de autorização do artista. Artistas parceiros
+          seguem também o termo de parceria aceito no envio de cada arte.
+        </p>
+        <h2 className="h3">Dados pessoais</h2>
+        <p>
+          O que guardamos e por quanto tempo está na{" "}
+          <Link href="/politicas/privacidade">política de privacidade</Link>.
+        </p>
+        <h2 className="h3">Mudanças e foro</h2>
+        <p>
+          Podemos atualizar estes termos; a data no topo mostra a última versão,
+          e o pedido já feito segue a versão em vigor quando foi feito. Vale a
+          lei brasileira, e você pode resolver qualquer conflito no foro do seu
+          domicílio (CDC).
+        </p>
+      </>
+    ),
+  },
   trocas: {
     title: "Trocas, devoluções e cancelamento",
     body: (company) => (
