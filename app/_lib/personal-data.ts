@@ -2,19 +2,24 @@ import "server-only";
 import { getMyArtistProfile } from "@/modules/creator";
 import { listMyArtworks } from "@/modules/curation";
 import { getMyAccountData, type CurrentUser } from "@/modules/identity";
-import { getCustomerOrder, listCustomerOrders } from "@/modules/ordering";
+import {
+  getCustomerOrder,
+  listCustomerOrders,
+  listSavedAddresses,
+} from "@/modules/ordering";
 import { listOrderPayments } from "@/modules/payment";
 import { maskCpf, maskPhone } from "@/shared/documents";
 
 /**
- * Exportação dos dados pessoais (LGPD, art. 18, II e V): conta, pedidos com
- * endereço e pagamentos e, para artistas, perfil e artes. Montada a partir
+ * Exportação dos dados pessoais (LGPD, art. 18, II e V): conta, endereços
+ * guardados, pedidos com endereço e pagamentos e, para artistas, perfil e artes. Montada a partir
  * das APIs públicas de cada módulo, sempre com a sessão da própria pessoa.
  * Documento e chave Pix do artista, CPF e telefone dos pedidos saem
  * mascarados.
  */
 export async function collectPersonalData(user: CurrentUser, now: Date) {
   const account = await getMyAccountData(user);
+  const addresses = await listSavedAddresses(user);
   const summaries = await listCustomerOrders(user);
   const orders = await Promise.all(
     summaries.map(async ({ id }) => {
@@ -71,6 +76,12 @@ export async function collectPersonalData(user: CurrentUser, now: Date) {
       papeis: account.roles,
       verificacaoEmDuasEtapas: account.twoFactorEnabled,
     },
+    enderecos: addresses.map((entry) => ({
+      apelido: entry.label,
+      padrao: entry.isDefault,
+      ...entry.address,
+      guardadoEm: entry.createdAt,
+    })),
     pedidos: orders.filter((o) => o !== null),
     ...(isArtist && {
       artista: artist && {

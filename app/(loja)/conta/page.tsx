@@ -49,6 +49,11 @@ export default async function AccountPage({
         <Link href="/conta/pedidos">Ver meus pedidos</Link>
       </div>
       <div className="card stack">
+        <h2>Endereços</h2>
+        <p>Guarde os endereços de entrega para comprar mais rápido.</p>
+        <Link href="/conta/enderecos">Gerenciar endereços</Link>
+      </div>
+      <div className="card stack">
         <h2>Segurança</h2>
         <p>
           Verificação em duas etapas:{" "}

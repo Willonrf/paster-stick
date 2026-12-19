@@ -56,6 +56,7 @@ const RATE_LIMITED = [
   "requestHouseArtUploadAction",
   "placeOrderAction",
   "changePasswordAction",
+  "lookupPostalCodeAction",
 ];
 const LIMIT_CALLS = new Set(["tooManyAttempts"]);
 

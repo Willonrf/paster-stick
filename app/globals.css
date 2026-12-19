@@ -2418,7 +2418,7 @@ input[type="range"] {
   background: var(--bg);
 }
 
-/* Aparelhos conectados (/conta/seguranca) */
+/* Aparelhos conectados (/conta/seguranca) e endereços (/conta/enderecos) */
 .device-list {
   list-style: none;
   padding: 0;
@@ -2436,7 +2436,38 @@ input[type="range"] {
 .device:first-child {
   border-top: 0;
 }
-.device-current {
+.badge-inline {
   margin-left: 0.5rem;
   vertical-align: middle;
+}
+.address-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+}
+.address-card {
+  padding: 1.25rem 1.5rem;
+}
+.saved-addresses {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.saved-addresses legend {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.saved-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
 }

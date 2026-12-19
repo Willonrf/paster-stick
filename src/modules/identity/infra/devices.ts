@@ -16,6 +16,8 @@ export interface Device {
 /**
  * AS4: aparelhos conectados em /conta/seguranca. As consultas sempre filtram
  * pelo dono: o id de uma sessão de outra pessoa não encontra nada (IDOR).
+ * Desconectar faz a sessão vencer agora, sem apagar a linha: o registro de
+ * acesso (IP, data) fica os 6 meses do Marco Civil (job de retenção).
  */
 export const sqlDevices = {
   async list(
@@ -51,7 +53,8 @@ export const sqlDevices = {
     sessionId: string,
   ): Promise<boolean> {
     const [, affected]: [unknown, number] = await manager.query(
-      `DELETE FROM sessions WHERE id = $1 AND user_id = $2 AND id <> $3`,
+      `UPDATE sessions SET expires_at = now(), updated_at = now()
+        WHERE id = $1 AND user_id = $2 AND id <> $3 AND expires_at > now()`,
       [sessionId, userId, currentId],
     );
     return affected > 0;
@@ -64,7 +67,8 @@ export const sqlDevices = {
     currentId: string,
   ): Promise<number> {
     const [, affected]: [unknown, number] = await manager.query(
-      `DELETE FROM sessions WHERE user_id = $1 AND id <> $2`,
+      `UPDATE sessions SET expires_at = now(), updated_at = now()
+        WHERE user_id = $1 AND id <> $2 AND expires_at > now()`,
       [userId, currentId],
     );
     return affected;

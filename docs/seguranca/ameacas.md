@@ -17,7 +17,7 @@
 | -------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Dinheiro: cobrança, reembolso, repasse ao artista              | Mercado Pago (cobrança e reembolso), Pix manual (repasse), `ledger_entries` | Perda direta                                         |
 | Conta da equipe (ADMIN, OPERADOR_PRODUCAO)                     | `users`, `sessions`, `two_factors`                                          | Reembolsa, cancela, paga repasse, altera papéis      |
-| Dado pessoal: e-mail, endereço, CPF do comprador, celular      | `orders`, `users` (CPF cifrado em `buyer_document_enc`)                     | LGPD                                                 |
+| Dado pessoal: e-mail, endereço, CPF do comprador, celular      | `orders`, `users`, `saved_addresses` (CPF cifrado em `buyer_document_enc`)  | LGPD                                                 |
 | Dado do artista: CPF/CNPJ e chave Pix                          | `artist_profiles` (cifrados, `*_enc`)                                       | LGPD; a chave Pix é o destino do dinheiro            |
 | Artes originais                                                | R2, bucket privado                                                          | Propriedade do artista; vazamento antes da curadoria |
 | Segredos (`BETTER_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, tokens) | Vercel e Render ([`operacao.md`](../operacao.md))                           | Abrem todos os outros                                |

@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { setCartPostalCode } from "@/modules/cart";
 import { getCurrentUser } from "@/modules/identity";
-import { UFS, placeOrder } from "@/modules/ordering";
+import { addSavedAddress, placeOrder } from "@/modules/ordering";
 import { payWithPix } from "@/modules/payment";
 import {
   lookupAddress,
@@ -14,6 +14,7 @@ import {
   type FoundAddress,
 } from "@/modules/shipping";
 import type { ActionState } from "../_components/action-form";
+import { addressFields } from "./address-schema";
 import { cartOwner, rememberCart, rememberPostalCode } from "./cart";
 import { tooManyAttempts } from "./rate-limit";
 import { parseDeviceId } from "./device-id";
@@ -24,9 +25,14 @@ const log = loggerFor("checkout");
 
 export interface PostalCodeState extends ActionState {
   address?: FoundAddress | null;
+  /** Endereço salvo escolhido (preenche o formulário de entrega). */
+  savedAddressId?: string;
 }
 
-/** CEP do checkout: recalcula o frete do carrinho e busca o endereço. */
+/**
+ * CEP do checkout: recalcula o frete do carrinho e busca o endereço. Vindo de
+ * um endereço salvo, devolve o id dele para o formulário se preencher.
+ */
 export async function checkoutPostalCodeAction(
   _: PostalCodeState,
   form: FormData,
@@ -42,15 +48,9 @@ export async function checkoutPostalCodeAction(
   ]);
   await Promise.all([rememberCart(cartId), rememberPostalCode(cep)]);
   revalidatePath("/checkout");
-  return { address };
+  const saved = z.uuid().safeParse(form.get("savedAddressId"));
+  return { address, savedAddressId: saved.success ? saved.data : undefined };
 }
-
-const text = (label: string, max = 120) =>
-  z
-    .string()
-    .trim()
-    .min(1, `Informe ${label}.`)
-    .max(max, `${label[0].toUpperCase()}${label.slice(1)} muito longo.`);
 
 const orderInput = z.object({
   document: z
@@ -64,21 +64,7 @@ const orderInput = z.object({
       (v) => normalizePhone(v) !== null,
       "Informe o celular com DDD, como (11) 91234-5678.",
     ),
-  recipient: text("o nome de quem recebe", 100),
-  postalCode: z
-    .string()
-    .transform((raw) => normalizePostalCode(raw))
-    .refine((cep) => cep !== null, "Informe um CEP válido, com 8 dígitos."),
-  street: text("a rua"),
-  number: text("o número", 20),
-  complement: z
-    .string()
-    .trim()
-    .max(60, "Complemento muito longo.")
-    .transform((v) => v || null),
-  district: text("o bairro", 80),
-  city: text("a cidade", 80),
-  state: z.enum(UFS, { error: "Escolha o estado (UF)." }),
+  ...addressFields,
   paymentMethod: z.enum(["PIX", "CARTAO"], {
     error: "Escolha a forma de pagamento.",
   }),
@@ -111,13 +97,24 @@ export async function placeOrderAction(
     const order = await placeOrder({
       customer: user,
       cartId: owner.cartId,
-      address: { ...address, postalCode: address.postalCode! },
+      address,
       buyer: { document, phone },
       paymentMethod,
       expectedTotalCents,
       checkoutKey,
     });
     orderId = order.id;
+    if (form.get("saveAddress") === "on") {
+      // Guardar o endereço é conveniência: se falhar (limite de 5), o
+      // pedido já criado segue
+      await addSavedAddress(user, {
+        label: null,
+        address,
+        makeDefault: false,
+      }).catch((error: unknown) => {
+        log.warn({ error, orderId }, "Endereço do pedido não foi guardado");
+      });
+    }
   } catch (error) {
     if (error instanceof Error && error.name === "OrderError") {
       return { error: error.message };

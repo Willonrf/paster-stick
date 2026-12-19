@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { getCompany, type Company } from "../../../_lib/company";
 
 /** Atualize a data a cada mudança de texto. */
-const UPDATED_AT = "16/12/2026";
+const UPDATED_AT = "19/12/2026";
 
 const contact = (company: Company | null) =>
   company ? (
@@ -68,8 +68,10 @@ const POLICIES: Record<
         <h2 className="h3">Quais dados e para quê</h2>
         <ul>
           <li>
-            <strong>Conta</strong> (nome, e-mail, senha cifrada e, se você
-            ativar, o segundo fator): para você entrar e acompanhar os pedidos.
+            <strong>Conta</strong> (nome, e-mail, senha cifrada, os endereços
+            que você guardar e, se você ativar, o segundo fator): para você
+            entrar, acompanhar os pedidos e comprar sem digitar o endereço de
+            novo.
           </li>
           <li>
             <strong>Pedidos</strong> (itens, endereço de entrega, valores e
@@ -108,6 +110,9 @@ const POLICIES: Record<
             Registros de acesso (data, hora e endereço IP de cada login): 6
             meses depois do fim da sessão, como manda o Marco Civil da Internet
             (Lei 12.965/2014, art. 15).
+          </li>
+          <li>
+            Endereços guardados na conta: até você apagar ou excluir a conta.
           </li>
           <li>
             Carrinho de quem não entrou na conta: apagado depois de 60 dias sem

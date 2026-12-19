@@ -128,7 +128,7 @@ export default async function SecurityPage({
               <div>
                 <strong>{device.description}</strong>
                 {device.current && (
-                  <span className="badge device-current">Este aparelho</span>
+                  <span className="badge badge-inline">Este aparelho</span>
                 )}
                 <p className="field-hint">
                   Entrou em {dateTime.format(device.signedInAt)} · último uso em{" "}

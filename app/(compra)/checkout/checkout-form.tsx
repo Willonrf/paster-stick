@@ -2,7 +2,9 @@
 
 import { startTransition, useActionState, useState } from "react";
 import type { ShippingChoice } from "@/modules/cart";
+import type { SavedAddress } from "@/modules/ordering";
 import { FormFeedback, type ActionState } from "../../_components/action-form";
+import { AddressFields } from "../../_components/address-fields";
 import { DeviceIdField } from "../../_components/device-id";
 import {
   checkoutPostalCodeAction,
@@ -10,36 +12,6 @@ import {
   type PostalCodeState,
 } from "../../_lib/checkout-actions";
 import { ShippingForm } from "../../_components/cart-forms";
-
-const UFS = [
-  "AC",
-  "AL",
-  "AM",
-  "AP",
-  "BA",
-  "CE",
-  "DF",
-  "ES",
-  "GO",
-  "MA",
-  "MG",
-  "MS",
-  "MT",
-  "PA",
-  "PB",
-  "PE",
-  "PI",
-  "PR",
-  "RJ",
-  "RN",
-  "RO",
-  "RR",
-  "RS",
-  "SC",
-  "SE",
-  "SP",
-  "TO",
-];
 
 /** Entrega e pagamento: CEP (preenche o endereço e o frete), endereço e meio. */
 export function CheckoutForm({
@@ -53,6 +25,8 @@ export function CheckoutForm({
   totalCents,
   antifraud,
   checkoutKey,
+  savedAddresses,
+  canSaveAddress,
 }: {
   recipient: string;
   /** "em até 3 vezes" ou "à vista" (regra do /adm/pagamentos). */
@@ -69,6 +43,10 @@ export function CheckoutForm({
   antifraud: boolean;
   /** Chave única deste checkout: o envio repetido não cria outro pedido. */
   checkoutKey: string;
+  /** Endereços guardados na conta (L2), o padrão primeiro, com a linha pronta. */
+  savedAddresses: (SavedAddress & { line: string })[];
+  /** Ainda cabe outro endereço na conta (mostra "Guardar este endereço"). */
+  canSaveAddress: boolean;
 }) {
   const [cepState, cepAction, cepPending] = useActionState<
     PostalCodeState,
@@ -80,9 +58,51 @@ export function CheckoutForm({
   );
   const [method, setMethod] = useState<"PIX" | "CARTAO">("PIX");
   const found = cepState.address;
+  // Endereço salvo escolhido; sem escolha nem busca de CEP, o salvo do CEP do
+  // frete (o padrão primeiro) preenche o formulário
+  const chosen =
+    savedAddresses.find((saved) => saved.id === cepState.savedAddressId) ??
+    (found === undefined && shippingPostalCode
+      ? savedAddresses.find(
+          (saved) => saved.address.postalCode === shippingPostalCode,
+        )
+      : undefined);
+  const values = chosen
+    ? chosen.address
+    : {
+        recipient,
+        street: found?.street,
+        district: found?.district,
+        city: found?.city,
+        state: found?.state,
+      };
 
   return (
     <>
+      {savedAddresses.length > 0 && (
+        <fieldset className="saved-addresses">
+          <legend>Endereços guardados</legend>
+          {savedAddresses.map((saved) => (
+            <form key={saved.id} action={cepAction} className="saved-address">
+              <input
+                type="hidden"
+                name="postalCode"
+                value={saved.address.postalCode}
+              />
+              <input type="hidden" name="savedAddressId" value={saved.id} />
+              <span>
+                <strong>{saved.label ?? saved.address.recipient}</strong>
+                <br />
+                <span className="product-meta">{saved.line}</span>
+              </span>
+              <button className="btn btn-outline btn-sm" disabled={cepPending}>
+                {chosen?.id === saved.id ? "Escolhido" : "Entregar aqui"}
+                <span className="visually-hidden">: {saved.line}</span>
+              </button>
+            </form>
+          ))}
+        </fieldset>
+      )}
       <form action={cepAction} className="stack">
         <div className="buy-row">
           <div className="field">
@@ -129,7 +149,7 @@ export function CheckoutForm({
             startTransition(() => action(data));
           }}
           className="stack"
-          key={found?.postalCode}
+          key={`${found?.postalCode}-${chosen?.id}`}
         >
           <input type="hidden" name="postalCode" value={shippingPostalCode} />
           <input type="hidden" name="expectedTotalCents" value={totalCents} />
@@ -170,85 +190,13 @@ export function CheckoutForm({
             De quem compra. Vão só para o Mercado Pago aprovar o pagamento e
             para falarmos com você sobre a entrega.
           </p>
-          <div className="field">
-            <label htmlFor="recipient">Quem recebe</label>
-            <input
-              id="recipient"
-              name="recipient"
-              autoComplete="name"
-              defaultValue={recipient}
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="street">Rua</label>
-            <input
-              id="street"
-              name="street"
-              autoComplete="address-line1"
-              defaultValue={found?.street}
-              required
-            />
-          </div>
-          <div className="checkout-row">
-            <div className="field">
-              <label htmlFor="number">Número</label>
-              <input
-                id="number"
-                name="number"
-                inputMode="numeric"
-                maxLength={20}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="complement">Complemento (opcional)</label>
-              <input
-                id="complement"
-                name="complement"
-                autoComplete="address-line2"
-                maxLength={60}
-              />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="district">Bairro</label>
-            <input
-              id="district"
-              name="district"
-              defaultValue={found?.district}
-              required
-            />
-          </div>
-          <div className="checkout-row">
-            <div className="field">
-              <label htmlFor="city">Cidade</label>
-              <input
-                id="city"
-                name="city"
-                autoComplete="address-level2"
-                defaultValue={found?.city}
-                required
-              />
-            </div>
-            <div className="field field-uf">
-              <label htmlFor="state">UF</label>
-              <select
-                id="state"
-                name="state"
-                autoComplete="address-level1"
-                defaultValue={found?.state ?? ""}
-                required
-              >
-                <option value="" disabled>
-                  UF
-                </option>
-                {UFS.map((uf) => (
-                  <option key={uf}>{uf}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <AddressFields values={values} />
+          {canSaveAddress && !chosen && (
+            <label className="check">
+              <input type="checkbox" name="saveAddress" />
+              Guardar este endereço na minha conta
+            </label>
+          )}
           <fieldset className="shipping-options">
             <legend>Pagamento</legend>
             <label className="shipping-option">
