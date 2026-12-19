@@ -9,7 +9,12 @@ import {
   describeVariant,
 } from "@/modules/catalog";
 import { getCurrentUser } from "@/modules/identity";
-import { getLastBuyerContact } from "@/modules/ordering";
+import {
+  MAX_SAVED_ADDRESSES,
+  formatAddressLine,
+  getLastBuyerContact,
+  listSavedAddresses,
+} from "@/modules/ordering";
 import {
   getInstallmentSettings,
   installmentsLabel,
@@ -34,13 +39,14 @@ const NEXT = "/checkout";
 /** Checkout em uma página: conta (criada aqui mesmo), entrega e pagamento. */
 export default async function CheckoutPage() {
   const user = await getCurrentUser(await headers());
-  const [cart, settings, savedPostalCode, lastBuyer, installments] =
+  const [cart, settings, savedPostalCode, lastBuyer, installments, saved] =
     await Promise.all([
       cartOwner(user).then((owner) => getCart(owner)),
       getCatalogSettings(),
       lastPostalCode(),
       user ? getLastBuyerContact(user) : null,
       getInstallmentSettings(),
+      user ? listSavedAddresses(user) : [],
     ]);
   if (cart.items.length === 0) {
     return (
@@ -153,6 +159,11 @@ export default async function CheckoutPage() {
                   shipping && "error" in shipping ? shipping.error : null
                 }
                 totalCents={price.totalCents}
+                savedAddresses={saved.map((entry) => ({
+                  ...entry,
+                  line: formatAddressLine(entry.address),
+                }))}
+                canSaveAddress={saved.length < MAX_SAVED_ADDRESSES}
               />
             ) : (
               <p className="product-meta">

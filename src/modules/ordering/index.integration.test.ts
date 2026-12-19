@@ -43,6 +43,12 @@ import {
 } from "../../../tests/support/database";
 import { giveReadyArt } from "../../../tests/support/artwork";
 import {
+  MAX_SAVED_ADDRESSES,
+  addSavedAddress,
+  listSavedAddresses,
+  makeSavedAddressDefault,
+  removeSavedAddress,
+  updateSavedAddress,
   cancelOrderByCustomer,
   cancelOrderByStaff,
   countOrdersByStatus,
@@ -1510,6 +1516,11 @@ describe("conta excluída (LGPD)", () => {
   it("o pedido fica sem o e-mail, o CPF e o telefone, e o carrinho é apagado", async () => {
     const customer = user("gil-exclui");
     const order = await checkout(customer);
+    await addSavedAddress(customer, {
+      label: "Casa",
+      address,
+      makeDefault: false,
+    });
     await addToCart({ cartId: null, customerId: customer.id }, SKU, 2);
     expect(await hasOpenOrders(customer.id)).toBe(true);
     await db.query(`UPDATE orders SET status = 'EXPIRADO' WHERE id = $1`, [
@@ -1546,6 +1557,120 @@ describe("conta excluída (LGPD)", () => {
       [customer.id],
     );
     expect(count).toBe(0);
+    // Os endereços guardados na conta saem de vez
+    expect(await listSavedAddresses(customer)).toEqual([]);
+  });
+});
+
+describe("endereços guardados (L2)", () => {
+  const at = (street: string): ShippingAddress => ({ ...address, street });
+
+  it("guarda até 5; o primeiro vira o padrão; apagar o padrão promove o mais novo", async () => {
+    const ana = user("ana-enderecos");
+    const first = await addSavedAddress(ana, {
+      label: "Casa",
+      address: at("Rua 1"),
+      makeDefault: false,
+    });
+    const second = await addSavedAddress(ana, {
+      label: null,
+      address: at("Rua 2"),
+      makeDefault: false,
+    });
+    let list = await listSavedAddresses(ana);
+    expect(list.map((a) => [a.address.street, a.isDefault])).toEqual([
+      ["Rua 1", true],
+      ["Rua 2", false],
+    ]);
+
+    // Novo como padrão: só um padrão por conta
+    const third = await addSavedAddress(ana, {
+      label: "Trabalho",
+      address: at("Rua 3"),
+      makeDefault: true,
+    });
+    list = await listSavedAddresses(ana);
+    expect(list.filter((a) => a.isDefault).map((a) => a.id)).toEqual([third]);
+
+    await makeSavedAddressDefault(ana, second);
+    await updateSavedAddress(ana, first, {
+      label: "Casa nova",
+      address: { ...at("Rua 1"), complement: "ap 2" },
+      makeDefault: false,
+    });
+    list = await listSavedAddresses(ana);
+    expect(list[0].id).toBe(second);
+    expect(list.find((a) => a.id === first)).toMatchObject({
+      label: "Casa nova",
+      address: { complement: "ap 2" },
+      isDefault: false,
+    });
+
+    await removeSavedAddress(ana, second);
+    list = await listSavedAddresses(ana);
+    expect(list.map((a) => [a.id, a.isDefault])).toEqual([
+      [third, true],
+      [first, false],
+    ]);
+
+    // Limite: 5 por conta, mesmo com envios ao mesmo tempo
+    const results = await Promise.allSettled(
+      [4, 5, 6, 7].map((n) =>
+        addSavedAddress(ana, {
+          label: null,
+          address: at(`Rua ${n}`),
+          makeDefault: false,
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(3);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { name: "OrderError" },
+    });
+    expect(await listSavedAddresses(ana)).toHaveLength(MAX_SAVED_ADDRESSES);
+  });
+
+  it("o endereço de outra pessoa é tratado como inexistente (IDOR)", async () => {
+    const dono = user("dono-endereco");
+    const outro = user("outro-endereco");
+    const id = await addSavedAddress(dono, {
+      label: null,
+      address,
+      makeDefault: false,
+    });
+    expect(await listSavedAddresses(outro)).toEqual([]);
+    const change = { label: "Meu", address, makeDefault: true };
+    await expect(updateSavedAddress(outro, id, change)).rejects.toThrow(
+      "Endereço não encontrado.",
+    );
+    await expect(makeSavedAddressDefault(outro, id)).rejects.toThrow(
+      "Endereço não encontrado.",
+    );
+    await expect(removeSavedAddress(outro, id)).rejects.toThrow(
+      "Endereço não encontrado.",
+    );
+    expect(await listSavedAddresses(dono)).toMatchObject([
+      { id, label: null, isDefault: true },
+    ]);
+  });
+
+  it("o pedido guarda o próprio endereço: mudar o salvo não mexe nele", async () => {
+    const bia = user("bia-snapshot");
+    const id = await addSavedAddress(bia, {
+      label: null,
+      address,
+      makeDefault: true,
+    });
+    const order = await checkout(bia);
+    await updateSavedAddress(bia, id, {
+      label: null,
+      address: at("Rua Outra"),
+      makeDefault: true,
+    });
+    await removeSavedAddress(bia, id);
+    expect((await getCustomerOrder(bia, order.id))!.address.street).toBe(
+      address.street,
+    );
   });
 });
 

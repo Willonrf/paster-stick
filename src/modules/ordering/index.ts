@@ -2,6 +2,7 @@ import type { CurrentUser } from "@/modules/identity";
 import { getDataSource } from "@/shared/db/data-source";
 import { recordAuditLog } from "@/modules/audit";
 import { outboxEventBus, type EventHandler } from "@/shared/events";
+import { makeAddressBook, type AddressInput } from "./application/address-book";
 import { makeOrderAdmin } from "./application/admin";
 import { makeOrderingHandlers } from "./application/handlers";
 import { makeOrdering, type PlaceOrderInput } from "./application/orders";
@@ -9,6 +10,7 @@ import type { AdminOrderFilters } from "./domain/admin-filters";
 import { makeCancellation } from "./application/cancellation";
 import { artistsAdapter, cartAdapter, printingAdapter } from "./infra/adapters";
 import { manualInvoiceIssuer } from "./infra/manual-invoice-issuer";
+import { sqlSavedAddressRepository } from "./infra/saved-address.repository";
 import {
   documentContext,
   typeormOrderRepository,
@@ -44,6 +46,12 @@ export {
   type AdminOrderFilters,
 } from "./domain/admin-filters";
 export { formatAccessKey, type Invoice } from "./domain/invoice";
+export {
+  MAX_SAVED_ADDRESSES,
+  formatAddressLine,
+  type SavedAddress,
+} from "./domain/saved-address";
+export type { AddressInput } from "./application/address-book";
 export {
   PEDIDO_CANCELADO,
   PEDIDO_CRIADO,
@@ -83,6 +91,34 @@ export const placeOrder = (input: PlaceOrderInput) => ordering.place(input);
 /** CPF e telefone do último pedido do cliente (preenche o checkout). */
 export const getLastBuyerContact = (user: CurrentUser) =>
   ordering.lastBuyer(user);
+
+// ---------- Endereços guardados (/conta/enderecos, L2) ----------
+
+const addressBook = makeAddressBook({
+  repository: sqlSavedAddressRepository,
+  read: async () => (await getDataSource()).manager,
+  write: async (run) => (await getDataSource()).transaction(run),
+});
+
+/** Endereços da conta, o padrão primeiro. */
+export const listSavedAddresses = (user: CurrentUser) => addressBook.list(user);
+
+/** Guarda um endereço novo (até 5); o primeiro vira o padrão. */
+export const addSavedAddress = (user: CurrentUser, input: AddressInput) =>
+  addressBook.add(user, input);
+
+export const updateSavedAddress = (
+  user: CurrentUser,
+  id: string,
+  input: AddressInput,
+) => addressBook.update(user, id, input);
+
+/** Apaga; se era o padrão, o mais novo assume. */
+export const removeSavedAddress = (user: CurrentUser, id: string) =>
+  addressBook.remove(user, id);
+
+export const makeSavedAddressDefault = (user: CurrentUser, id: string) =>
+  addressBook.makeDefault(user, id);
 
 export const listCustomerOrders = (user: CurrentUser) =>
   ordering.listForCustomer(user);

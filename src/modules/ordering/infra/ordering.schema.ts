@@ -211,8 +211,43 @@ export const OrderStatusHistorySchema = new EntitySchema<OrderStatusHistoryRow>(
   },
 );
 
+export interface SavedAddressRow {
+  id: string;
+  customerId: string;
+  label: string | null;
+  address: ShippingAddress;
+  isDefault: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Endereços guardados na conta (L2), até 5; um padrão por cliente. */
+export const SavedAddressSchema = new EntitySchema<SavedAddressRow>({
+  name: "SavedAddress",
+  tableName: "saved_addresses",
+  columns: {
+    id: { type: "uuid", primary: true, generated: "uuid" },
+    customerId: { type: "text", name: "customer_id" },
+    label: { type: "text", nullable: true },
+    address: { type: "jsonb" },
+    isDefault: { type: "boolean", name: "is_default", default: false },
+    createdAt: { type: "timestamptz", name: "created_at", createDate: true },
+    updatedAt: { type: "timestamptz", name: "updated_at", updateDate: true },
+  },
+  indices: [
+    { name: "IDX_saved_addresses_customer", columns: ["customerId"] },
+    {
+      name: "UQ_saved_addresses_default",
+      columns: ["customerId"],
+      unique: true,
+      where: `"is_default"`,
+    },
+  ],
+});
+
 export const orderingSchemas = [
   OrderSchema,
   OrderItemSchema,
   OrderStatusHistorySchema,
+  SavedAddressSchema,
 ];

@@ -342,6 +342,10 @@ export const typeormOrderRepository: OrderRepository = {
          AND (customer_email <> $2 OR buyer_document_enc IS NOT NULL OR buyer_phone IS NOT NULL)`,
       [customerId, email],
     );
+    // Endereços guardados na conta (L2) saem de vez
+    await manager.query(`DELETE FROM saved_addresses WHERE customer_id = $1`, [
+      customerId,
+    ]);
   },
 
   async countByStatus(manager) {

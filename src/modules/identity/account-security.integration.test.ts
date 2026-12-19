@@ -197,6 +197,15 @@ describe("aparelhos conectados (AS4)", () => {
     expect(
       await sqlDevices.signOut(db.manager, me.userId, me.id, phoneSession.id),
     ).toBe(true);
+    // A sessão vence, mas o registro de acesso fica (Marco Civil, 6 meses)
+    const [ended] = await db.query(
+      `SELECT expires_at <= now() AS expired FROM sessions WHERE id = $1`,
+      [phoneSession.id],
+    );
+    expect(ended).toEqual({ expired: true });
+    expect(
+      await sqlDevices.signOut(db.manager, me.userId, me.id, phoneSession.id),
+    ).toBe(false);
     expect(await sessionOf(phone)).toBeNull();
     expect(await sessionOf(tablet)).not.toBeNull();
 
