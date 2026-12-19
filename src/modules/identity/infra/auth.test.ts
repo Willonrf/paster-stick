@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isPasswordCompromised } from "better-auth/plugins";
 import { createMemoryMailer } from "@/shared/mail";
-import { authDepsFromEnv, parseSecrets } from "./auth";
+import { authDepsFromEnv, isEmailChangeToken, parseSecrets } from "./auth";
 
 describe("authDepsFromEnv", () => {
   const mailer = createMemoryMailer();
@@ -82,5 +82,19 @@ describe("parseSecrets", () => {
     expect(parseSecrets("  ")).toBeUndefined();
     expect(() => parseSecrets("sem-versao")).toThrow("BETTER_AUTH_SECRETS");
     expect(() => parseSecrets("1:")).toThrow("BETTER_AUTH_SECRETS");
+  });
+});
+
+describe("isEmailChangeToken", () => {
+  const jwt = (payload: object) =>
+    `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
+
+  it("reconhece a troca de e-mail pelo updateTo do token", () => {
+    expect(
+      isEmailChangeToken(jwt({ email: "a@x.com", updateTo: "b@x.com" })),
+    ).toBe(true);
+    expect(isEmailChangeToken(jwt({ email: "a@x.com" }))).toBe(false);
+    expect(isEmailChangeToken("lixo")).toBe(false);
+    expect(isEmailChangeToken("a.%%%.b")).toBe(false);
   });
 });

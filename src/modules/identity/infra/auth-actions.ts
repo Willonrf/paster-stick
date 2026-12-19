@@ -161,6 +161,27 @@ export function authActions(auth: Auth) {
         { INVALID_PASSWORD: "A senha atual está incorreta." },
       ),
 
+    /** Nome da conta (/conta/dados); os pedidos já feitos guardam o antigo. */
+    updateName: (headers: Headers, name: string) =>
+      attempt(async () => {
+        await auth.api.updateUser({ headers, body: { name } });
+        return undefined;
+      }, "Não foi possível salvar o nome."),
+
+    /**
+     * Pede a troca do e-mail: o link vai para o endereço novo, e a conta só
+     * muda quando ele for confirmado. E-mail já usado por outra conta recebe a
+     * mesma resposta, sem envio (não revela quem tem cadastro).
+     */
+    changeEmail: (headers: Headers, newEmail: string) =>
+      attempt(async () => {
+        await auth.api.changeEmail({
+          headers,
+          body: { newEmail, callbackURL: "/conta/dados?email=alterado" },
+        });
+        return undefined;
+      }, "Não foi possível pedir a troca agora."),
+
     /** Reenvia a confirmação para o e-mail da sessão. */
     sendVerificationEmail: (headers: Headers, email: string) =>
       attempt(async () => {

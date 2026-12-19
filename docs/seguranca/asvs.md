@@ -8,20 +8,20 @@ Legenda: **ok** = atende; **parcial** = atende com ressalva; **falta** = não at
 
 ## V6. Autenticação
 
-| Tema                             | Situação | Como                                                                                                                                                                                  |
-| -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tamanho mínimo da senha          | ok       | 10 caracteres (`minPasswordLength`), sem regra de composição; o limite máximo é o padrão do Better Auth (128)                                                                         |
-| Senha guardada                   | ok       | Argon2id, 19 MiB e 2 iterações (parâmetros da OWASP), `identity/infra/password.ts`                                                                                                    |
-| Senha vazada ou comum            | ok       | Cadastro, troca e senha nova conferem o Have I Been Pwned por k-anonimato (AS1, `identity/infra/breached-password.ts`); serviço fora do ar não bloqueia (aviso no log)                |
-| Força bruta                      | ok       | Bloqueio progressivo por conta (`login_failures`), rate limit por IP nas actions de login, cadastro e e-mail, e o do Better Auth em `/api/auth/*`                                     |
-| Segundo fator                    | ok       | TOTP com códigos de recuperação; obrigatório para a equipe; o Better Auth limita as tentativas do código                                                                              |
-| Recuperação de senha             | ok       | Link de uso único, 30 min, sem revelar se o e-mail existe; derruba as sessões; não sai para a equipe sem 2FA                                                                          |
-| Recuperação do 2FA               | ok       | Códigos de recuperação; sem eles, `npm run identity:reset-2fa` com outro ADMIN e auditoria                                                                                            |
-| Troca de senha logado            | ok       | `/conta/seguranca`: senha atual + nova (limite `nova-senha` por conta); os outros aparelhos saem (AS2)                                                                                |
-| Aviso de mudança na autenticação | falta    | Senha nova, 2FA desligado e chave Pix trocada não geram e-mail para o dono da conta (AS3)                                                                                             |
-| Enumeração de contas             | parcial  | "Esqueci a senha" e o link mágico não revelam; o cadastro diz "já existe uma conta com este e-mail" (aceito: reduz atrito no checkout, e o rate limit de cadastro limita a varredura) |
-| Reautenticação em ação sensível  | ok       | `requireRecentLogin` (15 min): reembolso, papéis, repasse, chave Pix completa, e desde 16/12/2026 a troca dos dados de repasse, a comissão e a exclusão da conta                      |
-| E-mail confirmado                | ok       | Link de confirmação no cadastro; conta compra sem confirmar, mas o e-mail só conta como confirmado depois                                                                             |
+| Tema                             | Situação | Como                                                                                                                                                                                                  |
+| -------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tamanho mínimo da senha          | ok       | 10 caracteres (`minPasswordLength`), sem regra de composição; o limite máximo é o padrão do Better Auth (128)                                                                                         |
+| Senha guardada                   | ok       | Argon2id, 19 MiB e 2 iterações (parâmetros da OWASP), `identity/infra/password.ts`                                                                                                                    |
+| Senha vazada ou comum            | ok       | Cadastro, troca e senha nova conferem o Have I Been Pwned por k-anonimato (AS1, `identity/infra/breached-password.ts`); serviço fora do ar não bloqueia (aviso no log)                                |
+| Força bruta                      | ok       | Bloqueio progressivo por conta (`login_failures`), rate limit por IP nas actions de login, cadastro e e-mail, e o do Better Auth em `/api/auth/*`                                                     |
+| Segundo fator                    | ok       | TOTP com códigos de recuperação; obrigatório para a equipe; o Better Auth limita as tentativas do código                                                                                              |
+| Recuperação de senha             | ok       | Link de uso único, 30 min, sem revelar se o e-mail existe; derruba as sessões; não sai para a equipe sem 2FA                                                                                          |
+| Recuperação do 2FA               | ok       | Códigos de recuperação; sem eles, `npm run identity:reset-2fa` com outro ADMIN e auditoria                                                                                                            |
+| Troca de senha logado            | ok       | `/conta/seguranca`: senha atual + nova (limite `nova-senha` por conta); os outros aparelhos saem (AS2)                                                                                                |
+| Aviso de mudança na autenticação | falta    | Senha nova, 2FA desligado e chave Pix trocada não geram e-mail para o dono da conta (AS3)                                                                                                             |
+| Enumeração de contas             | parcial  | "Esqueci a senha" e o link mágico não revelam; o cadastro diz "já existe uma conta com este e-mail" (aceito: reduz atrito no checkout, e o rate limit de cadastro limita a varredura)                 |
+| Reautenticação em ação sensível  | ok       | `requireRecentLogin` (15 min): reembolso, papéis, repasse, chave Pix completa, e desde 16/12/2026 a troca dos dados de repasse, a comissão e a exclusão da conta; desde 19/12/2026, a troca do e-mail |
+| E-mail confirmado                | ok       | Link de confirmação no cadastro; conta compra sem confirmar, mas o e-mail só conta como confirmado depois                                                                                             |
 
 ## V7. Sessão
 

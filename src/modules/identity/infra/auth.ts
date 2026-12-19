@@ -8,6 +8,7 @@ import {
 } from "better-auth/plugins";
 import { Pool } from "pg";
 import {
+  confirmEmailChangeEmail,
   magicLinkEmail,
   resetPasswordEmail,
   verifyEmailEmail,
@@ -81,6 +82,9 @@ export function authOptions(deps: AuthDeps) {
     user: {
       modelName: "users",
       fields: { ...timestamps, emailVerified: "email_verified" },
+      // Troca em /conta/dados: o link vai para o e-mail novo, que só vale
+      // depois de confirmado (requestEmailChange exige login recente)
+      changeEmail: { enabled: true },
       additionalFields: {
         // input: false impede que o cadastro escolha o próprio papel
         roles: {
@@ -127,11 +131,12 @@ export function authOptions(deps: AuthDeps) {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
       expiresIn: 24 * 60 * 60,
-      async sendVerificationEmail({ user, url }) {
-        await deps.mailer.send({
-          to: user.email,
-          ...verifyEmailEmail({ url }),
-        });
+      // A troca de e-mail usa o mesmo envio: o token diz se é troca
+      async sendVerificationEmail({ user, url, token }) {
+        const content = isEmailChangeToken(token)
+          ? confirmEmailChangeEmail({ url })
+          : verifyEmailEmail({ url });
+        await deps.mailer.send({ to: user.email, ...content });
       },
     },
     emailAndPassword: {
@@ -221,6 +226,22 @@ export function authOptions(deps: AuthDeps) {
       nextCookies(), // precisa ser o último: grava cookies nas Server Actions
     ],
   } satisfies BetterAuthOptions;
+}
+
+/**
+ * O token de confirmação é um JWT do Better Auth; o da troca de e-mail traz
+ * `updateTo` (o endereço novo). Só lê a carga, sem conferir a assinatura:
+ * decide o texto do e-mail, não dá acesso a nada.
+ */
+export function isEmailChangeToken(token: string) {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
+    ) as { updateTo?: unknown };
+    return typeof payload.updateTo === "string";
+  } catch {
+    return false;
+  }
 }
 
 export function createAuth(deps: AuthDeps) {
