@@ -65,12 +65,13 @@ test("LGPD: artista não exclui a conta pela tela", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-test("políticas de trocas, privacidade e cookies no rodapé da loja", async ({
+test("termos, políticas de trocas, privacidade e cookies no rodapé da loja", async ({
   page,
 }) => {
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   for (const [link, heading] of [
+    ["Termos de uso", "Termos de uso e condições de venda"],
     ["Trocas e devoluções", "Trocas, devoluções e cancelamento"],
     ["Privacidade", "Política de privacidade"],
     ["Cookies", "Política de cookies"],

@@ -18,7 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: absoluteUrl(path),
     }),
   );
-  const policies = ["trocas", "privacidade", "cookies"].map((p) => ({
+  const policies = ["termos", "trocas", "privacidade", "cookies"].map((p) => ({
     url: absoluteUrl(`/politicas/${p}`),
   }));
   return [

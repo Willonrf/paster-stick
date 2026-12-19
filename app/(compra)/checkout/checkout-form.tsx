@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import type { ShippingChoice } from "@/modules/cart";
 import type { SavedAddress } from "@/modules/ordering";
@@ -227,6 +228,17 @@ export function CheckoutForm({
               </span>
             </label>
           </fieldset>
+          <p className="product-meta">
+            Ao finalizar, você aceita os{" "}
+            <Link href="/politicas/termos" target="_blank">
+              termos de uso e condições de venda
+            </Link>{" "}
+            e a{" "}
+            <Link href="/politicas/trocas" target="_blank">
+              política de trocas
+            </Link>
+            .
+          </p>
           <FormFeedback state={state} />
           <button className="btn btn-cta" disabled={pending}>
             {pending ? "Finalizando…" : "Finalizar compra"}

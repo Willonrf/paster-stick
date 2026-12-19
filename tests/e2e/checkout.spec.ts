@@ -35,6 +35,10 @@ test("cliente compra com Pix simulado, cria a conta no checkout e recebe a confi
   await fillAddress(page);
   await expect(page.getByRole("radio", { name: /Pix/ })).toBeChecked();
   await expectNoSeriousA11yViolations(page);
+  // Contrato acessível antes da compra (Decreto 7.962/2013, art. 4º)
+  await expect(
+    page.getByRole("link", { name: "termos de uso e condições de venda" }),
+  ).toHaveAttribute("href", "/politicas/termos");
   // CPF com dígito errado: o pedido não é criado
   await page.getByLabel("CPF").fill("529.982.247-24");
   await page.getByRole("button", { name: "Finalizar compra" }).click();
