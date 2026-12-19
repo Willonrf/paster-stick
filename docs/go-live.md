@@ -62,7 +62,7 @@ A `DATA_ENCRYPTION_KEY` cifra o CPF dos pedidos e o CPF/CNPJ e a chave Pix dos a
    - frete: `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_USER_AGENT`, `MELHOR_ENVIO_URL`;
    - opcionais: `SENTRY_DSN` e `NEXT_PUBLIC_SENTRY_DSN`.
 
-   **Nunca** defina em produção `PAYMENT_GATEWAY`, `FILE_STORAGE`, `SHIPPING_QUOTER`, `MAIL_TRANSPORT` ou `AUTH_RATE_LIMIT`: são atalhos de teste.
+   **Nunca** defina em produção `PAYMENT_GATEWAY`, `FILE_STORAGE`, `SHIPPING_QUOTER`, `MAIL_TRANSPORT`, `AUTH_RATE_LIMIT` ou `PASSWORD_BREACH_CHECK`: são atalhos de teste.
 
 3. Nos previews, não use a `MIGRATION_DATABASE_URL` de produção: um preview aplicaria migrações ainda não revisadas.
 4. Ligue o domínio em **Settings → Domains**.

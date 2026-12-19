@@ -1,6 +1,11 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { magicLink, twoFactor } from "better-auth/plugins";
+import { createAuthMiddleware } from "better-auth/api";
+import {
+  isPasswordCompromised,
+  magicLink,
+  twoFactor,
+} from "better-auth/plugins";
 import { Pool } from "pg";
 import {
   magicLinkEmail,
@@ -10,7 +15,8 @@ import {
 import type { Mailer } from "@/shared/mail";
 import { isStaff, parseRoles } from "../domain/roles";
 import { isAuthorizedPasswordReset } from "./authorized-reset";
-import { loginLockoutHooks } from "./login-lockout";
+import { rejectBreachedPassword, type BreachCheck } from "./breached-password";
+import { loginLockout } from "./login-lockout";
 import { hashPassword, verifyPassword } from "./password";
 
 export interface AuthDeps {
@@ -28,6 +34,8 @@ export interface AuthDeps {
   trustedOrigins?: string[];
   /** Rate limit ligado (padrão: só em produção). */
   rateLimit?: boolean;
+  /** Conferência de senha vazada (AS1); sem ela, não confere. */
+  passwordBreachCheck?: BreachCheck;
 }
 
 const timestamps = { createdAt: "created_at", updatedAt: "updated_at" };
@@ -38,6 +46,7 @@ const timestamps = { createdAt: "created_at", updatedAt: "updated_at" };
  */
 export function authOptions(deps: AuthDeps) {
   const pool = new Pool({ connectionString: deps.databaseUrl });
+  const lockout = loginLockout(pool);
 
   async function rolesOf(email: string) {
     const { rows } = await pool.query<{ roles: unknown }>(
@@ -162,8 +171,15 @@ export function authOptions(deps: AuthDeps) {
         },
       },
     },
-    // Bloqueio progressivo por conta no login por senha (sempre ligado)
-    hooks: loginLockoutHooks(pool),
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        // Senha nova que aparece em vazamentos é recusada (AS1)
+        await rejectBreachedPassword(ctx, deps.passwordBreachCheck);
+        // Bloqueio progressivo por conta no login por senha (sempre ligado)
+        await lockout.before(ctx);
+      }),
+      after: createAuthMiddleware(async (ctx) => lockout.after(ctx)),
+    },
     rateLimit: {
       enabled: deps.rateLimit,
       storage: "database",
@@ -245,9 +261,16 @@ export function authDepsFromEnv(
       .map((origin) => origin.trim())
       .filter(Boolean),
     // AUTH_RATE_LIMIT=off desliga em testes E2E contra o build de produção
-    rateLimit:
-      env.AUTH_RATE_LIMIT === undefined
-        ? env.NODE_ENV === "production"
-        : env.AUTH_RATE_LIMIT !== "off",
+    rateLimit: onInProduction(env, "AUTH_RATE_LIMIT"),
+    // PASSWORD_BREACH_CHECK=off: o E2E não depende da API do Have I Been Pwned
+    passwordBreachCheck: onInProduction(env, "PASSWORD_BREACH_CHECK")
+      ? isPasswordCompromised
+      : undefined,
   };
+}
+
+/** Ligado em produção; com a variável definida, `off` desliga e outro valor liga. */
+function onInProduction(env: NodeJS.ProcessEnv, name: string) {
+  const value = env[name];
+  return value === undefined ? env.NODE_ENV === "production" : value !== "off";
 }

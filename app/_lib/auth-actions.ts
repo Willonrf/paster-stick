@@ -1,10 +1,16 @@
 "use server";
 
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { renderSVG } from "uqr";
 import { z } from "zod";
-import { auth, getCurrentUser } from "@/modules/identity";
+import {
+  auth,
+  getCurrentUser,
+  signOutMyDevice,
+  signOutMyOtherDevices,
+} from "@/modules/identity";
 import type { ActionState } from "../_components/action-form";
 import { safeNext } from "./access";
 import { tooManyAttempts } from "./rate-limit";
@@ -205,6 +211,58 @@ export async function resetPasswordAction(
   });
   if (!result.ok) return { error: result.error };
   redirect("/entrar?senha=redefinida");
+}
+
+const SECURITY_PAGE = "/conta/seguranca";
+
+/** Troca de senha com a conta aberta (AS2): os outros aparelhos saem. */
+export async function changePasswordAction(
+  _: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const user = await getCurrentUser(await headers());
+  if (!user) redirect("/entrar");
+  const input = parse(
+    z
+      .object({
+        currentPassword: z.string().min(1, "Informe a senha atual."),
+        password,
+        confirm: z.string(),
+      })
+      .refine((data) => data.password === data.confirm, {
+        message: "As duas senhas novas precisam ser iguais.",
+      }),
+    form,
+  );
+  if (input.error) return { error: input.error };
+  // A senha atual é conferida: sem limite, seria um jeito de adivinhá-la
+  const limited = await tooManyAttempts("nova-senha", user.id);
+  if (limited) return { error: limited };
+  const result = await auth().changePassword(await headers(), {
+    currentPassword: input.data!.currentPassword,
+    newPassword: input.data!.password,
+  });
+  if (!result.ok) return { error: result.error };
+  revalidatePath(SECURITY_PAGE);
+  return {
+    message:
+      "Senha trocada. Os outros aparelhos foram desconectados; este continua conectado.",
+  };
+}
+
+/** Encerra um acesso da própria conta em outro aparelho (AS4). */
+export async function signOutDeviceAction(form: FormData) {
+  if (!(await getCurrentUser(await headers()))) redirect("/entrar");
+  const id = z.uuid().safeParse(form.get("id"));
+  if (id.success) await signOutMyDevice(await headers(), id.data);
+  revalidatePath(SECURITY_PAGE);
+}
+
+/** "Sair dos outros aparelhos" (AS4). */
+export async function signOutOtherDevicesAction() {
+  if (!(await getCurrentUser(await headers()))) redirect("/entrar");
+  await signOutMyOtherDevices(await headers());
+  revalidatePath(SECURITY_PAGE);
 }
 
 export async function resendVerificationAction(): Promise<FormState> {

@@ -24,6 +24,10 @@ const TEST_SWITCHES: Record<string, [string, string]> = {
   ],
   MAIL_TRANSPORT: ["console", "nenhum e-mail sairia"],
   AUTH_RATE_LIMIT: ["off", "o login ficaria sem limite de tentativas"],
+  PASSWORD_BREACH_CHECK: [
+    "off",
+    "senhas que aparecem em vazamentos seriam aceitas",
+  ],
 };
 
 const PRODUCTION_MELHOR_ENVIO = "https://melhorenvio.com.br";

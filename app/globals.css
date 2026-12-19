@@ -2417,3 +2417,26 @@ input[type="range"] {
   border-radius: 12px;
   background: var(--bg);
 }
+
+/* Aparelhos conectados (/conta/seguranca) */
+.device-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.device:first-child {
+  border-top: 0;
+}
+.device-current {
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}

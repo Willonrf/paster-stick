@@ -1,5 +1,6 @@
 import { APIError } from "better-auth/api";
 import type { Auth } from "./auth";
+import { BREACHED_PASSWORD_MESSAGE } from "./breached-password";
 
 export type ActionResult<T = undefined> =
   { ok: true; data: T } | { ok: false; error: string };
@@ -25,10 +26,18 @@ export function isAuthApiError(error: unknown): error is AuthApiError {
   );
 }
 
-/** Traduz os erros do Better Auth para mensagens da interface (pt-BR). */
-export function authErrorMessage(error: unknown, fallback: string): string {
+/**
+ * Traduz os erros do Better Auth para mensagens da interface (pt-BR);
+ * `byCode` troca a mensagem de um código só nesta ação.
+ */
+export function authErrorMessage(
+  error: unknown,
+  fallback: string,
+  byCode: Record<string, string> = {},
+): string {
   if (!isAuthApiError(error)) throw error;
   const code = String(error.body?.code ?? "");
+  if (byCode[code]) return byCode[code];
   if (code === "ACCOUNT_LOCKED" && error.body?.message) {
     return error.body.message;
   }
@@ -45,6 +54,10 @@ export function authErrorMessage(error: unknown, fallback: string): string {
   if (code === "INVALID_EMAIL") return "Informe um e-mail válido.";
   if (code === "EMAIL_ALREADY_VERIFIED")
     return "Seu e-mail já está confirmado.";
+  if (code === "PASSWORD_COMPROMISED") return BREACHED_PASSWORD_MESSAGE;
+  if (code === "CREDENTIAL_ACCOUNT_NOT_FOUND") {
+    return "Sua conta ainda não tem senha (você entra pelo link de acesso). Crie uma em “Esqueci a senha”.";
+  }
   if (code === "INVALID_TOKEN") {
     return "Este link é inválido ou já venceu. Peça um novo.";
   }
@@ -54,11 +67,12 @@ export function authErrorMessage(error: unknown, fallback: string): string {
 async function attempt<T>(
   run: () => Promise<T>,
   fallback: string,
+  byCode?: Record<string, string>,
 ): Promise<ActionResult<T>> {
   try {
     return ok(await run());
   } catch (error) {
-    return { ok: false, error: authErrorMessage(error, fallback) };
+    return { ok: false, error: authErrorMessage(error, fallback, byCode) };
   }
 }
 
@@ -128,6 +142,24 @@ export function authActions(auth: Auth) {
         await auth.api.resetPassword({ headers, body });
         return undefined;
       }, "Não foi possível trocar a senha."),
+
+    /**
+     * Troca de senha com a conta aberta (AS2): pede a atual e encerra os
+     * outros acessos; este aparelho continua conectado.
+     */
+    changePassword: (
+      headers: Headers,
+      body: { currentPassword: string; newPassword: string },
+    ) =>
+      attempt(
+        async () => {
+          await auth.api.changePassword({ headers, body });
+          await auth.api.revokeOtherSessions({ headers });
+          return undefined;
+        },
+        "Não foi possível trocar a senha.",
+        { INVALID_PASSWORD: "A senha atual está incorreta." },
+      ),
 
     /** Reenvia a confirmação para o e-mail da sessão. */
     sendVerificationEmail: (headers: Headers, email: string) =>
