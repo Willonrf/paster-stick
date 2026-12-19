@@ -6,6 +6,8 @@ import {
   openTestDatabase,
 } from "../../../tests/support/database";
 import { createMemoryMailer } from "@/shared/mail";
+import { requestEmailChange } from ".";
+import { ReauthenticationRequiredError } from "./domain/access";
 import { authActions } from "./infra/auth-actions";
 import { createAuth, type Auth } from "./infra/auth";
 import { BREACHED_PASSWORD_MESSAGE } from "./infra/breached-password";
@@ -13,6 +15,7 @@ import { sqlDevices } from "./infra/devices";
 
 let db: DataSource;
 let auth: Auth;
+const mailer = createMemoryMailer();
 const password = "adesivo-holografico-123";
 const leaked = "senha-vazada-123456";
 /** Fake do Have I Been Pwned: "fora" simula o serviço sem responder. */
@@ -30,7 +33,7 @@ beforeAll(async () => {
     databaseUrl: databaseUrlOf(db),
     secret: "segredo-de-teste-com-mais-de-32-caracteres",
     baseURL: "http://localhost:3000",
-    mailer: createMemoryMailer(),
+    mailer,
     async passwordBreachCheck(candidate) {
       checked.push(candidate);
       if (breachService === "fora") throw new Error("HIBP fora do ar");
@@ -216,5 +219,97 @@ describe("aparelhos conectados (AS4)", () => {
     expect(await sessionOf(computer)).not.toBeNull();
     expect(await sessionOf(stranger)).not.toBeNull();
     expect(await sqlDevices.list(db.manager, me.userId, me.id)).toHaveLength(1);
+  });
+});
+
+describe("meus dados (L2)", () => {
+  it("troca o nome", async () => {
+    await signUp("iara@exemplo.com");
+    const jar = await signIn("iara@exemplo.com", CHROME_WINDOWS);
+    expect(
+      await authActions(auth).updateName(jar.headers(), "Iara Recortes"),
+    ).toEqual({ ok: true, data: undefined });
+    const [row] = await db.query("SELECT name FROM users WHERE email = $1", [
+      "iara@exemplo.com",
+    ]);
+    expect(row.name).toBe("Iara Recortes");
+  });
+
+  it("troca o e-mail só depois do link enviado ao endereço novo", async () => {
+    await signUp("joao@exemplo.com");
+    await signUp("ocupado@exemplo.com");
+    // Conta com o e-mail já confirmado: a troca mantém a confirmação
+    await db.query(
+      "UPDATE users SET email_verified = true WHERE email = 'joao@exemplo.com'",
+    );
+    const jar = await signIn("joao@exemplo.com", CHROME_WINDOWS);
+    const actions = authActions(auth);
+
+    // E-mail de outra conta: mesma resposta, sem envio
+    mailer.sent.length = 0;
+    expect(
+      await actions.changeEmail(jar.headers(), "ocupado@exemplo.com"),
+    ).toEqual({ ok: true, data: undefined });
+    expect(mailer.sent).toEqual([]);
+
+    expect(
+      await actions.changeEmail(jar.headers(), "joao.novo@exemplo.com"),
+    ).toEqual({ ok: true, data: undefined });
+    expect(mailer.sent).toHaveLength(1);
+    const [sent] = mailer.sent;
+    expect(sent.to).toBe("joao.novo@exemplo.com");
+    expect(sent.subject).toBe(
+      "Confirme o novo e-mail da sua conta na Paster Stick",
+    );
+    // Antes do link, nada muda
+    const emailOf = async () =>
+      (
+        await db.query(
+          "SELECT email, email_verified FROM users WHERE name = 'Ana' AND email LIKE 'joao%'",
+        )
+      )[0];
+    expect(await emailOf()).toEqual({
+      email: "joao@exemplo.com",
+      email_verified: true,
+    });
+
+    const url = sent.text.match(/https?:\/\/\S+verify-email\S+/)![0];
+    const response = await auth.handler(
+      new Request(url, { headers: jar.headers() }),
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toContain(
+      "/conta/dados?email=alterado",
+    );
+    expect(await emailOf()).toEqual({
+      email: "joao.novo@exemplo.com",
+      email_verified: true,
+    });
+  });
+
+  it("pede login recente e recusa o mesmo e-mail", async () => {
+    const user = {
+      id: "u-dados",
+      email: "kai@exemplo.com",
+      name: "Kai",
+      roles: ["CLIENTE" as const],
+      twoFactorEnabled: false,
+      emailVerified: true,
+    };
+    const old = new Date(Date.now() - 16 * 60_000);
+    await expect(
+      requestEmailChange(
+        { ...user, authenticatedAt: old },
+        new Headers(),
+        "kai.novo@exemplo.com",
+      ),
+    ).rejects.toBeInstanceOf(ReauthenticationRequiredError);
+    expect(
+      await requestEmailChange(
+        { ...user, authenticatedAt: new Date() },
+        new Headers(),
+        "KAI@exemplo.com",
+      ),
+    ).toEqual({ ok: false, error: "Este já é o e-mail da conta." });
   });
 });

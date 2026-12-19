@@ -9,10 +9,10 @@ import {
 } from "./application/assign-roles";
 import type { Role } from "./domain/roles";
 import { makeCloseAccount } from "./application/close-account";
-import { authorize } from "./domain/access";
+import { authorize, requireRecentLogin } from "./domain/access";
 import type { CurrentUser } from "./domain/roles";
 import { sqlAccountRepository } from "./infra/account.repository";
-import { authActions } from "./infra/auth-actions";
+import { authActions, type ActionResult } from "./infra/auth-actions";
 import { sqlDevices } from "./infra/devices";
 import { getAuth } from "./infra/instance";
 import { sessionUser } from "./infra/session";
@@ -70,6 +70,23 @@ export const authRouteHandlers = {
 
 /** Ações de autenticação para Server Actions (cadastro, login, 2FA, saída). */
 export const auth = () => authActions(getAuth());
+
+/**
+ * Troca do e-mail (/conta/dados, L2): exige login recente (o e-mail recupera
+ * a senha da conta) e manda o link de confirmação para o endereço novo.
+ */
+export async function requestEmailChange(
+  actor: CurrentUser,
+  headers: Headers,
+  newEmail: string,
+): Promise<ActionResult> {
+  authorize(actor, "conta");
+  requireRecentLogin(actor);
+  if (newEmail.toLowerCase() === actor.email.toLowerCase()) {
+    return { ok: false, error: "Este já é o e-mail da conta." };
+  }
+  return authActions(getAuth()).changeEmail(headers, newEmail);
+}
 
 // ---------- Aparelhos conectados (/conta/seguranca, AS4) ----------
 

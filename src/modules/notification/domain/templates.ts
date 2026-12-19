@@ -76,6 +76,27 @@ export function verifyEmailEmail({ url }: { url: string }): EmailContent {
   };
 }
 
+/** Troca de e-mail (/conta/dados): vai para o endereço novo, que só vale depois do link. */
+export function confirmEmailChangeEmail({
+  url,
+}: {
+  url: string;
+}): EmailContent {
+  const title = "Confirme o novo e-mail";
+  const paragraphs = [
+    "Pediram para usar este e-mail na conta da Paster Stick. Ele só passa a valer depois que você confirmar pelo link, que vale por 24 horas. A partir daí, é com ele que você entra e recebe os avisos da conta.",
+    "Se não foi você, ignore este e-mail: nada muda na conta.",
+  ];
+  return {
+    subject: "Confirme o novo e-mail da sua conta na Paster Stick",
+    html: layout(title, paragraphs).replace(
+      "</h1>",
+      `</h1>${linkButton(url, "Confirmar o novo e-mail")}`,
+    ),
+    text: [title, paragraphs[0], url, paragraphs[1]].join("\n\n"),
+  };
+}
+
 export function resetPasswordEmail({ url }: { url: string }): EmailContent {
   const title = "Redefinir a senha";
   const paragraphs = [

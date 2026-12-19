@@ -94,6 +94,7 @@ export async function StoreHeader({
                 <nav aria-label="Conta" className="drawer-nav">
                   <Link href="/conta/pedidos">Meus pedidos</Link>
                   <Link href="/conta">Minha conta</Link>
+                  <Link href="/conta/dados">Meus dados</Link>
                   <Link href="/conta/enderecos">Endereços</Link>
                   <Link href="/conta/seguranca">Segurança</Link>
                   <Link href="/conta/privacidade">Privacidade e dados</Link>

@@ -57,6 +57,7 @@ const RATE_LIMITED = [
   "placeOrderAction",
   "changePasswordAction",
   "lookupPostalCodeAction",
+  "changeEmailAction",
 ];
 const LIMIT_CALLS = new Set(["tooManyAttempts"]);
 

@@ -49,6 +49,13 @@ export default async function AccountPage({
         <Link href="/conta/pedidos">Ver meus pedidos</Link>
       </div>
       <div className="card stack">
+        <h2>Meus dados</h2>
+        <p>
+          Nome e e-mail da conta: <strong>{user.email}</strong>
+        </p>
+        <Link href="/conta/dados">Alterar nome ou e-mail</Link>
+      </div>
+      <div className="card stack">
         <h2>Endereços</h2>
         <p>Guarde os endereços de entrega para comprar mais rápido.</p>
         <Link href="/conta/enderecos">Gerenciar endereços</Link>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  confirmEmailChangeEmail,
   magicLinkEmail,
   resetPasswordEmail,
   verifyEmailEmail,
@@ -46,6 +47,7 @@ describe("magicLinkEmail", () => {
 describe("e-mails de verificação e de nova senha", () => {
   it.each([
     [verifyEmailEmail, "Confirmar e-mail", "24 horas"],
+    [confirmEmailChangeEmail, "Confirmar o novo e-mail", "24 horas"],
     [resetPasswordEmail, "Criar uma senha nova", "30 minutos"],
   ])("%o leva o link escapado e o prazo", (template, label, validity) => {
     const url = "https://pasterstick.com.br/redefinir-senha?token=a&b=1";

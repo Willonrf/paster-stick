@@ -18,6 +18,7 @@ export {
   magicLinkEmail,
   resetPasswordEmail,
   verifyEmailEmail,
+  confirmEmailChangeEmail,
   welcomeEmail,
 } from "./domain/templates";
 export { NotificationSchema } from "./infra/notification.schema";
