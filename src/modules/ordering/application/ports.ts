@@ -41,7 +41,7 @@ export interface OrderRepository {
   listByCustomer(
     manager: EntityManager,
     customerId: string,
-  ): Promise<OrderSummary[]>;
+  ): Promise<CustomerOrderSummary[]>;
   /** Busca do /adm/pedidos, paginada, com a contagem por status. */
   listForAdmin(
     manager: EntityManager,
@@ -87,6 +87,11 @@ export interface OrderSummary {
   totalCents: Cents;
   quantity: number;
   createdAt: Date;
+}
+
+/** Lista do cliente: também quando foi entregue (prazo do arrependimento). */
+export interface CustomerOrderSummary extends OrderSummary {
+  deliveredAt: Date | null;
 }
 
 export interface AdminOrderRow extends OrderSummary {

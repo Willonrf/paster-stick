@@ -195,7 +195,7 @@ Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade
 
 ### L1. Atendimento e conformidade (sprint 4)
 
-Termos de uso em `/politicas/termos` **entregues** (19/12/2026); a central de atendimento vem em seguida, com o anti-spam decidido (L-c).
+**Entregue (19/12/2026)**: termos de uso em `/politicas/termos` e a central de atendimento (módulo `support`, regras em [`docs/regras/atendimento.md`](docs/regras/atendimento.md)), com o anti-spam da L-c.
 
 - **Central de atendimento** (`/ajuda/contato`, ligada no rodapé, na página do pedido e na `/ajuda`): formulário com assunto (dúvida, pedido, troca ou defeito, **arrependimento em 7 dias**, artista, outro), pedido opcional (o cliente logado escolhe entre os próprios pedidos) e mensagem. Gera um **protocolo** (`#A1001`) mostrado na tela e enviado por e-mail.
 - **Módulo `support`** (novo): tabela `support_tickets` e `support_messages`, status `ABERTO → EM_ATENDIMENTO → RESPONDIDO → ENCERRADO`, eventos `atendimento.aberto` e `atendimento.respondido` (o e-mail ao cliente sai pelo `notification`, como manda a regra).

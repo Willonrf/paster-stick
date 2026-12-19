@@ -324,6 +324,13 @@ export default async function OrderPage({
               }
             />
           )}
+          <p>
+            <Link
+              href={`/ajuda/contato?assunto=${order.status === "ENTREGUE" ? "ARREPENDIMENTO" : "PEDIDO"}&pedido=${order.id}`}
+            >
+              Precisa de ajuda com este pedido?
+            </Link>
+          </p>
         </aside>
       </div>
     </div>

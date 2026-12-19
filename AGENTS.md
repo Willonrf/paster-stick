@@ -132,9 +132,9 @@ Em desenvolvimento os e-mails (inclusive o link mágico) saem no terminal de que
 | Administrativa | `/adm`         | Equipe interna              | Controlar vendas, pedidos, produção, envio e curadoria de artes                                                                                |
 | Artistas       | `/creatorzone` | Artistas parceiros          | Enviar artes para curadoria, gerir a vitrine própria e acompanhar vendas                                                                       |
 
-**Loja** (rotas na raiz, em `app/(loja)/`; as antigas `/clientzone/*` redirecionam em 301 pelo `next.config.ts`, D3): vitrine em `/` (destaques, novidades, mais vendidos, artistas, selos de confiança e chamada para artistas), `/manifesto`, `/adesivos` com filtros (categoria, material, artista, preço) e ordenação, `/adesivos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/seguranca` (2FA, troca de senha e aparelhos conectados), `/conta/dados` (nome e troca de e-mail com confirmação no endereço novo), `/conta/enderecos` (até 5 endereços guardados, um padrão, que preenchem o checkout), `/conta/privacidade` (LGPD). Acesso, fora da loja: `/entrar` (e `/entrar/verificar`, código do 2FA), `/cadastro`, `/esqueci-a-senha` e `/redefinir-senha`.
+**Loja** (rotas na raiz, em `app/(loja)/`; as antigas `/clientzone/*` redirecionam em 301 pelo `next.config.ts`, D3): vitrine em `/` (destaques, novidades, mais vendidos, artistas, selos de confiança e chamada para artistas), `/manifesto`, `/adesivos` com filtros (categoria, material, artista, preço) e ordenação, `/adesivos/[slug]` com variantes, tabela de desconto, prazo e frete por CEP, `/artistas` e `/artistas/[slug]` ("Artistas Parceiros"), `/carrinho`. Autenticado: `/checkout` (endereço → frete → pagamento → confirmação em uma página), `/conta/pedidos[/id]` (linha do tempo e rastreio), `/conta/seguranca` (2FA, troca de senha e aparelhos conectados), `/conta/dados` (nome e troca de e-mail com confirmação no endereço novo), `/conta/enderecos` (até 5 endereços guardados, um padrão, que preenchem o checkout), `/conta/privacidade` (LGPD), `/conta/atendimento[/A1001]` (chamados e a conversa). Atendimento: `/ajuda/contato` (com ou sem conta, protocolo `#A1001`). Acesso, fora da loja: `/entrar` (e `/entrar/verificar`, código do 2FA), `/cadastro`, `/esqueci-a-senha` e `/redefinir-senha`.
 
-**`/adm`**: painel (`/adm`: o ADMIN vê vendas, pedidos pagos, ticket médio e adesivos vendidos em 7, 30 ou 90 dias, sem cancelados nem reembolsados, curadoria pendente e artistas a repassar; toda a equipe vê pedidos por status e a fila de impressão por etapa; cada módulo expõe só a contagem: `getSalesSummary`, `countOrdersByStatus`, `countPrintQueue`, `countReviewQueues`), pedidos, produção (kanban), expedição, pagamentos (parcelamento), catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter).
+**`/adm`**: painel (`/adm`: o ADMIN vê vendas, pedidos pagos, ticket médio e adesivos vendidos em 7, 30 ou 90 dias, sem cancelados nem reembolsados, curadoria pendente e artistas a repassar; toda a equipe vê pedidos por status e a fila de impressão por etapa; cada módulo expõe só a contagem: `getSalesSummary`, `countOrdersByStatus`, `countPrintQueue`, `countReviewQueues`, `countSupportQueue`), pedidos, produção (kanban), expedição, pagamentos (parcelamento), catálogo (produtos, variantes, preços, categorias, cupons, descontos), curadoria, artistas (comissão, extrato, repasses), clientes (somente leitura), auditoria, fila de eventos (dead letter), atendimento (ADMIN e OPERADOR_PRODUCAO: fila com prazo de 5 dias, resposta por e-mail, notas internas).
 
 **`/creatorzone`**: onboarding (CPF/CNPJ, chave Pix, termo de parceria), perfil público, submissão de artes, "Minhas artes" (status e comentários da curadoria), vendas e repasses.
 
@@ -175,7 +175,7 @@ As recomendações da seção 2 do [`docs/plano-mvp.md`](docs/plano-mvp.md) fora
 
 Um único app Next.js organizado em **módulos com fronteiras rígidas** (bounded contexts de DDD), com arquitetura hexagonal (portas e adaptadores) dentro de cada módulo. O objetivo é poder extrair um módulo como serviço no futuro (Strangler Fig) trocando apenas o adapter da fila.
 
-Módulos: `identity`, `catalog`, `pricing`, `cart`, `ordering`, `payment`, `production`, `shipping`, `creator`, `curation`, `payout`, `notification`, `audit`.
+Módulos: `identity`, `catalog`, `pricing`, `cart`, `ordering`, `payment`, `production`, `shipping`, `creator`, `curation`, `payout`, `notification`, `audit`, `support`.
 
 Comunicação entre módulos:
 
@@ -255,33 +255,35 @@ Toda porta tem um **fake em memória** usado nos testes.
 
 Contrato: `{ id (UUID), type, version, occurredAt, aggregateId, payload }`. Eventos são **versionados**: mudar payload exige nova versão, sem quebrar a anterior.
 
-| Evento                            | Publicado por | Consumidores                                                                                           |
-| --------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
-| `usuario.cadastrado`              | identity      | notification                                                                                           |
-| `usuario.anonimizado`             | identity      | cart (apaga o carrinho), ordering (tira o e-mail, o CPF e o celular dos pedidos)                       |
-| `usuario.senha_alterada`          | identity      | notification (aviso ao dono, AS3; por trigger, como os dois abaixo)                                    |
-| `usuario.email_alterado`          | identity      | notification (aviso no e-mail antigo)                                                                  |
-| `usuario.2fa_desligado`           | identity      | notification (aviso ao dono)                                                                           |
-| `artista.dados_repasse_alterados` | creator       | notification (aviso ao artista, chave mascarada)                                                       |
-| `pedido.criado`                   | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                                |
-| `pagamento.criado`                | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                      |
-| `pagamento.aprovado`              | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                               |
-| `pagamento.recusado`              | payment       | ordering, notification (cartão recusado)                                                               |
-| `pagamento.reembolsado`           | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                     |
-| `pedido.pago`                     | ordering      | pricing (grava o uso do cupom)                                                                         |
-| `pedido.faturado`                 | ordering      | **production** (cria print_jobs), payout (crédito pendente). v2 traz o `format` do item; v1 = QUADRADO |
-| `pedido.status_alterado`          | ordering      | notification (toda mudança), payout (ENTREGUE inicia o prazo; REEMBOLSADO estorna)                     |
-| `impressao.iniciada`              | production    | ordering (FATURADO → EM_PRODUCAO)                                                                      |
-| `impressao.concluida`             | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                                 |
-| `lote.montado`                    | production    | production (gera o PDF de impressão e os arquivos de corte do lote)                                    |
-| `pedido.enviado`                  | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                               |
-| `pedido.cancelado`                | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno)             |
-| `arte.enviada`                    | curation      | notification (equipe: contas ADMIN; ações da curadoria vão direto para `audit_logs`)                   |
-| `arte.status_alterado`            | curation      | notification (artista)                                                                                 |
-| `arte.aprovada`                   | curation      | catalog (cria produto em rascunho ligado ao artista)                                                   |
-| `arte.da_casa_enviada`            | curation      | curation (gera os derivados da arte do produto da casa)                                                |
-| `produto.publicado`               | catalog       | curation (arte → PUBLICADA)                                                                            |
-| `produto.despublicado`            | catalog       | curation (arte → DESPUBLICADA)                                                                         |
+| Evento                            | Publicado por | Consumidores                                                                                                                    |
+| --------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `usuario.cadastrado`              | identity      | notification                                                                                                                    |
+| `usuario.anonimizado`             | identity      | cart (apaga o carrinho), ordering (tira o e-mail, o CPF e o celular dos pedidos), support (tira o nome e o e-mail dos chamados) |
+| `usuario.senha_alterada`          | identity      | notification (aviso ao dono, AS3; por trigger, como os dois abaixo)                                                             |
+| `usuario.email_alterado`          | identity      | notification (aviso no e-mail antigo)                                                                                           |
+| `usuario.2fa_desligado`           | identity      | notification (aviso ao dono)                                                                                                    |
+| `artista.dados_repasse_alterados` | creator       | notification (aviso ao artista, chave mascarada)                                                                                |
+| `pedido.criado`                   | ordering      | (nenhum ainda; a cobrança é gerada na hora, ver abaixo)                                                                         |
+| `pagamento.criado`                | payment       | ordering (→ AGUARDANDO_PAGAMENTO)                                                                                               |
+| `pagamento.aprovado`              | payment       | ordering (→ PAGO), payment (cancela cobranças pendentes)                                                                        |
+| `pagamento.recusado`              | payment       | ordering, notification (cartão recusado)                                                                                        |
+| `pagamento.reembolsado`           | payment       | ordering (PAGO/FATURADO → REEMBOLSADO se o reembolso veio de fora)                                                              |
+| `pedido.pago`                     | ordering      | pricing (grava o uso do cupom)                                                                                                  |
+| `pedido.faturado`                 | ordering      | **production** (cria print_jobs), payout (crédito pendente). v2 traz o `format` do item; v1 = QUADRADO                          |
+| `pedido.status_alterado`          | ordering      | notification (toda mudança), payout (ENTREGUE inicia o prazo; REEMBOLSADO estorna)                                              |
+| `impressao.iniciada`              | production    | ordering (FATURADO → EM_PRODUCAO)                                                                                               |
+| `impressao.concluida`             | production    | ordering (→ PRONTO_PARA_ENVIO quando todos concluírem)                                                                          |
+| `lote.montado`                    | production    | production (gera o PDF de impressão e os arquivos de corte do lote)                                                             |
+| `pedido.enviado`                  | shipping      | ordering (→ ENVIADO), notification (e-mail com rastreio)                                                                        |
+| `pedido.cancelado`                | ordering      | payment (reembolso), production (tira da fila), pricing (libera o cupom), payout (estorno)                                      |
+| `arte.enviada`                    | curation      | notification (equipe: contas ADMIN; ações da curadoria vão direto para `audit_logs`)                                            |
+| `arte.status_alterado`            | curation      | notification (artista)                                                                                                          |
+| `arte.aprovada`                   | curation      | catalog (cria produto em rascunho ligado ao artista)                                                                            |
+| `arte.da_casa_enviada`            | curation      | curation (gera os derivados da arte do produto da casa)                                                                         |
+| `produto.publicado`               | catalog       | curation (arte → PUBLICADA)                                                                                                     |
+| `produto.despublicado`            | catalog       | curation (arte → DESPUBLICADA)                                                                                                  |
+| `atendimento.aberto`              | support       | notification (protocolo por e-mail, sem o texto digitado)                                                                       |
+| `atendimento.respondido`          | support       | notification (resposta da equipe por e-mail)                                                                                    |
 
 O fluxo de compra é uma **saga coreografada**: cada passo reage ao evento anterior e tem compensação (cancelamento → reembolso → estorno de comissão). A cobrança é criada **na hora**, pela Server Action (`placeOrder` e depois `payWithPix`/`payWithCard`, APIs públicas): o QR Code e a resposta do cartão não podem esperar o worker. O pagamento publica `pagamento.criado`, e o pedido vira AGUARDANDO_PAGAMENTO pelo evento. O e-mail de "pagamento confirmado" sai do `pedido.status_alterado` (não do `pedido.pago`), para não duplicar.
 
@@ -297,6 +299,7 @@ As regras de cada área estão em `docs/regras/`. **Antes de alterar um módulo,
 | Produção e expedição              | [`producao-e-expedicao.md`](docs/regras/producao-e-expedicao.md)     | `production` (quadro, lotes, folhas, encaixe), etiqueta do `shipping`   |
 | Artistas                          | [`artistas.md`](docs/regras/artistas.md)                             | `curation`, `creator`, `payout`, `FileStorage`, editor de enquadramento |
 | Identidade, segurança e LGPD      | [`identidade-e-seguranca.md`](docs/regras/identidade-e-seguranca.md) | `identity`, `audit`, `proxy.ts`, `app/_lib`                             |
+| Central de atendimento            | [`atendimento.md`](docs/regras/atendimento.md)                       | `support`, `/ajuda/contato`, `/conta/atendimento`, `/adm/atendimento`   |
 | Loja: navegação e SEO             | [`loja-ux-e-seo.md`](docs/regras/loja-ux-e-seo.md)                   | `app/(loja)`, `app/(compra)`, sitemap, JSON-LD, feed                    |
 
 Invariantes que valem em qualquer área (o detalhe está nos documentos):
@@ -360,7 +363,7 @@ Teste é requisito, não etapa final. Toda regra de negócio nova chega com test
 ## Estado do sistema
 
 - **MVP concluído e no ar** em https://pasterstick.com.br: site na Vercel (Hobby), worker no Render (Free, Web Service com `/health` e keepalive), banco no Supabase, arquivos no R2, e-mail pelo Resend, Mercado Pago e Melhor Envio em produção. As etapas 1 a 14 estão em [`docs/historico-mvp.md`](docs/historico-mvp.md).
-- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); **sprint 2 entregue** (16/12/2026: `/metrics` com token, inventário das Server Actions, verificação de e-mail, "esqueci a senha", troca de segredos, retenção, modelo de ameaças, ASVS, CSP com nonce nas páginas sensíveis e ZAP ativo mensal; o backup ficou para uma sprint futura); sprint 3 com o código entregue (16/12/2026: `/health` profundo, Sentry com versão, source maps, ambiente e check-in, roteiros dos alertas), Sentry configurado, em aberto o Better Stack, o alerta de check-in e o teste proposital; **sprint 4 em andamento** (L7 entregue: arte no cadastro do produto e publicação só com a arte pronta; link "pular para o conteúdo"; AS5 e AS6: rate limit no upload e no pedido, `identity:reset-2fa --senha`; AS1, AS2 e AS4: senha vazada recusada, troca de senha e aparelhos conectados em `/conta/seguranca`; `/conta/dados` e `/conta/enderecos` da L2; AS3: avisos por e-mail de senha, e-mail, 2FA e dados de repasse trocados). Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
+- **Fase atual: plano de evolução** ([`plano.md`](plano.md)), em sprints: 1–2 segurança (o audit pendente, Dependabot, CodeQL, verificação de e-mail, recuperação de senha, backup), 3 e 5 observabilidade, 4 atendimento e conta, 6–7 avaliações, perguntas e recompra, 8 usabilidade medida, 9–10 resiliência e escala. **Sprint 1 entregue** (15/12/2026: audit, Dependabot, CodeQL, `SECURITY.md`, proteção da `master`); **sprint 2 entregue** (16/12/2026: `/metrics` com token, inventário das Server Actions, verificação de e-mail, "esqueci a senha", troca de segredos, retenção, modelo de ameaças, ASVS, CSP com nonce nas páginas sensíveis e ZAP ativo mensal; o backup ficou para uma sprint futura); sprint 3 com o código entregue (16/12/2026: `/health` profundo, Sentry com versão, source maps, ambiente e check-in, roteiros dos alertas), Sentry configurado, em aberto o Better Stack, o alerta de check-in e o teste proposital; **sprint 4 em andamento** (L7 entregue: arte no cadastro do produto e publicação só com a arte pronta; link "pular para o conteúdo"; AS5 e AS6: rate limit no upload e no pedido, `identity:reset-2fa --senha`; AS1, AS2 e AS4: senha vazada recusada, troca de senha e aparelhos conectados em `/conta/seguranca`; `/conta/dados` e `/conta/enderecos` da L2; AS3: avisos por e-mail de senha, e-mail, 2FA e dados de repasse trocados; L1: termos de uso e central de atendimento com protocolo). Decididos: Vercel Hobby por enquanto (Pro em validação de custos, V1), Better Stack, alertas por e-mail e Discord, domínio `pasterstick.com.br`.
 
 Pendências do MVP:
 

@@ -68,6 +68,7 @@ export {
 export type {
   AdminOrderPage,
   AdminOrderRow,
+  CustomerOrderSummary,
   OrderSummary,
 } from "./application/ports";
 export type { PlaceOrderInput } from "./application/orders";

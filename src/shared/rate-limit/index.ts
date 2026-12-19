@@ -33,6 +33,8 @@ export const RATE_LIMITS = {
   exportacao: { limit: 5, windowSeconds: 3600 },
   upload: { limit: 30, windowSeconds: 3600 },
   pedido: { limit: 10, windowSeconds: 3600 },
+  // Central de atendimento (L-c): por IP e por conta ou e-mail de destino
+  atendimento: { limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

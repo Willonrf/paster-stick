@@ -192,9 +192,12 @@ export const typeormOrderRepository: OrderRepository = {
       total_cents: number;
       quantity: string;
       created_at: Date;
+      delivered_at: Date | null;
     }[] = await manager.query(
       `SELECT o.id, o.number, o.status, o.total_cents, o.created_at,
-              (SELECT sum(quantity) FROM order_items i WHERE i.order_id = o.id) AS quantity
+              (SELECT sum(quantity) FROM order_items i WHERE i.order_id = o.id) AS quantity,
+              (SELECT max(h.at) FROM order_status_history h
+                WHERE h.order_id = o.id AND h.to_status = 'ENTREGUE') AS delivered_at
        FROM orders o WHERE o.customer_id = $1
        ORDER BY o.created_at DESC LIMIT 100`,
       [customerId],
@@ -206,6 +209,7 @@ export const typeormOrderRepository: OrderRepository = {
       totalCents: r.total_cents,
       quantity: Number(r.quantity),
       createdAt: r.created_at,
+      deliveredAt: r.delivered_at,
     }));
   },
 

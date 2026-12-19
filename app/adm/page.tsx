@@ -9,26 +9,29 @@ import {
 } from "@/modules/ordering";
 import { MIN_PAYOUT_CENTS, getArtistBalances } from "@/modules/payout";
 import { STAGES, STAGE_LABELS, countPrintQueue } from "@/modules/production";
+import { countSupportQueue } from "@/modules/support";
 import { formatBRL } from "@/shared/money";
 import { DASHBOARD_PERIODS, parsePeriod, periodStart } from "../_lib/dashboard";
 import { guardArea } from "../_lib/guard";
 
 export const metadata: Metadata = { title: "Painel | Paster Stick" };
 
-/** Painel da equipe: o ADMIN vê vendas, curadoria e repasses; todos veem pedidos e fila. */
+/** Painel da equipe: o ADMIN vê vendas, curadoria e repasses; todos veem pedidos, fila e atendimento. */
 export default async function AdminHome({ searchParams }: PageProps<"/adm">) {
   const user = await guardArea("adm", "/adm");
   const isAdmin = user.roles.includes("ADMIN");
   const days = parsePeriod((await searchParams).periodo);
   const since = periodStart(days, new Date());
 
-  const [byStatus, queue, sales, reviews, balances] = await Promise.all([
-    countOrdersByStatus(user),
-    countPrintQueue(user),
-    isAdmin ? getSalesSummary(user, since) : null,
-    isAdmin ? countReviewQueues(user) : null,
-    isAdmin ? getArtistBalances(user) : null,
-  ]);
+  const [byStatus, queue, support, sales, reviews, balances] =
+    await Promise.all([
+      countOrdersByStatus(user),
+      countPrintQueue(user),
+      countSupportQueue(user),
+      isAdmin ? getSalesSummary(user, since) : null,
+      isAdmin ? countReviewQueues(user) : null,
+      isAdmin ? getArtistBalances(user) : null,
+    ]);
   const queueTotal = STAGES.reduce((sum, s) => sum + (queue[s] ?? 0), 0);
   const dueArtists = balances
     ? [...balances.values()].filter((b) => b.availableCents >= MIN_PAYOUT_CENTS)
@@ -122,6 +125,37 @@ export default async function AdminHome({ searchParams }: PageProps<"/adm">) {
           )}
           <p>
             <Link href="/adm/producao">Abrir o quadro de produção</Link>
+          </p>
+        </section>
+
+        <section className="card stack" aria-labelledby="atendimento">
+          <h2 id="atendimento" className="h3">
+            Atendimento
+          </h2>
+          {support.aguardando === 0 ? (
+            <p className="empty">Nenhum chamado esperando resposta.</p>
+          ) : (
+            <ul className="count-list">
+              <li>
+                <span>Aguardando resposta</span>
+                <strong>{support.aguardando}</strong>
+              </li>
+              {support.alerta > 0 && (
+                <li>
+                  <span>Vencem em 1 dia</span>
+                  <strong>{support.alerta}</strong>
+                </li>
+              )}
+              {support.vencidos > 0 && (
+                <li>
+                  <span>Prazo vencido</span>
+                  <strong>{support.vencidos}</strong>
+                </li>
+              )}
+            </ul>
+          )}
+          <p>
+            <Link href="/adm/atendimento">Ver os chamados</Link>
           </p>
         </section>
 
