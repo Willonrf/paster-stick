@@ -12,6 +12,7 @@ import { formatBRL } from "@/shared/money";
 import { JsonLd } from "../../../_components/json-ld";
 import { Badges, ProductArt } from "../../../_components/product-card";
 import { lastPostalCode } from "../../../_lib/cart";
+import { countPageView } from "../../../_lib/funnel";
 import { breadcrumbLd, productLd } from "../../../_lib/structured-data";
 import { BuyBox } from "./buy-box";
 import { ProductZoom } from "./product-zoom";
@@ -48,6 +49,7 @@ export default async function ProductPage({
 }: PageProps<"/adesivos/[slug]">) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
+  await countPageView("produto_visto");
   const [artist] = product.artistId
     ? await getPublicArtists([product.artistId])
     : [];

@@ -29,6 +29,7 @@ import { AddProductionSettings1797360233466 } from "./1797360233466-AddProductio
 import { AddSavedAddresses1797639212541 } from "./1797639212541-AddSavedAddresses";
 import { AddAccountChangeEvents1797641806216 } from "./1797641806216-AddAccountChangeEvents";
 import { CreateSupport1797653845912 } from "./1797653845912-CreateSupport";
+import { CreateFunnel1798383911893 } from "./1798383911893-CreateFunnel";
 import { CreateRateLimitCounters1796792909035 } from "./1796792909035-CreateRateLimitCounters";
 import { AddUserAnonymizedAt1796791279242 } from "./1796791279242-AddUserAnonymizedAt";
 import { AddLedgerProduct1796789645555 } from "./1796789645555-AddLedgerProduct";
@@ -73,4 +74,5 @@ export const migrations: MixedList<string | (new () => unknown)> = [
   AddSavedAddresses1797639212541,
   AddAccountChangeEvents1797641806216,
   CreateSupport1797653845912,
+  CreateFunnel1798383911893,
 ];

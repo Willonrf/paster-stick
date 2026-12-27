@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { countReviewQueues } from "@/modules/curation";
+import { formatRate, getFunnelSummary } from "@/modules/funnel";
 import {
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
@@ -23,12 +24,13 @@ export default async function AdminHome({ searchParams }: PageProps<"/adm">) {
   const days = parsePeriod((await searchParams).periodo);
   const since = periodStart(days, new Date());
 
-  const [byStatus, queue, support, sales, reviews, balances] =
+  const [byStatus, queue, support, sales, funnel, reviews, balances] =
     await Promise.all([
       countOrdersByStatus(user),
       countPrintQueue(user),
       countSupportQueue(user),
       isAdmin ? getSalesSummary(user, since) : null,
+      isAdmin ? getFunnelSummary(user, days) : null,
       isAdmin ? countReviewQueues(user) : null,
       isAdmin ? getArtistBalances(user) : null,
     ]);
@@ -82,6 +84,44 @@ export default async function AdminHome({ searchParams }: PageProps<"/adm">) {
           <p className="field-hint">
             Pedidos pagos no período, sem os cancelados e reembolsados; valores
             com frete e descontos.
+          </p>
+        </section>
+      )}
+
+      {funnel && (
+        <section className="stack" aria-labelledby="funil">
+          <h2 id="funil" className="h3">
+            Funil de compra nos últimos {days} dias
+          </h2>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Etapa</th>
+                  <th scope="col" className="num">
+                    Total
+                  </th>
+                  <th scope="col" className="num">
+                    Passagem da etapa anterior
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {funnel.rows.map((row) => (
+                  <tr key={row.step}>
+                    <th scope="row">{row.label}</th>
+                    <td className="num">{row.count}</td>
+                    <td className="num">{formatRate(row.rate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="field-hint">
+            Conversão (pedidos pagos sobre produtos vistos):{" "}
+            <strong>{formatRate(funnel.conversion)}</strong>. Contagem sem
+            cookie: cada visita conta, inclusive quando a pessoa volta à página;
+            robôs conhecidos ficam de fora.
           </p>
         </section>
       )}

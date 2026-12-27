@@ -1,6 +1,7 @@
 import { cartHandlers } from "@/modules/cart";
 import { catalogHandlers } from "@/modules/catalog";
 import { curationHandlers } from "@/modules/curation";
+import { funnelHandlers } from "@/modules/funnel";
 import { notificationHandlers } from "@/modules/notification";
 import { orderingHandlers } from "@/modules/ordering";
 import { paymentHandlers } from "@/modules/payment";
@@ -26,4 +27,5 @@ export const handlers: EventHandler[] = [
   ...productionHandlers(),
   ...payoutHandlers(),
   ...supportHandlers(),
+  ...funnelHandlers(),
 ];

@@ -258,6 +258,8 @@ Pedido do dono do negócio (15/12/2026). Hoje a seção "Arte e arquivo de impre
 
 ### U1. Funil de compra (sprint 5)
 
+**Entregue (27/12/2026).** Decisão do dono do negócio (27/12/2026): além da linha de log, cada etapa soma num total por dia no banco (`funnel_daily`, sem dado pessoal), com o quadro no painel do `/adm`. Sem isso, os números se perderiam até a OB4 (na Vercel Hobby o log dura 1 hora). "Pagamento gerado" conta o pedido que chega a AGUARDANDO_PAGAMENTO (uma vez por pedido, mesmo com várias tentativas de cobrança). Regras em [`docs/regras/loja-ux-e-seo.md`](docs/regras/loja-ux-e-seo.md).
+
 - Eventos de servidor, **sem cookie e sem identificador pessoal**: produto visto, item adicionado, checkout aberto, pedido criado, pagamento gerado e pago. Cada um vira uma linha de log (`funil`), agregada no Better Stack por dia, com a taxa de passagem entre as etapas.
 - Base para a sprint 8 e para medir cada mudança depois dela. Teste A/B fica fora (precisa de volume que a loja ainda não tem; Kohavi, Tang e Xu, 2020).
 
