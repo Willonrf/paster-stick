@@ -43,7 +43,12 @@ test("painel do /adm: o ADMIN vê vendas, curadoria e repasses; a produção vê
   await expect(
     operator.getByRole("heading", { name: "Pedidos por status" }),
   ).toBeVisible();
-  for (const name of [/Vendas nos últimos/, "Curadoria pendente", "Repasses"]) {
+  for (const name of [
+    /Vendas nos últimos/,
+    /Funil de compra/,
+    "Curadoria pendente",
+    "Repasses",
+  ]) {
     await expect(operator.getByRole("heading", { name })).toHaveCount(0);
   }
   await operator.close();

@@ -27,6 +27,7 @@ import { ActionForm } from "../../_components/action-form";
 import { PriceSummary } from "../../_components/price-summary";
 import { signUpAction } from "../../_lib/auth-actions";
 import { cartOwner, lastPostalCode } from "../../_lib/cart";
+import { countPageView } from "../../_lib/funnel";
 import { CheckoutForm } from "./checkout-form";
 
 export const metadata: Metadata = {
@@ -61,6 +62,8 @@ export default async function CheckoutPage() {
       </section>
     );
   }
+  // Só com itens: o carrinho vazio não é uma etapa do funil
+  await countPageView("checkout_aberto");
   const { price, coupon } = cart.pricing;
   const shipping = cart.shipping;
   const selected =

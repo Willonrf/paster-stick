@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import {
   MAX_LINE_QUANTITY,
@@ -13,6 +14,7 @@ import {
   updateCartItem,
   type ShippingChoice,
 } from "@/modules/cart";
+import { countFunnelStep } from "@/modules/funnel";
 import { normalizeCouponCode } from "@/modules/pricing";
 import {
   getShippingSettings,
@@ -61,10 +63,12 @@ export async function addToCartAction(
   const input = z.object({ sku, quantity }).safeParse(Object.fromEntries(form));
   if (!input.success) return { error: input.error.issues[0].message };
   const owner = await cartOwner();
-  return changeCart(
+  const result = await changeCart(
     () => addToCart(owner, input.data.sku, input.data.quantity),
     "Adicionado ao carrinho.",
   );
+  if (!result.error) after(() => countFunnelStep("item_adicionado"));
+  return result;
 }
 
 export async function updateCartItemAction(
