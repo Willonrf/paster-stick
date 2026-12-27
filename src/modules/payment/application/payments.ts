@@ -61,8 +61,8 @@ export function makePayments(deps: {
    * na mesma transação. Idempotente por `provider_payment_id`: a linha fica
    * travada e nada é publicado se o status não mudou.
    */
-  const record = (gp: GatewayPayment, order: OrderForPayment) =>
-    write(async (manager) => {
+  const record = async (gp: GatewayPayment, order: OrderForPayment) => {
+    const { current, inserted, changed } = await write(async (manager) => {
       const { payment, inserted } = await repository.lockOrInsert(manager, {
         orderId: order.id,
         customerId: order.customerId,
@@ -113,8 +113,32 @@ export function makePayments(deps: {
         payload,
       }));
       await deps.events.publish(manager, events);
-      return current;
+      return { current, inserted, changed: inserted || previous !== gp.status };
     });
+    // Depois do commit: a linha só sai se a mudança foi gravada
+    if (inserted) {
+      log.info(
+        {
+          orderId: order.id,
+          method: current.method,
+          providerPaymentId: current.providerPaymentId,
+        },
+        "cobrança criada",
+      );
+    }
+    if (changed) {
+      log.info(
+        {
+          orderId: order.id,
+          status: current.status,
+          // Base do SLO "aprovado → PAGO": tempo desde a criação da cobrança
+          latencyMs: clock().getTime() - current.createdAt.getTime(),
+        },
+        "pagamento mudou de status",
+      );
+    }
+    return current;
+  };
 
   /** Pedido do próprio cliente, ainda dentro do prazo de pagamento. */
   async function payableOrder(user: CurrentUser, orderId: string) {

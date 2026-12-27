@@ -14,6 +14,9 @@ import {
   type PedidoStatusAlteradoV1,
 } from "../events";
 import type { OrderRepository } from "./ports";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("ordering");
 
 /**
  * Leva o pedido a `to` (validado pela máquina de estados), grava o histórico
@@ -40,6 +43,17 @@ export async function changeStatus(
     throw new OrderConflictError(order.id);
   }
   await deps.repository.appendHistory(manager, order.id, change);
+  // Dentro da transação: se ela desfizer, o erro sai logo depois no log
+  log.info(
+    {
+      orderId: order.id,
+      from: change.from,
+      to,
+      actor: context.actorId ? "usuario" : "sistema",
+      actorId: context.actorId,
+    },
+    "pedido mudou de status",
+  );
   const statusEvent: PedidoStatusAlteradoV1 = {
     orderId: order.id,
     number: order.number,

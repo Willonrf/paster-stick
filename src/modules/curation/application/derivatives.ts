@@ -9,6 +9,9 @@ import {
   type ArteEnviadaV1,
 } from "../events";
 import type { ArtworkRenderer, ArtworkRepository } from "./ports";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("curation");
 
 /** A vitrine só aparece fora da curadoria depois da aprovação. */
 const SHOWN = new Set(["APROVADA", "PUBLICADA"]);
@@ -64,6 +67,7 @@ export function makeArtworkDerivatives(deps: {
       });
       return;
     }
+    const started = performance.now();
     const storage = deps.storage();
     const files = await deps.renderer.render({
       bytes: await storage.read(submission.key),
@@ -81,6 +85,10 @@ export function makeArtworkDerivatives(deps: {
       cutKey: files.cut ? keys.cut : null,
       at: clock(),
     });
+    log.info(
+      { submissionId: id, ms: Math.round(performance.now() - started) },
+      "derivados gerados",
+    );
   }
 
   return {

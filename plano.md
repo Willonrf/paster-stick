@@ -185,7 +185,7 @@ Detalhe completo em [`docs/plano-observabilidade.md`](docs/plano-observabilidade
 | ----- | ------ | ------------------------------------------------------------------------------ |
 | OB1   | 3      | `/health` verdadeiro, `/metrics` com token (adiantado na S2), uptime e alertas |
 | OB2   | 3      | Sentry com versão, source maps, contexto sem dado pessoal e crons              |
-| OB3   | 5      | Logs com id de requisição, correlação pela fila e linhas de negócio            |
+| OB3   | 5      | Logs com id de requisição, correlação pela fila e linhas de negócio (entregue) |
 | OB4   | 5      | Logs no Better Stack por 30 dias (stream do Render; envio próprio do site)     |
 | OB5   | 10     | `/adm/saude` e alertas de negócio (Pix sem confirmar, pedido parado)           |
 | OB6   | 10     | Web Vitals de campo                                                            |

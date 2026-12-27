@@ -1,4 +1,5 @@
 import type { DataSource } from "typeorm";
+import { withLogContext } from "../log";
 import { retryDelayMs } from "./backoff";
 import {
   OutboxEventSchema,
@@ -16,7 +17,13 @@ export interface DispatchOptions {
   /** Após esse número de falhas o evento vai para a dead letter. */
   maxAttempts?: number;
   now?: () => Date;
-  onError?: (event: DomainEvent, handler: EventHandler, error: unknown) => void;
+  /** Chamado no contexto de log da entrega; `attempt` é a tentativa que falhou (1, 2…). */
+  onError?: (
+    event: DomainEvent,
+    handler: EventHandler,
+    error: unknown,
+    attempt: number,
+  ) => void;
   /** Chamado a cada handler concluído (com sucesso ou não): batida do /health do worker. */
   onProgress?: () => void;
 }
@@ -35,6 +42,22 @@ export function assertUniqueHandlerNames(handlers: readonly EventHandler[]) {
     seen.add(name);
   }
 }
+
+/**
+ * Correlação pela fila: toda linha de log de uma entrega (do handler e dos
+ * módulos que ele chama) sai com o evento, o agregado e o handler.
+ */
+export const deliveryLogContext = (
+  event: DomainEvent,
+  handler: EventHandler,
+  attempt: number,
+) => ({
+  eventId: event.id,
+  eventType: event.type,
+  aggregateId: event.aggregateId,
+  handler: handler.name,
+  attempt,
+});
 
 /**
  * Reserva um lote de eventos pendentes (FOR UPDATE SKIP LOCKED, sem duplicar entre
@@ -87,23 +110,29 @@ export async function dispatchBatch({
     const event = toDomainEvent(row);
     const errors: string[] = [];
 
+    const attempt = row.attempts + 1;
     for (const handler of handlers.filter((h) => h.eventType === event.type)) {
-      try {
-        await dataSource.transaction(async (manager) => {
-          const done = await manager.exists(ProcessedEventSchema, {
-            where: { eventId: event.id, handler: handler.name },
-          });
-          if (done) return;
-          await handler.handle(event, manager);
-          await manager.insert(ProcessedEventSchema, {
-            eventId: event.id,
-            handler: handler.name,
-          });
-        });
-      } catch (error) {
-        onError?.(event, handler, error);
-        errors.push(`${handler.name}: ${describe(error)}`);
-      }
+      await withLogContext(
+        deliveryLogContext(event, handler, attempt),
+        async () => {
+          try {
+            await dataSource.transaction(async (manager) => {
+              const done = await manager.exists(ProcessedEventSchema, {
+                where: { eventId: event.id, handler: handler.name },
+              });
+              if (done) return;
+              await handler.handle(event, manager);
+              await manager.insert(ProcessedEventSchema, {
+                eventId: event.id,
+                handler: handler.name,
+              });
+            });
+          } catch (error) {
+            onError?.(event, handler, error, attempt);
+            errors.push(`${handler.name}: ${describe(error)}`);
+          }
+        },
+      );
       onProgress?.();
     }
 
@@ -116,13 +145,12 @@ export async function dispatchBatch({
       continue;
     }
 
-    const attempts = row.attempts + 1;
     const failedAt = now();
-    const dead = attempts >= maxAttempts;
+    const dead = attempt >= maxAttempts;
     await dataSource.manager.update(OutboxEventSchema, row.id, {
-      attempts,
+      attempts: attempt,
       lastError: errors.join("\n").slice(0, 4_000),
-      availableAt: new Date(failedAt.getTime() + retryDelayMs(attempts)),
+      availableAt: new Date(failedAt.getTime() + retryDelayMs(attempt)),
       deadLetteredAt: dead ? failedAt : null,
     });
     if (dead) result.deadLettered += 1;

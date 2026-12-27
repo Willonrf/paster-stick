@@ -36,6 +36,8 @@ export const onRequestError: Instrumentation.onRequestError = async (
       // Sem a query string: links de senha nova e de login levam o token nela
       path: withoutQuery(request.path),
       method: request.method,
+      // O mesmo id das linhas da requisição (withRequestLog)
+      requestId: request.headers["x-vercel-id"] ?? null,
       routePath: context.routePath,
       routeType: context.routeType,
     },

@@ -17,6 +17,9 @@ import type {
   ShippingOrder,
   ShippingSettingsRepository,
 } from "./ports";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("shipping");
 
 const STAFF = ["ADMIN", "OPERADOR_PRODUCAO"] as const;
 /** Tempo máximo de uma compra de etiqueta (trava contra compra em dobro). */
@@ -32,6 +35,8 @@ export interface ExpeditionDeps {
   settings: ShippingSettingsRepository;
   events: EventBus;
   recordAuditLog: RecordAuditLog;
+  /** Onde a compra acontece (simulado, sandbox, produção), para o log. */
+  labelMode?: () => string;
   read: () => Promise<EntityManager>;
   write: <T>(run: (manager: EntityManager) => Promise<T>) => Promise<T>;
   now?: () => Date;
@@ -208,6 +213,10 @@ export function makeExpedition(deps: ExpeditionDeps) {
       try {
         let current = (await shipments.findByOrder(await read(), order.id))!;
         if (current.status === "ETIQUETA_GERADA") return current;
+        // Passo de onde esta tentativa partiu (retomada mostra o anterior)
+        const step = current.providerShipmentId
+          ? current.status.toLowerCase()
+          : "inicio";
         let id = current.providerShipmentId;
         if (!id) {
           const cart = await labeler.addToCart(request);
@@ -255,6 +264,10 @@ export function makeExpedition(deps: ExpeditionDeps) {
             },
           });
         });
+        log.info(
+          { orderId: order.id, step, mode: deps.labelMode?.() ?? null },
+          "etiqueta comprada",
+        );
         return current;
       } finally {
         await write((m) => shipments.release(m, order.id));

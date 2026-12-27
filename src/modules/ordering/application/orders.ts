@@ -15,6 +15,9 @@ import { AWAITING_PAYMENT, orderTimeline } from "../domain/status";
 import { PEDIDO_CRIADO, type PedidoCriadoV1 } from "../events";
 import type { ArtistsPort, CartOwner, CartPort, OrderingDeps } from "./ports";
 import { changeStatus } from "./transitions";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("ordering");
 
 export interface PlaceOrderInput {
   customer: CurrentUser;
@@ -161,6 +164,15 @@ export function makeOrdering(
     });
     // null: o envio concorrente gravou antes (o catch em place devolve o dele)
     if (!order) throw new OrderError("Pedido já criado por outro envio.");
+    log.info(
+      {
+        orderId: order.id,
+        number: order.number,
+        totalCents: order.totalCents,
+        items: order.items.reduce((sum, item) => sum + item.quantity, 0),
+      },
+      "pedido criado",
+    );
     await cart.clear(owner);
     return order;
   }

@@ -1,6 +1,7 @@
 import type { DataSource, EntityManager } from "typeorm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openTestDatabase } from "../../../tests/support/database";
+import { currentLogContext, type LogContext } from "../log";
 import { dispatchBatch } from "./dispatcher";
 import { outboxEventBus } from "./outbox";
 import { OutboxEventSchema, ProcessedEventSchema } from "./outbox.schema";
@@ -262,6 +263,44 @@ describe("dispatchBatch", () => {
       `SELECT count(*) AS n, count(DISTINCT event_id) AS distinct FROM effects`,
     );
     expect(rows[0]).toEqual({ n: "60", distinct: "60" });
+  });
+
+  it("entrega cada handler no contexto de log do evento, com a tentativa", async () => {
+    await publish(event({ aggregateId: "pedido-7" }));
+    const [row] = await outbox();
+    const seen: LogContext[] = [];
+    const failures: { context: LogContext; attempt: number }[] = [];
+    const handlers: EventHandler[] = [
+      recording("a", () => seen.push(currentLogContext())),
+      recording("b", () => {
+        throw new Error("falhou");
+      }),
+    ];
+    const onError = (
+      _e: DomainEvent,
+      _h: EventHandler,
+      _error: unknown,
+      attempt: number,
+    ) => failures.push({ context: currentLogContext(), attempt });
+
+    await dispatchBatch({ dataSource: db, handlers, onError });
+    await dispatchBatch({ dataSource: db, handlers, onError, now: future });
+
+    expect(seen[0]).toEqual({
+      eventId: row.id,
+      eventType: "teste.ocorrido",
+      aggregateId: "pedido-7",
+      handler: "a",
+      attempt: 1,
+    });
+    expect(failures.map((f) => f.attempt)).toEqual([1, 2]);
+    expect(failures[1].context).toMatchObject({
+      aggregateId: "pedido-7",
+      handler: "b",
+      attempt: 2,
+    });
+    // Fora da entrega, nada de contexto
+    expect(currentLogContext()).toEqual({});
   });
 
   it("recusa handlers com o mesmo nome", async () => {
