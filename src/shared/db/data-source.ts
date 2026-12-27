@@ -1,6 +1,7 @@
 import { DataSource } from "typeorm";
 import { entities } from "./entities";
 import { migrations } from "./migrations";
+import { SLOW_QUERY_MS, queryLogger } from "./query-logger";
 
 export function createDataSource(url = process.env.DATABASE_URL): DataSource {
   if (!url) throw new Error("DATABASE_URL não definida");
@@ -14,6 +15,9 @@ export function createDataSource(url = process.env.DATABASE_URL): DataSource {
     // Toda mudança de schema passa por migração revisada
     synchronize: false,
     migrationsRun: false,
+    // Consulta lenta vira aviso no pino (sem os parâmetros)
+    maxQueryExecutionTime: SLOW_QUERY_MS,
+    logger: queryLogger(),
   });
 }
 

@@ -35,6 +35,9 @@ import { ProductionError, type PrintJob } from "../domain/print-job";
 import { sheetPdfContent } from "../domain/sheet-pdf";
 import { LOTE_MONTADO, type LoteMontadoV1 } from "../events";
 import type { BatchDeps, PrintSource } from "./ports";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("production");
 
 const STAFF = ["ADMIN", "OPERADOR_PRODUCAO"] as const;
 const isUuid = (id: string) => /^[0-9a-f-]{36}$/i.test(id);
@@ -422,7 +425,16 @@ export function makeBatches(deps: BatchDeps) {
             const batch = await repository.find(manager, event.payload.batchId);
             if (!batch) throw new Error("Lote não encontrado");
             if (batch.filesAt) return; // reentrega
+            const started = performance.now();
             await renderFiles(manager, batch);
+            log.info(
+              {
+                batchId: batch.id,
+                sheets: batch.sheets.length,
+                ms: Math.round(performance.now() - started),
+              },
+              "arquivos do lote gerados",
+            );
           },
         },
       ];

@@ -132,19 +132,16 @@ async function main() {
         dataSource,
         handlers,
         onProgress: beat,
-        onError: (event, handler, error) => {
-          log.error(
-            {
-              error,
-              handler: handler.name,
-              eventType: event.type,
-              eventId: event.id,
-            },
-            "handler falhou",
-          );
+        // eventId, eventType, aggregateId, handler e attempt vêm do contexto da entrega
+        onError: (event, handler, error, attempt) => {
+          log.error({ error }, "handler falhou");
           Sentry.captureException(error, {
             tags: { handler: handler.name, eventType: event.type },
-            extra: { eventId: event.id },
+            extra: {
+              eventId: event.id,
+              aggregateId: event.aggregateId,
+              attempt,
+            },
           });
         },
       });

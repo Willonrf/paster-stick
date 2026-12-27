@@ -13,7 +13,7 @@ import {
 } from "@/modules/payment";
 import type { ActionState } from "../_components/action-form";
 import { parseDeviceId } from "./device-id";
-import { loggerFor } from "@/shared/log";
+import { loggerFor, withRequestLog } from "@/shared/log";
 
 const log = loggerFor("payment");
 
@@ -27,23 +27,26 @@ async function attempt(
     orderId: string,
   ) => Promise<ActionState | void>,
 ): Promise<ActionState> {
-  const user = await getCurrentUser(await headers());
+  const requestHeaders = await headers();
+  const user = await getCurrentUser(requestHeaders);
   if (!user) return { error: "Sua sessão expirou. Entre de novo." };
   const parsed = orderId.safeParse(id);
   if (!parsed.success) return { error: "Pedido inválido." };
-  try {
-    const result = await run(user, parsed.data);
-    revalidatePath(`/conta/pedidos/${parsed.data}`);
-    return result ?? {};
-  } catch (error) {
-    if (error instanceof Error && error.name === "PaymentError") {
-      return { error: error.message };
+  return withRequestLog(requestHeaders, async (): Promise<ActionState> => {
+    try {
+      const result = await run(user, parsed.data);
+      revalidatePath(`/conta/pedidos/${parsed.data}`);
+      return result ?? {};
+    } catch (error) {
+      if (error instanceof Error && error.name === "PaymentError") {
+        return { error: error.message };
+      }
+      log.error({ error }, "Falha no pagamento");
+      return {
+        error: "Não foi possível falar com o meio de pagamento. Tente de novo.",
+      };
     }
-    log.error({ error }, "Falha no pagamento");
-    return {
-      error: "Não foi possível falar com o meio de pagamento. Tente de novo.",
-    };
-  }
+  });
 }
 
 export async function generatePixAction(

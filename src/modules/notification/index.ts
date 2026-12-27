@@ -1,6 +1,7 @@
 import { listUsersWithRole } from "@/modules/identity";
 import { rejectionMessage } from "@/modules/payment";
 import type { EventHandler } from "@/shared/events";
+import { loggerFor } from "@/shared/log";
 import type { Mailer } from "@/shared/mail";
 import {
   makeOrderShippedEmailHandler,
@@ -28,6 +29,19 @@ export {
 } from "./domain/templates";
 export { NotificationSchema } from "./infra/notification.schema";
 
+const log = loggerFor("notification");
+
+/**
+ * Uma linha por e-mail entregue ao transporte, sem destinatário nem assunto:
+ * o handler (que identifica o modelo) e o `eventId` vêm do contexto da fila.
+ */
+export const loggedMailer = (mailer: Mailer): Mailer => ({
+  async send(message) {
+    await mailer.send(message);
+    log.info("e-mail enviado");
+  },
+});
+
 /** Handlers de eventos do módulo, registrados no worker. */
 export function notificationHandlers({
   mailer,
@@ -38,7 +52,7 @@ export function notificationHandlers({
   siteUrl?: string;
 }): EventHandler[] {
   const deps = {
-    mailer,
+    mailer: loggedMailer(mailer),
     log: typeormNotificationLog,
     siteUrl,
     rejectionMessage: (detail: string | null) => rejectionMessage(detail),

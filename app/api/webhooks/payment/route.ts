@@ -1,7 +1,7 @@
 import { handlePaymentWebhook } from "@/modules/payment";
 import { clientIp } from "@/shared/http/client-ip";
 import { rateLimit } from "@/shared/rate-limit";
-import { loggerFor } from "@/shared/log";
+import { loggerFor, withRequestLog } from "@/shared/log";
 
 const log = loggerFor("webhook");
 
@@ -9,7 +9,11 @@ const log = loggerFor("webhook");
  * Notificações do Mercado Pago. Assinatura e `ts` validados, pagamento
  * consultado na API e eventos publicados; erro → 500 e o Mercado Pago reenvia.
  */
-export async function POST(request: Request) {
+export function POST(request: Request) {
+  return withRequestLog(request.headers, () => receive(request));
+}
+
+async function receive(request: Request) {
   // Antes da assinatura: corpo forjado em massa não chega a consultar a API
   const limited = await rateLimit("webhook", clientIp(request.headers));
   if (!limited.allowed) {

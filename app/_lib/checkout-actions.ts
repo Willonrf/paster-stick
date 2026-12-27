@@ -19,7 +19,7 @@ import { cartOwner, rememberCart, rememberPostalCode } from "./cart";
 import { tooManyAttempts } from "./rate-limit";
 import { parseDeviceId } from "./device-id";
 import { isValidCpf, normalizePhone } from "@/shared/documents";
-import { loggerFor } from "@/shared/log";
+import { loggerFor, withRequestLog } from "@/shared/log";
 
 const log = loggerFor("checkout");
 
@@ -77,8 +77,17 @@ export async function placeOrderAction(
   _: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const user = await getCurrentUser(await headers());
+  const requestHeaders = await headers();
+  const user = await getCurrentUser(requestHeaders);
   if (!user) return { error: "Entre ou crie sua conta para finalizar." };
+  // requestId em todas as linhas (pedido criado, cobrança criada…)
+  return withRequestLog(requestHeaders, () => place(user, form));
+}
+
+async function place(
+  user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
+  form: FormData,
+): Promise<ActionState> {
   const limited = await tooManyAttempts("pedido", user.id);
   if (limited) return { error: limited };
   const input = orderInput.safeParse(Object.fromEntries(form));

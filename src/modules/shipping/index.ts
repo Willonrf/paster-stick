@@ -92,6 +92,7 @@ const expedition = makeExpedition({
   settings: typeormShippingSettings,
   events: outboxEventBus,
   recordAuditLog: (manager, entry) => recordAuditLog(manager, entry),
+  labelMode: () => labelMode(),
   read,
   write: async (run) => (await getDataSource()).transaction(run),
 });

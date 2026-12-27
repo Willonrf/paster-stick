@@ -10,7 +10,7 @@ import {
   updateSender,
 } from "@/modules/shipping";
 import type { ActionState } from "../_components/action-form";
-import { loggerFor } from "@/shared/log";
+import { loggerFor, withRequestLog } from "@/shared/log";
 
 const log = loggerFor("shipping");
 
@@ -23,8 +23,17 @@ async function shippingAction(
   run: (user: CurrentUser) => Promise<string>,
   path: string,
 ): Promise<ActionState> {
-  const user = await getCurrentUser(await headers());
+  const requestHeaders = await headers();
+  const user = await getCurrentUser(requestHeaders);
   if (!user) return { error: "Sua sessão expirou. Entre de novo." };
+  return withRequestLog(requestHeaders, () => ship(user, run, path));
+}
+
+async function ship(
+  user: CurrentUser,
+  run: (user: CurrentUser) => Promise<string>,
+  path: string,
+): Promise<ActionState> {
   try {
     const message = await run(user);
     revalidatePath(path, "layout");

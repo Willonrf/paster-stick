@@ -1,6 +1,9 @@
 import type { Payment } from "../domain/payment";
 import { ORDER_ID } from "./mercado-pago";
 import { verifyWebhookSignature } from "./webhook-signature";
+import { loggerFor } from "@/shared/log";
+
+const log = loggerFor("webhook");
 
 /**
  * Notificação do Mercado Pago (`/api/webhooks/payment`). Valida a assinatura e
@@ -31,6 +34,14 @@ export async function handleWebhook(
     dataId,
     now: deps.now?.() ?? new Date(),
   });
+  log.info(
+    {
+      topic: typeof type === "string" ? type : null,
+      providerPaymentId: dataId,
+      valid: check.ok,
+    },
+    "webhook recebido",
+  );
   if (!check.ok) return 401;
   // Só o tópico order (API de Orders); payment legado, chargebacks etc. não mudam o pedido
   if (type !== "order") return 200;
